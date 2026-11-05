@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ENV_COLORS, PALETTE, sandboxName, envFromHost, envFor, defaultLabel, cleanSetting, cleanLabel,
-  resolveIcon, inkFor, settingKey, cacheKey, cacheEntry, isFresh, CACHE_TTL_MS,
+  resolveIcon, inkFor, settingKey, cacheKey, cacheEntry, isFresh, CACHE_TTL_MS, isTabIconRel,
 } from '../src/content/faviconData.js';
 
 test('sandboxName reads the sandbox part of My Domain hosts', () => {
@@ -74,4 +74,14 @@ test('storage keys and org cache freshness', () => {
   assert.ok(isFresh(entry, 1000 + CACHE_TTL_MS - 1));
   assert.ok(!isFresh(entry, 1000 + CACHE_TTL_MS));
   assert.ok(!isFresh(null));
+});
+
+test('isTabIconRel: only links that set the tab icon (Lightning has just apple-touch-icon)', () => {
+  assert.equal(isTabIconRel('icon'), true);
+  assert.equal(isTabIconRel('shortcut icon'), true);
+  assert.equal(isTabIconRel('Shortcut Icon'), true);
+  assert.equal(isTabIconRel('apple-touch-icon'), false);
+  assert.equal(isTabIconRel('apple-touch-icon-precomposed'), false);
+  assert.equal(isTabIconRel('mask-icon'), false);
+  assert.equal(isTabIconRel(null), false);
 });

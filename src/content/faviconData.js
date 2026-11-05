@@ -89,3 +89,6 @@ export function inkFor(color) {
 /** Cache entry for a host from orgInfo; `fresh` tells whether it needs re-fetching. */
 export const cacheEntry = (org, host, now = Date.now()) => ({ id: org.Id, name: org.Name, env: envFor(org, host), at: now });
 export const isFresh = (entry, now = Date.now()) => Boolean(entry?.id && entry.at && now - entry.at < CACHE_TTL_MS);
+
+/** True for links that set the tab icon ("icon", "shortcut icon") — not apple-touch-icon, mask-icon etc. */
+export const isTabIconRel = (rel) => String(rel ?? '').toLowerCase().split(/\s+/).includes('icon');

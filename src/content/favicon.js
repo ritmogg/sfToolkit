@@ -62,7 +62,9 @@ export function drawIcon({ color, label }, size = 32) {
 function applyHref() {
   const href = state.href;
   if (!href || !document.head) return;
-  const links = [...document.querySelectorAll('link[rel*="icon" i]')];
+  // Only real tab-icon links: Lightning ships just an apple-touch-icon and lets the browser
+  // fetch /favicon.ico, so changing every *icon* link would leave the tab untouched.
+  const links = [...document.querySelectorAll('link[rel]')].filter((l) => fav.isTabIconRel(l.getAttribute('rel')));
   for (const l of links) {
     if (l.getAttribute('href') !== href) l.setAttribute('href', href);
     if (l.getAttribute('type') && l.getAttribute('type') !== 'image/png') l.setAttribute('type', 'image/png');
