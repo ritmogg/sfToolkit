@@ -8,6 +8,8 @@ import * as data from './panelData.js';
 import * as apiNames from './apiNames.js';
 import * as pageInfo from './pageInfo.js';
 import { ruleView } from './ruleView.js';
+import * as fav from './faviconData.js';
+import { drawIcon, getSetting, saveSetting } from './favicon.js';
 import { userQuery, canLoginAs } from '../lib/users.js';
 
 const TABS = [
@@ -545,6 +547,7 @@ export async function start() {
           kv('Org ID', org?.Id, true),
           kv('Instance', org?.InstanceName),
           state.me ? kv('Ben', state.me.preferred_username) : ''),
+        org?.Id ? section('Sekme ikonu', faviconCard(org)) : '',
         limits ? section('Limitler', h('div', { class: 'limits' }, data.keyLimits(limits).map((l) => h('div', { class: 'limit' },
           h('div', { class: 'limit-head' }, h('span', {}, l.label), h('strong', {}, `%${Math.round(l.pct * 100)}`)),
           h('div', { class: `bar ${l.pct >= 0.9 ? 'danger' : l.pct >= 0.7 ? 'warn' : ''}` }, h('i', { style: `width:${Math.min(100, l.pct * 100)}%` })),
@@ -552,6 +555,48 @@ export async function start() {
         shortcuts(),
       ];
     });
+  }
+
+  /** Per-org tab icon: color swatches, "varsayılan" reset, optional 1–2 letter label. */
+  function faviconCard(org) {
+    const card = h('div', { class: 'fav-card' }, loading('İkon ayarı alınıyor…'));
+    const env = fav.envFor(org, location.host);
+    const def = fav.resolveIcon({ env, host: location.host, setting: null });
+    let setting = null;
+    const save = async (next) => {
+      setting = fav.cleanSetting(next);
+      paint();
+      await saveSetting(org.Id, setting);
+      toast(setting ? 'Sekme ikonu güncellendi' : 'Varsayılan ikona dönüldü');
+    };
+    function paint() {
+      const cur = fav.resolveIcon({ env, host: location.host, setting });
+      const label = h('input', {
+        class: 'fav-label', maxlength: 2, value: setting?.label ?? '', placeholder: def.label || '–',
+        'aria-label': 'İkon etiketi', spellcheck: 'false', autocomplete: 'off',
+        onchange: (e) => save({ ...setting, label: e.target.value }),
+        onkeydown: (e) => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); },
+      });
+      card.replaceChildren(
+        h('div', { class: 'fav-head' },
+          h('img', { class: 'fav-big', src: drawIcon(cur, 64), alt: '', width: 40, height: 40 }),
+          h('img', { class: 'fav-small', src: drawIcon(cur, 32), alt: '', width: 16, height: 16, title: 'Sekmede bu boyutta görünür' }),
+          h('span', { class: 'fav-text' },
+            h('strong', {}, setting ? 'Özel ikon' : `Varsayılan · ${data.ENV_LABELS[env]}`),
+            h('small', {}, 'Bu org\'un tüm sekmelerinde hemen uygulanır.')),
+          setting ? h('button', { class: 'chip', onclick: () => save(null) }, icon('back', 14), 'Varsayılan') : ''),
+        h('div', { class: 'fav-swatches', role: 'radiogroup', 'aria-label': 'İkon rengi' },
+          fav.PALETTE.map(([color, name]) => h('button', {
+            class: 'swatch', role: 'radio', title: name, 'aria-label': name, style: `--c:${color}`,
+            'aria-checked': String(cur.color === color),
+            onclick: () => save({ ...setting, color }),
+          }))),
+        h('label', { class: 'fav-label-row' },
+          h('span', {}, h('strong', {}, 'Etiket'), h('small', {}, def.label ? `Boş bırakılırsa "${def.label}" (sandbox adından)` : 'İsteğe bağlı 1–2 harf; boşsa bulut simgesi')),
+          label));
+    }
+    getSetting(org.Id).then((s) => { setting = s; paint(); }, () => paint());
+    return card;
   }
 
   // --- Search ----------------------------------------------------------------

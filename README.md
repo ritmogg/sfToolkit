@@ -18,6 +18,7 @@ Kişisel kullanım için, Salesforce Inspector benzeri **salt-okunur** bir Chrom
 | **Kullanıcılar** | Kullanıcı arama, gizli pencerede kullanıcı olarak giriş (Login As) |
 | **Alan API adları** | Kayıt sayfasında etiketlerin yanında API adı rozetleri (sayfa içi menüden aç/kapat, tıklayınca kopyalar) |
 | **Change Set yardımcısı** | Change set'e bileşen ekleme ve change set detay sayfalarında (Classic ya da Lightning Setup) kendiliğinden açılır: API adı, son değiştiren ve tarih kolonları, en son değişen en üstte, arama, kolonlara göre sıralama, tüm satırları tek sayfada gösterme, görünenleri seçme. **Hedef org** ile karşılaştırma: Hedefte yok / Farklı / Aynı / Hedefte var; hedefte daha yeni değişiklik uyarısı; Apex, Flow ve validation rule için **Farkı gör**. Bileşeni change set'e eklemek yine Salesforce'un kendi butonuyla yapılır |
+| **Renkli sekme ikonu** | Her Salesforce sekmesinin ikonu org'a göre renklenir: prod kırmızı, sandbox turuncu (sandbox adından 1–2 harf, ör. `acme--uat` → **UA**), developer/scratch yeşil. Panelin **Org** sekmesinden org başına renk ve etiket seçilir (`chrome.storage.sync`), açık tüm sekmelere hemen uygulanır |
 | **REST Explorer** | REST uç noktalarını gezinme (yalnızca GET) |
 
 **Erişim yolları:**

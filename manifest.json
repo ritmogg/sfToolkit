@@ -17,7 +17,8 @@
     "type": "module"
   },
   "permissions": [
-    "cookies"
+    "cookies",
+    "storage"
   ],
   "host_permissions": [
     "https://*.salesforce.com/*",
