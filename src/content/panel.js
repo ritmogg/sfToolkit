@@ -131,6 +131,7 @@ export async function start() {
     panel.classList.toggle('open', state.open);
     panel.setAttribute('aria-hidden', String(!state.open));
     handle.classList.toggle('hidden', state.open);
+    fieldsBtn?.classList.toggle('hidden', state.open);
     if (state.open) {
       loadOrg();
       render();
@@ -611,6 +612,33 @@ export async function start() {
       onclick: () => openApp('flowDiff', { id: flowIdOf(location.href) }) }, icon('compare', 16), 'Versiyonları karşılaştır'));
   }
 
+  // --- "Tüm alanlar" button on record pages -------------------------------------
+  let fieldsBtn = null;
+  function syncFieldsButton() {
+    const id = recordIdOf(location.href);
+    if (!id) return fieldsBtn?.remove(), (fieldsBtn = null);
+    fieldsBtn ??= root.appendChild(h('div', { class: `fieldsbtn${state.open ? ' hidden' : ''}` },
+      h('button', { class: 'fb-main', title: 'Kaydın tüm alanlarını panelde göster', onclick: openFields }, icon('columns', 15), h('span', {}, 'Tüm alanlar')),
+      h('button', { class: 'fb-ext', title: 'Tüm alanları tam ekranda aç', 'aria-label': 'Tam ekranda aç', onclick: () => openApp('record', { id: recordIdOf(location.href) }) }, icon('external', 13))));
+  }
+
+  /** Opens the panel straight at this record's field list. */
+  function openFields() {
+    Object.assign(state, { tab: 'page', pageView: 'fields', inspect: [], q: '', expanded: null, confirm: null });
+    store.set(STORE.tab, 'page');
+    store.set(STORE.pageView, 'fields');
+    input.value = '';
+    toggle(true);
+    // The record loads asynchronously; scroll past the record card once the list is there.
+    const started = Date.now();
+    const scroll = () => {
+      const sw = body.querySelector('.view-switch');
+      if (sw && body.querySelector('.fields')) body.scrollTo({ top: sw.offsetTop - body.offsetTop - 8, behavior: 'smooth' });
+      else if (Date.now() - started < 4000) setTimeout(scroll, 100);
+    };
+    scroll();
+  }
+
   // --- Keyboard & navigation ---------------------------------------------------
   document.addEventListener('keydown', (e) => {
     if (e.altKey && e.shiftKey && e.code === 'KeyS') { e.preventDefault(); toggle(); }
@@ -621,6 +649,7 @@ export async function start() {
   });
 
   syncFlowButton();
+  syncFieldsButton();
   syncApiNames();
   // Lightning is a SPA: follow URL changes (record → record, Flow Builder save-as).
   let last = location.href;
@@ -628,6 +657,7 @@ export async function start() {
     if (location.href === last) return;
     last = location.href;
     syncFlowButton();
+    syncFieldsButton();
     syncApiNames();
     state.inspect = [];
     overlayState.labels = new Map();

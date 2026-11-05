@@ -3,7 +3,7 @@
 button { font: inherit; color: inherit; }
 code, kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
-.handle, .panel, .flowbtn {
+.handle, .panel, .flowbtn, .fieldsbtn {
   --bg: #ffffff;
   --surface: #f6f7f9;
   --surface-2: #eef1f5;
@@ -24,7 +24,7 @@ code, kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospac
   color: var(--text);
 }
 @media (prefers-color-scheme: dark) {
-  .handle, .panel, .flowbtn {
+  .handle, .panel, .flowbtn, .fieldsbtn {
     --bg: #17191c;
     --surface: #1f2226;
     --surface-2: #272b30;
@@ -266,6 +266,25 @@ footer { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.error { background: #ba0517; }
+
+/* Below the handle on record pages: open the field list in one click. */
+.fieldsbtn {
+  position: fixed; right: 0; top: calc(40% + 52px); z-index: 2147483000;
+  display: flex; align-items: stretch;
+  background: var(--bg); border: 1px solid var(--border); border-right: none;
+  border-radius: 12px 0 0 12px; overflow: hidden;
+  box-shadow: -4px 4px 16px rgba(0, 0, 0, .14);
+  transition: opacity .2s, transform .2s;
+}
+.fieldsbtn.hidden { opacity: 0; transform: translateX(100%); pointer-events: none; }
+.fieldsbtn button { border: none; background: none; cursor: pointer; color: var(--text); display: inline-flex; align-items: center; }
+.fieldsbtn .fb-main { gap: 6px; padding: 7px 8px 7px 10px; font-weight: 600; font-size: 12px; color: var(--brand); }
+.fieldsbtn .fb-main span { max-width: 0; overflow: hidden; white-space: nowrap; transition: max-width .2s ease; }
+.fieldsbtn:hover .fb-main span, .fieldsbtn:focus-within .fb-main span { max-width: 90px; }
+.fieldsbtn .fb-ext { padding: 0 8px; color: var(--muted); border-left: 1px solid var(--border); display: none; }
+.fieldsbtn:hover .fb-ext, .fieldsbtn:focus-within .fb-ext { display: inline-flex; }
+.fieldsbtn button:hover { background: var(--surface); }
+.fieldsbtn .fb-ext:hover { color: var(--brand); }
 
 .flowbtn {
   position: fixed; right: 24px; bottom: 24px; z-index: 2147483000;
