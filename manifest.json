@@ -1,0 +1,64 @@
+{
+  "manifest_version": 3,
+  "name": "SF Toolkit",
+  "version": "0.4.0",
+  "description": "Salesforce araç seti: SOQL, kayıt detayı, Flow versiyon farkları, yetki ve org karşılaştırma, change set yardımcısı, kullanıcı olarak giriş, sayfada alan API adları.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "SF Toolkit",
+    "default_popup": "src/popup.html"
+  },
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "cookies"
+  ],
+  "host_permissions": [
+    "https://*.salesforce.com/*",
+    "https://*.force.com/*",
+    "https://*.salesforce-setup.com/*",
+    "https://*.cloudforce.com/*",
+    "https://*.visualforce.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.lightning.force.com/*",
+        "https://*.my.salesforce.com/*",
+        "https://*.my.salesforce-setup.com/*",
+        "https://*.visualforce.com/*",
+        "https://*.vf.force.com/*"
+      ],
+      "js": [
+        "src/content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/content/*",
+        "src/ui/dom.js",
+        "src/ui/icons.js",
+        "src/lib/users.js",
+        "src/lib/sfApi.js",
+        "icons/*"
+      ],
+      "matches": [
+        "https://*.lightning.force.com/*",
+        "https://*.my.salesforce.com/*",
+        "https://*.my.salesforce-setup.com/*",
+        "https://*.visualforce.com/*",
+        "https://*.vf.force.com/*"
+      ]
+    }
+  ]
+}

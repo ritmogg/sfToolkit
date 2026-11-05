@@ -1,0 +1,14 @@
+{
+  "name": "sf-toolkit",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Read-only Salesforce toolkit Chrome extension",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/",
+    "package": "rm -f dist/sf-toolkit.zip && mkdir -p dist && zip -rq dist/sf-toolkit.zip manifest.json src icons -x 'src/demo/*'"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

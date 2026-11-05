@@ -1,0 +1,638 @@
+// In-page side panel: the Inspector-style companion that lives on every Salesforce page.
+// Loaded by content.js via dynamic import, rendered in a shadow root. All Salesforce
+// calls go through the background worker (read-only allowlist) — except login-as,
+// which is confirmed in the panel first.
+import { h } from '../ui/dom.js';
+import { icon } from '../ui/icons.js';
+import * as data from './panelData.js';
+import * as apiNames from './apiNames.js';
+import * as pageInfo from './pageInfo.js';
+import { ruleView } from './ruleView.js';
+import { userQuery, canLoginAs } from '../lib/users.js';
+
+const TABS = [
+  ['page', 'Sayfa', 'record'],
+  ['objects', 'Nesneler', 'columns'],
+  ['users', 'Kullanıcılar', 'user'],
+  ['org', 'Org', 'cloud'],
+];
+const PLACEHOLDERS = {
+  page: 'Etiket, API adı veya değerle ara · ID yapıştır',
+  objects: 'Nesne adı, etiket, prefix veya ID…',
+  users: 'Ad, kullanıcı adı, e-posta, profil…',
+  org: 'Kayıt ID yapıştır…',
+};
+const TOOLS = [
+  ['query', 'query', 'Sorgu'],
+  ['flows', 'flow', 'Flow\'lar'],
+  ['logs', 'bug', 'Loglar'],
+  ['perms', 'shield', 'Yetkiler'],
+  ['orgCompare', 'compare', 'Org karş.'],
+  ['limits', 'gauge', 'Limitler'],
+  ['api', 'code', 'REST'],
+];
+const STORE = { tab: 'sf-toolkit:tab', apiNames: 'sf-toolkit:apiNames', fieldMode: 'sf-toolkit:fieldMode', pageView: 'sf-toolkit:pageView', components: 'sf-toolkit:components' };
+
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } },
+};
+
+async function send(msg) {
+  let res;
+  try {
+    res = await chrome.runtime.sendMessage(msg);
+  } catch {
+    throw new Error('Eklenti güncellendi; sayfayı yenileyin.');
+  }
+  if (res?.error) throw new Error(res.error);
+  return res?.result;
+}
+const api = (method, ...args) => send({ type: 'api', method, args });
+const openApp = (route, params = {}) => send({ type: 'open', route, params });
+
+// --- URL context (mirrors sfApi.extractFlowId / extractRecordId) ---------------
+function decoded(url) {
+  try { return decodeURIComponent(decodeURIComponent(url)); } catch { return url; }
+}
+const flowIdOf = (url) => decoded(url).match(/(?:flowId=|\/)(30[01][A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?)\b/)?.[1] ?? null;
+function recordIdOf(url) {
+  const path = new URL(url).pathname;
+  return (path.match(/\/lightning\/r\/(?:\w+\/)?([a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?)(?:\/|$)/)
+    ?? path.match(/^\/([a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?)$/))?.[1] ?? null;
+}
+const objectOf = (url) => new URL(url).pathname.match(/\/lightning\/(?:r|o)\/(\w+)\//)?.[1] ?? null;
+
+export async function start() {
+  const css = await (await fetch(chrome.runtime.getURL('src/content/panel.css'))).text();
+  const host = h('div', { id: 'sf-toolkit-root' });
+  const hostEl = host;
+  const root = host.attachShadow({ mode: 'open' });
+  root.append(h('style', {}, css));
+  document.documentElement.append(host);
+
+  const state = {
+    open: false,
+    tab: TABS.some(([id]) => id === store.get(STORE.tab)) ? store.get(STORE.tab) : 'page',
+    q: '',
+    org: null,
+    me: null,
+    sobjects: null,
+    records: new Map(), // recordId -> Promise<{describe, record}>
+    expanded: null,
+    confirm: null,
+    inspect: [], // record ids opened from the panel (pasted id, lookup drill-down); last one is shown
+    fieldMode: ['all', 'filled', 'custom'].includes(store.get(STORE.fieldMode)) ? store.get(STORE.fieldMode) : 'all',
+    pageView: store.get(STORE.pageView) === 'structure' ? 'structure' : 'fields',
+    seq: 0,
+  };
+
+  // --- Shell ---------------------------------------------------------------
+  const handle = h('button', { class: 'handle', title: 'SF Toolkit (Alt+Shift+S)', 'aria-label': 'SF Toolkit panelini aç', onclick: () => toggle() },
+    h('img', { src: chrome.runtime.getURL('icons/icon48.png'), alt: '', width: 20, height: 20 }));
+  const orgName = h('strong', { class: 'org-name' }, 'SF Toolkit');
+  const envPill = h('span', { class: 'env' }, '…');
+  const hostLine = h('small', { class: 'host' }, location.host.replace(/\.(lightning\.force|my\.salesforce(-setup)?)\.com$/, ''));
+  const input = h('input', { type: 'search', placeholder: PLACEHOLDERS[state.tab], 'aria-label': 'Ara', spellcheck: 'false', autocomplete: 'off' });
+  const tabBar = h('nav', { class: 'tabs', role: 'tablist' });
+  const goto = h('div', { class: 'goto-host' });
+  const body = h('section', { class: 'body' });
+  const toastEl = h('div', { class: 'toast', role: 'status' });
+
+  const panel = h('aside', { class: 'panel', 'aria-label': 'SF Toolkit', 'aria-hidden': 'true' },
+    h('header', {},
+      h('img', { class: 'logo', src: chrome.runtime.getURL('icons/icon48.png'), alt: '', width: 30, height: 30 }),
+      h('div', { class: 'org' }, h('div', { class: 'org-line' }, orgName, envPill), hostLine),
+      iconBtn('external', 'Tam ekran uygulamada aç', () => openApp('home')),
+      iconBtn('close', 'Kapat (Esc)', () => toggle(false))),
+    h('div', { class: 'search' }, icon('search', 16), input, h('kbd', {}, '/')),
+    tabBar, goto, body,
+    h('footer', {}, TOOLS.map(([route, ic, label]) =>
+      h('button', { class: 'tool', title: `${label} — tam ekran`, onclick: () => openApp(route) }, icon(ic, 18), h('span', {}, label)))),
+    toastEl);
+  root.append(handle, panel);
+
+  function iconBtn(ic, title, onclick) {
+    return h('button', { class: 'icon-btn', title, 'aria-label': title, onclick }, icon(ic, 16));
+  }
+
+  let toastTimer;
+  function toast(text, tone = 'ok') {
+    toastEl.textContent = text;
+    toastEl.className = `toast show ${tone}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+  }
+  const copy = (text, label = text) => navigator.clipboard.writeText(text).then(() => toast(`Kopyalandı: ${label}`));
+  const go = (path, newTab) => (newTab ? window.open(path, '_blank') : location.assign(path));
+
+  function toggle(force) {
+    state.open = force ?? !state.open;
+    panel.classList.toggle('open', state.open);
+    panel.setAttribute('aria-hidden', String(!state.open));
+    handle.classList.toggle('hidden', state.open);
+    if (state.open) {
+      loadOrg();
+      render();
+      setTimeout(() => input.focus(), 180);
+    }
+  }
+
+  function renderTabs() {
+    tabBar.replaceChildren(...TABS.map(([id, label, ic]) => h('button', {
+      role: 'tab', 'aria-selected': String(state.tab === id), class: state.tab === id ? 'active' : '',
+      onclick: () => { state.tab = id; state.q = ''; input.value = ''; state.expanded = null; state.confirm = null; store.set(STORE.tab, id); render(); input.focus(); },
+    }, icon(ic, 15), label)));
+    input.placeholder = PLACEHOLDERS[state.tab];
+  }
+
+  // --- Org header ------------------------------------------------------------
+  let orgPromise = null;
+  function loadOrg() {
+    orgPromise ??= Promise.all([api('orgInfo'), api('currentUser').catch(() => null)]).then(([org, me]) => {
+      state.org = org;
+      state.me = me;
+      const env = data.envOf(org);
+      orgName.textContent = org?.Name ?? 'Salesforce';
+      envPill.textContent = data.ENV_LABELS[env];
+      envPill.className = `env ${env}`;
+      panel.dataset.env = env;
+    }).catch((err) => {
+      orgPromise = null;
+      envPill.textContent = '!';
+      envPill.title = err.message;
+    });
+    return orgPromise;
+  }
+
+  // --- Go to record by id (any tab) -----------------------------------------
+  async function renderGoto() {
+    const id = state.q.trim();
+    if (!data.looksLikeId(id)) return goto.replaceChildren();
+    const mine = state.seq;
+    const card = (objectName) => h('div', { class: 'goto' },
+      h('span', { class: 'goto-icon' }, icon('record', 16)),
+      h('span', { class: 'goto-text' }, h('strong', {}, objectName ?? 'Nesne aranıyor…'), h('small', {}, h('code', {}, id))),
+      h('button', { class: 'btn small-auto', title: 'Shift+Enter', onclick: () => inspect(id, true) }, icon('columns', 15), 'Alanlar'),
+      h('button', { class: 'btn primary small-auto', title: 'Enter: git · ⌘/Ctrl+Enter: yeni sekme', onclick: (e) => go(`/${id}`, e.metaKey || e.ctrlKey) }, 'Git', h('kbd', {}, '↵')));
+    goto.replaceChildren(card(null));
+    const name = await api('sobjectForId', id).catch(() => null);
+    if (mine === state.seq) goto.replaceChildren(card(name ?? 'Bilinmeyen prefix'));
+  }
+
+  /** Shows a record's fields in the page tab without leaving the page. */
+  function inspect(id, fresh = false) {
+    state.inspect = fresh ? [id] : [...state.inspect, id];
+    state.tab = 'page';
+    store.set(STORE.tab, 'page');
+    state.q = '';
+    input.value = '';
+    render();
+    body.scrollTop = 0;
+  }
+
+  // --- Tabs ------------------------------------------------------------------
+  function render() {
+    state.seq++;
+    renderTabs();
+    renderGoto();
+    // A pasted id is a "go to record" request; only the page tab keeps filtering by it.
+    if (state.tab !== 'page' && data.looksLikeId(state.q.trim())) return body.replaceChildren();
+    ({ page: renderPage, objects: renderObjects, users: renderUsers, org: renderOrg })[state.tab]();
+  }
+
+  const loading = (text = 'Yükleniyor…') => h('div', { class: 'loading' }, h('span', { class: 'spinner' }), text);
+  const errorBox = (err) => h('div', { class: 'error' }, icon('alert', 16), h('span', {}, err.message));
+  const section = (title, ...kids) => h('div', { class: 'section' }, h('div', { class: 'section-title' }, title), kids);
+  const chip = (label, onclick, ic) => h('button', { class: 'chip', onclick }, ic ? icon(ic, 14) : '', label);
+  const shortcuts = () => section('Setup kısayolları', h('div', { class: 'chips' },
+    data.SETUP_SHORTCUTS.map(([label, path]) => chip(label, (e) => go(path, e.metaKey || e.ctrlKey)))));
+
+  /** Runs an async render step, dropping the result if the user moved on. */
+  async function step(fn) {
+    const mine = state.seq;
+    try {
+      const nodes = await fn();
+      if (mine === state.seq) body.replaceChildren(...[nodes].flat());
+    } catch (err) {
+      if (mine === state.seq) body.replaceChildren(errorBox(err));
+    }
+  }
+
+  function renderPage() {
+    const url = location.href;
+    const inspected = state.inspect.at(-1);
+    const flowId = !inspected && flowIdOf(url);
+    const recordId = inspected ?? (!flowId && recordIdOf(url));
+    if (flowId) {
+      return body.replaceChildren(h('div', { class: 'hero' },
+        h('div', { class: 'hero-kicker' }, 'Flow'),
+        h('div', { class: 'hero-title' }, 'Açık flow'),
+        h('code', { class: 'id', onclick: () => copy(flowId) }, flowId),
+        h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => openApp('flowDiff', { id: flowId }) }, icon('compare', 16), 'Versiyonları karşılaştır'))),
+      shortcuts());
+    }
+    if (!recordId) {
+      return body.replaceChildren(h('div', { class: 'empty' }, icon('record', 22),
+        h('strong', {}, 'Bu sayfada kayıt yok'),
+        h('span', {}, 'Bir kayıt sayfasına git veya yukarıya bir ID yapıştır.')), shortcuts());
+    }
+    if (!state.records.has(recordId)) {
+      state.records.set(recordId, (async () => {
+        const sobject = (!inspected && objectOf(url)) || await api('sobjectForId', recordId);
+        if (!sobject) throw new Error('Bu ID\'nin nesnesi bulunamadı.');
+        const [describe, record] = await Promise.all([api('describe', sobject), api('getRecord', sobject, recordId)]);
+        return { sobject, describe, record };
+      })().catch((err) => { state.records.delete(recordId); throw err; }));
+    }
+    const nav = inspected ? h('div', { class: 'crumbs' },
+      h('button', { class: 'chip', onclick: () => { state.inspect.pop(); render(); } }, icon('back', 14), state.inspect.length > 1 ? 'Geri' : 'Bu sayfaya dön'),
+      state.inspect.length > 1 ? h('button', { class: 'chip ghost', onclick: () => { state.inspect = []; render(); } }, 'Bu sayfa') : '') : '';
+    body.replaceChildren(nav, loading('Kayıt alınıyor…'));
+    step(async () => {
+      const { sobject, describe, record } = await state.records.get(recordId);
+      const rows = data.fieldRows(describe.fields, record, state.q, state.fieldMode);
+      const counts = data.fieldCounts(describe.fields, record);
+      const urls = data.objectUrls(sobject);
+      const apiOn = store.get(STORE.apiNames) === '1';
+      const onThisPage = !inspected;
+      const setMode = (m) => { state.fieldMode = m; store.set(STORE.fieldMode, m); render(); };
+      return [
+        nav,
+        h('div', { class: 'hero' },
+          h('div', { class: 'hero-kicker' }, describe.label, ' · ', h('code', { onclick: () => copy(sobject) }, sobject)),
+          h('div', { class: 'hero-title' }, data.recordTitle(describe, record)),
+          h('code', { class: 'id', title: 'Kopyala', onclick: () => copy(record.Id) }, record.Id, icon('copy', 13)),
+          h('div', { class: 'actions' },
+            onThisPage ? '' : h('button', { class: 'btn primary', onclick: (e) => go(`/${record.Id}`, e.metaKey || e.ctrlKey) }, icon('external', 16), 'Git'),
+            h('button', { class: `btn${onThisPage ? ' primary' : ''}`, title: 'Tam ekran: düzenlenebilir tablo, dışa aktarma', onclick: () => openApp('record', { id: record.Id }) }, icon('record', 16), 'Tam ekran'),
+            h('button', { class: 'btn', onclick: () => openApp('query', { q: `SELECT Id, ${describe.fields.find((f) => f.nameField)?.name ?? 'Id'} FROM ${sobject} ORDER BY LastModifiedDate DESC LIMIT 50` }) }, icon('query', 16), 'Sorgula'),
+            h('button', { class: 'btn', title: 'Validation rule ve formül alanları', onclick: () => openApp('formulas', { obj: sobject }) }, icon('fx', 16), 'Formüller'),
+            h('button', { class: 'btn icon-only corner', title: 'Object Manager\'da alanlar', onclick: (e) => go(urls.fields, e.metaKey || e.ctrlKey) }, icon('external', 16)))),
+        onThisPage ? h('div', { class: 'switch-card' },
+          switchRow('Alan API adları', 'Etiketlerin yanında rozet; tıklayınca kopyalanır', apiOn, () => { store.set(STORE.apiNames, apiOn ? '0' : '1'); syncApiNames(); render(); }),
+          switchRow('Bileşenleri işaretle', 'Sayfadaki her Lightning bileşenini çerçeve ve adıyla göster', overlayState.marking, () => { setMarking(!overlayState.marking); render(); })) : '',
+        h('div', { class: 'view-switch' }, [['fields', `Alanlar · ${counts.all}`], ['structure', 'Sayfa yapısı']].map(([v, label]) =>
+          h('button', { class: state.pageView === v ? 'active' : '', onclick: () => { state.pageView = v; store.set(STORE.pageView, v); render(); } }, label))),
+        state.pageView === 'structure' ? structureView(sobject, record, onThisPage) : h('div', { class: 'section' },
+          h('div', { class: 'fields-bar' },
+            h('div', { class: 'seg' }, [['all', 'Tümü'], ['filled', 'Dolu'], ['custom', 'Custom']].map(([m, label]) =>
+              h('button', { class: state.fieldMode === m ? 'active' : '', onclick: () => setMode(m) }, label, h('span', {}, counts[m])))),
+            state.q.trim() && !data.looksLikeId(state.q.trim()) ? h('span', { class: 'match-count' }, `${rows.length} eşleşme`) : '',
+            h('button', { class: 'icon-btn', title: 'Tüm alanları JSON olarak kopyala', onclick: () => copy(JSON.stringify(record, null, 2), 'kaydın JSON\'u') }, icon('copy', 15))),
+          h('div', { class: 'fields' }, rows.length ? rows.map((r) => fieldRow(r)) : h('div', { class: 'muted pad' }, 'Eşleşen alan yok.'))),
+      ];
+    });
+  }
+
+  /** Text with the current search term wrapped in <mark>. */
+  const hl = (text) => data.highlightParts(text, state.q).map((p) => (typeof p === 'string' ? p : h('mark', {}, p.match)));
+
+  function switchRow(title, sub, on, onclick) {
+    return h('button', { class: 'switch-row', role: 'switch', 'aria-checked': String(on), onclick },
+      h('span', {}, h('strong', {}, title), h('small', {}, sub)), h('i', { class: 'switch' }));
+  }
+
+  // --- Page structure: FlexiPage, page layout, components ---------------------------
+  function structureView(sobject, record, onThisPage) {
+    const host = h('div', { class: 'section' }, loading('Sayfa yapısı alınıyor…'));
+    const mine = state.seq;
+    (async () => {
+      const scan = onThisPage ? scanPage() : null;
+      const info = await api('pageStructure', sobject, record.RecordTypeId ?? null);
+      const key = scan && pageInfo.flexipageKeyFromTag(scan.flexipageTag ?? '', sobject);
+      const page = pageInfo.matchFlexiPage(info.pages, key);
+      const meta = page ? await api('flexiPageMetadata', page.Id) : null;
+      if (mine !== state.seq) return;
+      const tree = meta ? pageInfo.componentTree(meta) : [];
+      const nodes = pageInfo.flattenTree(tree);
+      overlayState.labels = new Map(nodes.filter((n) => n.identifier).map((n) => [n.identifier, n.title ? `${n.label} · ${n.title}` : n.label]));
+      const onScreen = new Set(scan?.components.map((el) => el.dataset.componentId) ?? []);
+      const rt = info.recordType ? `${info.recordType.Name} kayıt tipi` : 'Master kayıt tipi';
+
+      const pageCard = h('div', { class: 'info-card' },
+        h('div', { class: 'info-kicker' }, icon('columns', 14), 'Lightning sayfası'),
+        page ? [
+          h('strong', {}, page.MasterLabel),
+          h('code', { class: 'muted-code', onclick: () => copy(page.DeveloperName) }, page.DeveloperName),
+          meta?.template?.name ? h('small', {}, 'Şablon: ', pageInfo.prettyComponent(meta.template.name)) : '',
+          h('div', { class: 'actions' }, h('button', { class: 'btn small-auto', onclick: (e) => go(pageInfo.appBuilderUrl(page.Id), e.metaKey || e.ctrlKey) }, icon('external', 14), 'App Builder\'da aç')),
+        ] : [
+          h('strong', {}, onThisPage ? (scan?.flexipageTag ? 'Eşleşen FlexiPage bulunamadı' : 'Sistem varsayılan sayfası') : 'Bu kayıt sayfada açık değil'),
+          h('small', {}, onThisPage ? 'Bu kayıt için özel bir Lightning sayfası atanmamış olabilir.' : 'Hangi sayfanın kullanıldığını görmek için kayda gidin.'),
+          info.pages.length ? h('small', {}, `${sobject} için ${info.pages.length} kayıt sayfası var: `, info.pages.map((p) => p.MasterLabel).join(', ')) : '',
+        ]);
+      const layoutCard = h('div', { class: 'info-card' },
+        h('div', { class: 'info-kicker' }, icon('record', 14), 'Page layout'),
+        info.layout ? [
+          h('strong', {}, info.layout.Name ?? info.layout.Id),
+          h('small', {}, rt, ' · kullanıcı profiline göre'),
+          h('div', { class: 'actions' }, h('button', { class: 'btn small-auto', onclick: (e) => go(pageInfo.layoutUrl(sobject, info.layout.Id), e.metaKey || e.ctrlKey) }, icon('external', 14), 'Layout\'u aç')),
+        ] : [h('strong', {}, 'Alınamadı'), h('small', {}, 'UI API bu nesne için layout döndürmedi.')]);
+
+      const rows = [];
+      const q = data.fold(state.q.trim());
+      const hit = (n) => !q || [n.label, n.name, n.title, n.identifier].some((x) => data.fold(x).includes(q)) || n.children.some((g) => g.items.some(hit));
+      const walk = (items, depth) => items.filter(hit).forEach((n) => {
+        const visibleNow = n.identifier && onScreen.has(n.identifier);
+        const ruleBox = n.hasRule ? ruleView(n.rule, record, depth, copy) : null;
+        rows.push(h('div', {
+          class: `comp-row${n.kind === 'field' ? ' field' : ''}${visibleNow ? ' live' : ''}`, style: `--d:${depth}`,
+          onmouseenter: () => visibleNow && highlight(n.identifier), onmouseleave: () => highlight(null),
+          onclick: () => visibleNow && reveal(n.identifier),
+          title: visibleNow ? 'Sayfada göstermek için tıklayın' : n.kind === 'component' ? 'Şu an ekranda değil (başka sekmede ya da görünürlük kuralıyla gizli)' : '',
+        },
+          h('span', { class: `comp-dot${visibleNow ? ' on' : ''}` }),
+          h('span', { class: 'comp-text' },
+            h('strong', {}, hl(n.title && n.kind === 'component' && n.name === 'flexipage:tab' ? n.title : n.label),
+              n.title && n.name !== 'flexipage:tab' ? h('em', {}, ' · ', hl(n.title)) : ''),
+            h('code', {}, n.kind === 'field' ? ['alan · ', hl(n.name)] : hl(n.name))),
+          n.custom ? h('span', { class: 'tag custom' }, 'Özel') : '',
+          ruleBox ? h('button', {
+            class: 'tag rule', type: 'button', title: 'Görünürlük kuralını göster', 'aria-expanded': 'false',
+            onclick: (e) => {
+              e.stopPropagation();
+              const open = ruleBox.hidden;
+              ruleBox.hidden = !open;
+              e.currentTarget.setAttribute('aria-expanded', String(open));
+            },
+          }, 'Kural', icon('chevron', 10)) : ''));
+        if (ruleBox) rows.push(ruleBox);
+        n.children.forEach((g) => walk(g.items, depth + 1));
+      });
+      tree.forEach((region) => {
+        if (tree.length > 1) rows.push(h('div', { class: 'comp-region' }, region.name));
+        walk(region.items, 0);
+      });
+      const extra = scan ? scan.components.filter((el) => !overlayState.labels.has(el.dataset.componentId)) : [];
+      extra.forEach((el) => rows.push(h('div', { class: 'comp-row live', style: '--d:0', onmouseenter: () => highlight(el.dataset.componentId), onmouseleave: () => highlight(null), onclick: () => reveal(el.dataset.componentId) },
+        h('span', { class: 'comp-dot on' }), h('span', { class: 'comp-text' }, h('strong', {}, el.dataset.componentId), h('code', {}, 'sayfada (metadata dışı)')))));
+
+      host.replaceChildren(
+        h('div', { class: 'info-grid' }, pageCard, layoutCard),
+        h('div', { class: 'section-title' }, `Bileşenler · ${nodes.length || extra.length}`, onScreen.size ? ` · ${onScreen.size} ekranda` : ''),
+        rows.length ? h('div', { class: 'comps' }, rows) : h('div', { class: 'muted pad' }, 'Bileşen bulunamadı.'),
+        onThisPage ? h('small', { class: 'muted hint' }, 'Yeşil nokta: şu an ekranda. Üzerine gelince sayfada vurgulanır.') : '');
+    })().catch((err) => { if (mine === state.seq) host.replaceChildren(errorBox(err)); });
+    return host;
+  }
+
+  /** Visible Lightning DOM, including open shadow roots (content scripts see past synthetic shadow). */
+  function scanPage() {
+    const all = [];
+    const walk = (r) => { for (const el of r.querySelectorAll('*')) { all.push(el); if (el.shadowRoot && el !== hostEl) walk(el.shadowRoot); } };
+    walk(document.body);
+    const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const fp = all.find((el) => el.localName.startsWith('forcegenerated-flexipage_') && shown(el));
+    return {
+      flexipageTag: fp?.localName ?? null,
+      components: all.filter((el) => el.localName === 'flexipage-component2' && el.dataset.componentId && shown(el)),
+    };
+  }
+
+  // --- Component overlay on the page -------------------------------------------------
+  const overlay = h('div', { class: 'overlay', 'aria-hidden': 'true' });
+  root.insertBefore(overlay, root.firstChild.nextSibling);
+  const overlayState = { marking: store.get(STORE.components) === '1', hover: null, labels: new Map(), els: [], scanned: 0, timer: null };
+
+  function paintOverlay() {
+    if (!overlayState.marking && !overlayState.hover) return overlay.replaceChildren();
+    if (Date.now() - overlayState.scanned > 1500) {
+      overlayState.els = scanPage().components;
+      overlayState.scanned = Date.now();
+    }
+    overlay.replaceChildren(...overlayState.els
+      .filter((el) => overlayState.marking || el.dataset.componentId === overlayState.hover)
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        const id = el.dataset.componentId;
+        return h('div', { class: `ov-box${id === overlayState.hover ? ' hover' : ''}`, style: `top:${r.top}px;left:${r.left}px;width:${r.width}px;height:${r.height}px` },
+          h('span', { class: 'ov-label' }, overlayState.labels.get(id) ?? pageInfo.labelFromComponentId(id)));
+      }));
+  }
+  let rafPending = false;
+  const schedulePaint = () => { if (!rafPending) { rafPending = true; requestAnimationFrame(() => { rafPending = false; paintOverlay(); }); } };
+  window.addEventListener('scroll', schedulePaint, { capture: true, passive: true });
+  window.addEventListener('resize', schedulePaint, { passive: true });
+
+  function setMarking(on) {
+    overlayState.marking = on;
+    store.set(STORE.components, on ? '1' : '0');
+    overlayState.scanned = 0;
+    clearInterval(overlayState.timer);
+    if (on) overlayState.timer = setInterval(schedulePaint, 700);
+    schedulePaint();
+  }
+  function highlight(id) {
+    overlayState.hover = id;
+    overlayState.scanned = 0;
+    schedulePaint();
+  }
+  function reveal(id) {
+    const el = scanPage().components.find((c) => c.dataset.componentId === id);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    highlight(id);
+    setTimeout(schedulePaint, 400);
+  }
+  if (overlayState.marking) setMarking(true);
+
+  function fieldRow(r) {
+    let value;
+    if (r.ref) {
+      value = h('div', { class: 'field-value ref' },
+        h('button', { class: 'ref-link', title: `${r.refTo.join(', ')} kaydının alanlarını göster`, onclick: () => inspect(r.ref) },
+          r.refTo.length === 1 ? h('span', { class: 'ref-type' }, r.refTo[0]) : '', h('code', {}, hl(r.ref)), icon('chevron', 13)),
+        h('button', { class: 'icon-btn tiny', title: 'Kayda git', onclick: (e) => go(`/${r.ref}`, e.metaKey || e.ctrlKey) }, icon('external', 13)),
+        h('button', { class: 'icon-btn tiny', title: 'ID kopyala', onclick: () => copy(r.ref) }, icon('copy', 13)));
+    } else {
+      value = h('div', { class: `field-value${r.value ? ' copyable' : ' none'}`, title: r.value ? `${r.value}\n\nKopyalamak için tıklayın` : '',
+        onclick: () => r.value && copy(r.value, r.label) }, r.value ? hl(r.value) : '—');
+    }
+    return h('div', { class: 'field' },
+      h('div', { class: 'field-head' },
+        h('span', { class: 'field-label', title: r.type }, hl(r.label), r.custom ? h('span', { class: 'dot', title: 'Custom alan' }) : ''),
+        h('code', { class: 'api', title: `${r.type} · API adını kopyala`, onclick: () => copy(r.name) }, hl(r.name))),
+      value);
+  }
+
+  function renderObjects() {
+    body.replaceChildren(loading('Nesneler alınıyor…'));
+    step(async () => {
+      state.sobjects ??= await api('describeGlobal');
+      const list = data.filterObjects(state.sobjects, state.q);
+      if (!list.length) return h('div', { class: 'muted pad' }, 'Eşleşen nesne yok.');
+      return h('div', { class: 'list' }, list.map((o) => {
+        const open = state.expanded === o.name;
+        const urls = data.objectUrls(o.name);
+        return h('div', { class: `row${open ? ' open' : ''}` },
+          h('button', { class: 'row-main', onclick: () => { state.expanded = open ? null : o.name; render(); } },
+            h('span', { class: 'row-text' }, h('strong', {}, o.label), h('code', {}, o.name)),
+            o.custom ? h('span', { class: 'tag' }, 'Custom') : '',
+            o.keyPrefix ? h('span', { class: 'prefix' }, o.keyPrefix) : '',
+            icon('chevron', 14)),
+          open ? h('div', { class: 'chips row-actions' },
+            chip('Kayıtlar', (e) => go(urls.list, e.metaKey || e.ctrlKey), 'columns'),
+            chip('Object Manager', (e) => go(urls.setup, e.metaKey || e.ctrlKey), 'external'),
+            chip('Alanlar', (e) => go(urls.fields, e.metaKey || e.ctrlKey), 'record'),
+            chip('Sorgula', () => openApp('query', { q: `SELECT Id FROM ${o.name} ORDER BY LastModifiedDate DESC LIMIT 50` }), 'query'),
+            chip('Formüller', () => openApp('formulas', { obj: o.name }), 'fx'),
+            chip('API adını kopyala', () => copy(o.name), 'copy')) : '');
+      }));
+    });
+  }
+
+  function renderUsers() {
+    body.replaceChildren(loading('Kullanıcılar alınıyor…'));
+    step(async () => {
+      await loadOrg();
+      const term = state.q.trim();
+      const users = await api('query', userQuery(term, 'active', { orderBy: term ? 'Name' : 'LastLoginDate DESC NULLS LAST', limit: 30 }));
+      const myId = state.me?.user_id;
+      if (!users.length) return h('div', { class: 'muted pad' }, 'Eşleşen aktif kullanıcı yok.');
+      return [
+        term ? '' : h('div', { class: 'section-title' }, 'Son giriş yapanlar'),
+        h('div', { class: 'list' }, users.map((u) => userRow(u, myId))),
+      ];
+    });
+  }
+
+  function userRow(u, myId) {
+    const confirming = state.confirm === u.Id;
+    const env = data.envOf(state.org);
+    return h('div', { class: `row user${confirming ? ' open' : ''}` },
+      h('div', { class: 'row-main static' },
+        h('span', { class: 'avatar' }, data.initials(u.Name)),
+        h('span', { class: 'row-text' }, h('strong', {}, u.Name, u.Id === myId ? h('span', { class: 'tag' }, 'Sen') : ''), h('small', {}, u.Profile?.Name ?? u.UserType)),
+        iconBtn('copy', 'ID kopyala', () => copy(u.Id)),
+        iconBtn('external', 'Kullanıcı detayı (Setup)', (e) => go(data.userSetupUrl(u.Id), e.metaKey || e.ctrlKey)),
+        canLoginAs(u, myId)
+          ? h('button', { class: 'btn small', title: 'Bu kullanıcı olarak giriş yap', onclick: () => { state.confirm = confirming ? null : u.Id; render(); } }, icon('login', 14), 'Giriş')
+          : h('span', { class: 'btn-placeholder' })),
+      confirming ? h('div', { class: `confirm ${env}` },
+        h('p', {}, h('strong', {}, u.Name), ' olarak ', h('strong', {}, state.org?.Name ?? location.host), ' org\'una giriş yapılacak.'),
+        env === 'prod' ? h('p', { class: 'warn' }, icon('alert', 14), 'Production org. Bu oturumdaki her değişiklik gerçek veriyi etkiler.') : '',
+        h('p', { class: 'muted' }, 'Setup Audit Trail\'e kaydedilir. Gizli pencerede kendi oturumun açık kalır.'),
+        h('div', { class: 'actions' },
+          h('button', { class: `btn ${env === 'prod' ? 'danger' : 'primary'}`, onclick: () => loginAs(u, true) }, icon('login', 15), 'Gizli pencerede'),
+          h('button', { class: 'btn', onclick: () => loginAs(u, false) }, 'Yeni sekmede'),
+          h('button', { class: 'btn ghost', onclick: () => { state.confirm = null; render(); } }, 'Vazgeç'))) : '');
+  }
+
+  async function loginAs(user, incognito) {
+    try {
+      await send({ type: 'loginAs', userId: user.Id, incognito });
+      state.confirm = null;
+      render();
+      toast(`${user.Name} olarak açıldı`);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  function renderOrg() {
+    body.replaceChildren(loading('Org bilgisi alınıyor…'));
+    step(async () => {
+      await loadOrg();
+      const limits = await api('limits').catch(() => null);
+      const org = state.org;
+      const kv = (k, v, copyable) => h('div', { class: 'kv' }, h('span', {}, k), copyable
+        ? h('code', { onclick: () => copy(v) }, v) : h('strong', {}, v ?? '—'));
+      return [
+        h('div', { class: 'hero' },
+          h('div', { class: 'hero-kicker' }, org?.OrganizationType ?? 'Org'),
+          h('div', { class: 'hero-title' }, org?.Name ?? location.host),
+          kv('Org ID', org?.Id, true),
+          kv('Instance', org?.InstanceName),
+          state.me ? kv('Ben', state.me.preferred_username) : ''),
+        limits ? section('Limitler', h('div', { class: 'limits' }, data.keyLimits(limits).map((l) => h('div', { class: 'limit' },
+          h('div', { class: 'limit-head' }, h('span', {}, l.label), h('strong', {}, `%${Math.round(l.pct * 100)}`)),
+          h('div', { class: `bar ${l.pct >= 0.9 ? 'danger' : l.pct >= 0.7 ? 'warn' : ''}` }, h('i', { style: `width:${Math.min(100, l.pct * 100)}%` })),
+          h('small', {}, `${l.used.toLocaleString('tr-TR')} / ${l.max.toLocaleString('tr-TR')}`))))) : '',
+        shortcuts(),
+      ];
+    });
+  }
+
+  // --- Search ----------------------------------------------------------------
+  let searchTimer;
+  input.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      state.q = input.value;
+      state.expanded = null;
+      state.confirm = null;
+      render();
+    }, state.tab === 'users' ? 300 : 120);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const id = input.value.trim();
+    if (!data.looksLikeId(id)) return;
+    if (e.shiftKey) inspect(id, true);
+    else go(`/${id}`, e.metaKey || e.ctrlKey);
+  });
+
+  // --- API name badges on the page --------------------------------------------
+  let badges = null; // { sobject, observer }
+  async function syncApiNames() {
+    const sobject = store.get(STORE.apiNames) === '1' ? objectOf(location.href) : null;
+    const recordId = sobject ? recordIdOf(location.href) : null;
+    const key = sobject ? `${sobject}:${recordId ?? ''}` : null;
+    if (badges?.key === key) return;
+    badges?.observer?.disconnect();
+    apiNames.clear(document);
+    badges = key ? { key } : null;
+    if (!key) return;
+    const mine = badges;
+    try {
+      const [describe, layout] = await Promise.all([
+        api('describe', sobject),
+        recordId ? api('recordLayout', recordId).catch(() => null) : null,
+      ]);
+      if (badges !== mine) return;
+      const index = apiNames.buildLabelIndex(describe.fields, describe.label, layout);
+      let pending = false;
+      const run = () => { pending = false; apiNames.annotate(document, index); };
+      mine.observer = new MutationObserver(() => { if (!pending) { pending = true; setTimeout(run, 250); } });
+      mine.observer.observe(document.body, { childList: true, subtree: true });
+      run();
+    } catch (err) {
+      if (badges === mine) badges = null;
+      toast(`API adları: ${err.message}`, 'error');
+    }
+  }
+
+  // --- Flow Builder button ----------------------------------------------------
+  let flowBtn = null;
+  function syncFlowButton() {
+    const fid = /builder_platform_interaction/.test(location.pathname) && flowIdOf(location.href);
+    if (!fid) return flowBtn?.remove(), (flowBtn = null);
+    flowBtn ??= root.appendChild(h('button', { class: 'flowbtn', title: 'Bu flow\'un versiyonları arasındaki farkları göster',
+      onclick: () => openApp('flowDiff', { id: flowIdOf(location.href) }) }, icon('compare', 16), 'Versiyonları karşılaştır'));
+  }
+
+  // --- Keyboard & navigation ---------------------------------------------------
+  document.addEventListener('keydown', (e) => {
+    if (e.altKey && e.shiftKey && e.code === 'KeyS') { e.preventDefault(); toggle(); }
+  });
+  panel.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); input.value && e.composedPath()[0] === input ? (input.value = '', input.dispatchEvent(new Event('input'))) : toggle(false); }
+    if (e.key === '/' && e.composedPath()[0] !== input) { e.preventDefault(); input.focus(); }
+  });
+
+  syncFlowButton();
+  syncApiNames();
+  // Lightning is a SPA: follow URL changes (record → record, Flow Builder save-as).
+  let last = location.href;
+  setInterval(() => {
+    if (location.href === last) return;
+    last = location.href;
+    syncFlowButton();
+    syncApiNames();
+    state.inspect = [];
+    overlayState.labels = new Map();
+    overlayState.scanned = 0;
+    schedulePaint();
+    if (state.open && state.tab === 'page') render();
+  }, 800);
+}

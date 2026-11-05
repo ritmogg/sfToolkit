@@ -1,0 +1,108 @@
+:root {
+  --bg: #f3f3f3;
+  --surface: #ffffff;
+  --surface-2: #f8f9fb;
+  --border: #dddbda;
+  --text: #181818;
+  --muted: #5c5c5c;
+  --brand: #0176d3;
+  --brand-ink: #ffffff;
+  --add: #2e844a;
+  --add-bg: #ebf7e6;
+  --del: #ba0517;
+  --del-bg: #fef1ee;
+  --mod: #a96404;
+  --mod-bg: #fef6e6;
+  --radius: 8px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111315;
+    --surface: #1b1e21;
+    --surface-2: #22262a;
+    --border: #33383d;
+    --text: #e8eaed;
+    --muted: #9aa0a6;
+    --brand: #4aa3f0;
+    --brand-ink: #0b1a28;
+    --add: #6cc285;
+    --add-bg: #15301e;
+    --del: #ff8a80;
+    --del-bg: #3a1a1a;
+    --mod: #f0b456;
+    --mod-bg: #362a14;
+    --shadow: none;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+
+code, .mono { font-family: var(--mono); font-size: 12px; }
+
+button, input, select { font: inherit; color: inherit; }
+
+.btn {
+  border: 1px solid var(--brand);
+  background: var(--brand);
+  color: var(--brand-ink);
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.btn.ghost { background: transparent; color: var(--brand); border-color: var(--border); }
+.btn:hover { filter: brightness(1.08); }
+
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.badge.added, .badge.Active { color: var(--add); background: var(--add-bg); border-color: transparent; }
+.badge.removed { color: var(--del); background: var(--del-bg); border-color: transparent; }
+.badge.modified, .badge.Draft { color: var(--mod); background: var(--mod-bg); border-color: transparent; }
+
+.muted { color: var(--muted); }
+
+/* Element kind colours (Flow Builder-like) */
+:root {
+  --k-start: #2e844a;
+  --k-logic: #dd7a01;
+  --k-data: #e3066a;
+  --k-interaction: #0176d3;
+  --edge: #8e8e93;
+  --brand-soft: #e8f2fd;
+  --info: #0b5cab;
+  --info-bg: #e8f2fd;
+  --hover: rgba(0, 0, 0, 0.04);
+  --radius-lg: 12px;
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.16);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --brand-soft: #16304a;
+    --info: #7cc0ff;
+    --info-bg: #16304a;
+    --hover: rgba(255, 255, 255, 0.05);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
+  }
+}

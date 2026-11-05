@@ -1,0 +1,164 @@
+import { SalesforceClient, listSessions, getSession } from './lib/sfApi.js';
+import { h } from './ui/dom.js';
+import { icon } from './ui/icons.js';
+import { envBadge, envOf, emptyState, errorBox } from './ui/components.js';
+
+import home from './modules/home.js';
+import query from './modules/query.js';
+import record from './modules/record.js';
+import flows from './modules/flows.js';
+import flowDiff from './modules/flowDiff.js';
+import perms from './modules/perms.js';
+import orgCompare from './modules/orgCompare.js';
+import limits from './modules/limits.js';
+import api from './modules/api.js';
+import users from './modules/users.js';
+import formulas from './modules/formulas.js';
+import logs from './modules/logs.js';
+
+const MODULES = Object.fromEntries([home, query, record, flows, flowDiff, formulas, perms, orgCompare, limits, users, logs, api].map((m) => [m.id, m]));
+const NAV = [
+  { title: null, items: ['home'] },
+  { title: 'Veri', items: ['query', 'record'] },
+  { title: 'Metadata', items: ['flows', 'formulas'] },
+  { title: 'Karşılaştırma', items: ['perms', 'orgCompare'] },
+  { title: 'Geliştirici', items: ['logs', 'api'] },
+  { title: 'Org', items: ['users', 'limits'] },
+];
+
+const search = new URLSearchParams(location.search);
+const state = { sessions: [], current: null, cleanup: null, orgsLoaded: null };
+
+boot().catch((err) => document.getElementById('view').replaceChildren(errorBox(err)));
+
+async function boot() {
+  const raw = search.has('dev') ? await (await fetch('/dev/sessions.json')).json() : await listSessions();
+  state.sessions = raw.map((s) => ({ ...s, client: new SalesforceClient(s), org: null, error: null }));
+
+  if (!state.sessions.length) {
+    document.getElementById('view').replaceChildren(emptyState('cloud', 'Açık Salesforce oturumu yok',
+      'Bu tarayıcıda bir Salesforce org\'una giriş yapın, ardından bu sayfayı yenileyin.'));
+    return;
+  }
+
+  let apiHost = search.get('org');
+  if (!apiHost && search.get('host') && !search.has('dev')) {
+    apiHost = (await getSession(search.get('host')).catch(() => null))?.apiHost;
+  }
+  state.current = state.sessions.find((s) => s.apiHost === apiHost) ?? state.sessions[0];
+
+  state.orgsLoaded = Promise.all(state.sessions.map(async (s) => {
+    try {
+      s.org = await s.client.orgInfo();
+    } catch (err) {
+      s.error = err;
+    }
+    renderSwitcher();
+  })).then(() => state.sessions);
+
+  renderNav();
+  renderSwitcher();
+  window.addEventListener('hashchange', route);
+  route();
+}
+
+function parseHash() {
+  const [path, qs] = location.hash.replace(/^#\/?/, '').split('?');
+  return { id: MODULES[path] ? path : 'home', params: new URLSearchParams(qs ?? '') };
+}
+
+function hashFor(id, params = {}) {
+  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString();
+  return `#/${id}${qs ? `?${qs}` : ''}`;
+}
+
+function context(params) {
+  return {
+    session: state.current,
+    client: state.current.client,
+    params,
+    modules: NAV.flatMap((g) => g.items).filter((id) => id !== 'home').map((id) => MODULES[id]),
+    get orgs() { return state.sessions.filter((s) => !s.error); },
+    loadOrgs: () => state.orgsLoaded.then((all) => all.filter((s) => !s.error)),
+    clientFor: (apiHost) => state.sessions.find((s) => s.apiHost === apiHost)?.client ?? null,
+    navigate: (id, p) => { location.hash = hashFor(id, p); },
+    setParams: (p) => history.replaceState(null, '', hashFor(parseHash().id, p)),
+  };
+}
+
+async function route() {
+  const { id, params } = parseHash();
+  const mod = MODULES[id];
+  state.cleanup?.();
+  state.cleanup = null;
+  for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('active', a.dataset.id === (mod.navParent ?? id));
+  document.getElementById('pageTitle').textContent = mod.title;
+  document.title = `${mod.title} · SF Toolkit`;
+  const view = document.getElementById('view');
+  view.replaceChildren();
+  view.scrollTop = 0;
+  try {
+    state.cleanup = (await mod.mount(view, context(params))) ?? null;
+  } catch (err) {
+    view.replaceChildren(errorBox(err, route));
+  }
+}
+
+function renderNav() {
+  const nav = document.getElementById('nav');
+  nav.replaceChildren(...NAV.map((group) => h('div', { class: 'nav-group' },
+    group.title ? h('div', { class: 'nav-title' }, group.title) : null,
+    group.items.map((id) => {
+      const m = MODULES[id];
+      return h('a', { href: hashFor(id), 'data-id': id }, icon(m.icon, 18), h('span', {}, m.title));
+    }))));
+}
+
+function orgLine(s) {
+  return h('span', { class: 'org-line' },
+    s.org ? envBadge(s.org) : h('span', { class: 'env' }, s.error ? '!' : '…'),
+    h('span', { class: 'org-name' }, s.org?.Name ?? (s.error ? 'Oturum kapalı' : 'Yükleniyor…')),
+    h('span', { class: 'org-host' }, s.apiHost.split('.')[0]));
+}
+
+function renderSwitcher() {
+  const root = document.getElementById('orgSwitcher');
+  const cur = state.current;
+  document.getElementById('shell').dataset.env = cur.org ? envOf(cur.org) : '';
+  const menu = h('div', { class: 'org-menu', hidden: true, role: 'menu' },
+    h('div', { class: 'org-menu-title' }, `Giriş yapılmış org'lar (${state.sessions.length})`),
+    state.sessions.map((s) => h('button', {
+      type: 'button',
+      role: 'menuitemradio',
+      'aria-checked': String(s === cur),
+      class: s === cur ? 'current' : '',
+      disabled: Boolean(s.error),
+      title: s.error?.message ?? s.apiHost,
+      onclick: () => switchOrg(s),
+    }, orgLine(s), s === cur ? icon('check', 16) : null)));
+  const trigger = h('button', {
+    type: 'button',
+    class: 'org-trigger',
+    'aria-haspopup': 'menu',
+    onclick: (e) => {
+      e.stopPropagation();
+      menu.hidden = !menu.hidden;
+    },
+  }, orgLine(cur), icon('chevron', 14));
+  root.replaceChildren(trigger, menu);
+}
+
+document.addEventListener('click', () => {
+  const menu = document.querySelector('.org-menu');
+  if (menu) menu.hidden = true;
+});
+
+function switchOrg(s) {
+  state.current = s;
+  const url = new URL(location.href);
+  url.searchParams.set('org', s.apiHost);
+  url.searchParams.delete('host');
+  history.replaceState(null, '', url);
+  renderSwitcher();
+  route();
+}

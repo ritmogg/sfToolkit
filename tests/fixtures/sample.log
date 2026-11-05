@@ -1,0 +1,28 @@
+62.0 APEX_CODE,FINEST;APEX_PROFILING,INFO;CALLOUT,INFO;DB,INFO;SYSTEM,DEBUG;VALIDATION,INFO;WORKFLOW,INFO
+10:15:01.0 (1000000)|USER_INFO|[EXTERNAL]|005xx|gokay@example.com|(GMT+03:00)|GMT+03:00
+10:15:01.0 (1200000)|EXECUTION_STARTED
+10:15:01.0 (1300000)|CODE_UNIT_STARTED|[EXTERNAL]|01qxx|AccountTrigger on Account trigger event BeforeInsert|__sfdc_trigger/AccountTrigger
+10:15:01.0 (2000000)|METHOD_ENTRY|[3]|01pxx|AccountService.enrich(List<Account>)
+10:15:01.0 (3000000)|SOQL_EXECUTE_BEGIN|[12]|Aggregations:0|SELECT Id, Name FROM Contact WHERE AccountId = :tmpVar1
+10:15:01.0 (5000000)|SOQL_EXECUTE_END|[12]|Rows:2
+10:15:01.0 (6000000)|SOQL_EXECUTE_BEGIN|[12]|Aggregations:0|SELECT Id, Name FROM Contact WHERE AccountId = :tmpVar1
+10:15:01.0 (9000000)|SOQL_EXECUTE_END|[12]|Rows:0
+10:15:01.0 (9500000)|USER_DEBUG|[15]|DEBUG|enriched: {Name=Acme,
+Industry=Tech}
+10:15:01.0 (10000000)|DML_BEGIN|[20]|Op:Update|Type:Contact|Rows:2
+10:15:01.0 (14000000)|DML_END|[20]
+10:15:01.0 (15000000)|METHOD_EXIT|[3]|01pxx|AccountService.enrich(List<Account>)
+10:15:01.0 (16000000)|EXCEPTION_THROWN|[25]|System.NullPointerException: Attempt to de-reference a null object
+10:15:01.0 (16500000)|FATAL_ERROR|System.NullPointerException: Attempt to de-reference a null object
+
+Class.AccountService.enrich: line 25, column 1
+10:15:01.0 (17000000)|CUMULATIVE_LIMIT_USAGE
+10:15:01.0 (17000000)|LIMIT_USAGE_FOR_NS|(default)|
+  Number of SOQL queries: 2 out of 100
+  Number of query rows: 2 out of 50000
+  Number of DML statements: 1 out of 150
+  Maximum CPU time: 12 out of 10000
+10:15:01.0 (17100000)|CUMULATIVE_LIMIT_USAGE_END
+
+10:15:01.0 (18000000)|CODE_UNIT_FINISHED|AccountTrigger on Account trigger event BeforeInsert|__sfdc_trigger/AccountTrigger
+10:15:01.0 (19000000)|EXECUTION_FINISHED

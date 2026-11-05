@@ -1,0 +1,154 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { componentInfo, compareComponents, groupIds, describeRecord, CS_TYPES, chunk } from '../src/lib/changeSet.js';
+import { changeSetPage, componentIdFrom, allRowsUrl, newerSide, filterRows, sortRows, statusCounts, orgLabel } from '../src/content/changeSetData.js';
+
+/** Answers SOQL by FROM object + IN list against an in-memory table. */
+function fakeOrg(tables) {
+  const calls = [];
+  const answer = (soql) => {
+    calls.push(soql);
+    const from = soql.match(/FROM (\w+)/)[1];
+    const where = soql.match(/WHERE (\S+) (?:IN \((.*)\)|= '([^']*)')/);
+    const values = where[2] ? where[2].split(',').map((v) => v.trim().slice(1, -1)) : [where[3]];
+    const field = where[1];
+    return (tables[from] ?? []).filter((r) => values.includes(String(field.split('.').reduce((v, k) => v?.[k], r))));
+  };
+  return {
+    calls,
+    query: async (soql) => answer(soql),
+    toolingQuery: async (soql) => answer(soql),
+    toolingRecord: async (sobject, id) => tables[sobject].find((r) => r.Id === id),
+    getFlowMetadata: async (id) => tables.FlowVersion.find((r) => r.Id === id).Metadata,
+  };
+}
+
+const by = (Name) => ({ Name });
+const SOURCE = fakeOrg({
+  ApexClass: [
+    { Id: '01pA00000000001', Name: 'AccountService', NamespacePrefix: null, LastModifiedDate: '2026-10-20T10:00:00.000+0000', LastModifiedBy: by('Ayşe'), Body: 'class A {\n  x;  \n}' },
+    { Id: '01pA00000000002', Name: 'NewThing', NamespacePrefix: null, LastModifiedDate: '2026-10-21T10:00:00.000+0000', LastModifiedBy: by('Can'), Body: 'class N {}' },
+    { Id: '01pA00000000003', Name: 'Changed', NamespacePrefix: null, LastModifiedDate: '2026-10-21T10:00:00.000+0000', LastModifiedBy: by('Can'), Body: 'class C { v2 }' },
+  ],
+  CustomField: [
+    { Id: '00NA00000000001', DeveloperName: 'Score', NamespacePrefix: null, TableEnumOrId: '01IA00000000001', LastModifiedDate: '2026-10-01T00:00:00.000+0000', LastModifiedBy: by('Ayşe') },
+    { Id: '00NA00000000002', DeveloperName: 'Tier', NamespacePrefix: 'acme', TableEnumOrId: 'Account', LastModifiedDate: '2026-10-02T00:00:00.000+0000', LastModifiedBy: by('Ayşe') },
+  ],
+  EntityDefinition: [{ DurableId: '01IA00000000001', QualifiedApiName: 'Invoice__c' }],
+  CustomObject: [{ Id: '01IA00000000001', DeveloperName: 'Invoice', NamespacePrefix: null, LastModifiedDate: '2026-09-01T00:00:00.000+0000', LastModifiedBy: by('Ayşe') }],
+});
+const TARGET = fakeOrg({
+  ApexClass: [
+    { Id: '01pB00000000001', Name: 'AccountService', NamespacePrefix: null, LastModifiedDate: '2026-09-20T10:00:00.000+0000', LastModifiedBy: by('Deploy'), Body: 'class A {\n  x;\n}' },
+    { Id: '01pB00000000003', Name: 'Changed', NamespacePrefix: null, LastModifiedDate: '2026-09-21T10:00:00.000+0000', LastModifiedBy: by('Deploy'), Body: 'class C { v1 }' },
+  ],
+  // Same object, different id in the target org.
+  CustomField: [{ Id: '00NB00000000001', DeveloperName: 'Score', NamespacePrefix: null, TableEnumOrId: '01IB00000000009', LastModifiedDate: '2026-08-01T00:00:00.000+0000', LastModifiedBy: by('Deploy') }],
+  EntityDefinition: [{ DurableId: '01IB00000000009', QualifiedApiName: 'Invoice__c' }],
+});
+
+test('groupIds buckets by prefix and keeps unknown ids apart', () => {
+  const { groups, unknown } = groupIds(['01pA00000000001', '01pA00000000002', '00NA00000000001', 'a01A00000000001', '01pA00000000001']);
+  assert.deepEqual([...groups.keys()], ['01p', '00N']);
+  assert.equal(groups.get('01p').length, 2);
+  assert.deepEqual(unknown, ['a01A00000000001']);
+  assert.deepEqual(chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+});
+
+test('describeRecord builds parent-qualified, namespaced API names', () => {
+  const field = CS_TYPES['00N'];
+  assert.equal(describeRecord(field, { DeveloperName: 'Tier', NamespacePrefix: 'acme', TableEnumOrId: 'Account' }).name, 'Account.acme__Tier__c');
+  assert.equal(describeRecord(field, { DeveloperName: 'Score', TableEnumOrId: '01IX' }, new Map([['01IX', 'Invoice__c']])).name, 'Invoice__c.Score__c');
+  const vr = CS_TYPES['03d'];
+  assert.equal(describeRecord(vr, { ValidationName: 'Need_Phone', EntityDefinition: { QualifiedApiName: 'Account' } }).name, 'Account.Need_Phone');
+  assert.equal(describeRecord(CS_TYPES['01I'], { Id: '01IX00000000000AAA', DeveloperName: 'Thing' }, new Map([['01IX00000000000', 'Thing__mdt']])).name, 'Thing__mdt');
+});
+
+test('componentInfo returns API names, modifier and date per id', async () => {
+  const { items, errors } = await componentInfo(SOURCE, ['01pA00000000001', '00NA00000000001', '00NA00000000002', '01IA00000000001', 'a01A00000000001']);
+  assert.deepEqual(errors, []);
+  const byId = Object.fromEntries(items.map((i) => [i.id, i]));
+  assert.equal(byId['01pA00000000001'].name, 'AccountService');
+  assert.equal(byId['01pA00000000001'].by, 'Ayşe');
+  assert.equal(byId['00NA00000000001'].name, 'Invoice__c.Score__c');
+  assert.equal(byId['00NA00000000002'].name, 'Account.acme__Tier__c');
+  assert.equal(byId['01IA00000000001'].name, 'Invoice__c');
+  assert.equal(items.length, 4);
+});
+
+test('componentInfo reports unsupported id prefixes', async () => {
+  const { unsupported } = await componentInfo(SOURCE, ['01pA00000000001', 'a01A00000000001', 'a01A00000000002', '0XAA00000000001']);
+  assert.deepEqual(unsupported, ['a01', '0XA']);
+});
+
+test('componentInfo reports a failing type without losing the others', async () => {
+  const broken = { ...SOURCE, toolingQuery: async () => { throw new Error('No such column'); } };
+  const { items, errors } = await componentInfo(broken, ['01pA00000000001', '00NA00000000001']);
+  assert.equal(items.length, 1);
+  assert.deepEqual(errors, [{ type: 'Alan', message: 'No such column' }]);
+});
+
+test('compareComponents: missing, same (whitespace-insensitive), different, exists', async () => {
+  const { items } = await componentInfo(SOURCE, ['01pA00000000001', '01pA00000000002', '01pA00000000003', '00NA00000000001']);
+  const result = Object.fromEntries((await compareComponents(SOURCE, TARGET, items)).map((r) => [r.id, r]));
+  assert.equal(result['01pA00000000001'].status, 'same');
+  assert.equal(result['01pA00000000002'].status, 'missing');
+  assert.equal(result['01pA00000000003'].status, 'different');
+  assert.equal(result['01pA00000000003'].targetBy, 'Deploy');
+  // Fields: matched through the object name, not the org-specific object id.
+  assert.equal(result['00NA00000000001'].status, 'exists');
+  assert.equal(result['00NA00000000001'].targetId, '00NB00000000001');
+});
+
+test('changeSetPage recognises the add and detail pages', () => {
+  assert.equal(changeSetPage('https://x.my.salesforce.com/p/mfpkg/AddToPackageFromChangeMgmtUi?id=0A2A0&entityType=ApexClass'), 'add');
+  assert.equal(changeSetPage('https://x.my.salesforce-setup.com/changemgmt/outboundChangeSetDetailPage.apexp?id=0A2A0'), 'outbound');
+  assert.equal(changeSetPage('https://x.my.salesforce.com/changemgmt/inboundChangeSetDetailPage.apexp?id=0A3A0'), 'inbound');
+  assert.equal(changeSetPage('https://x.lightning.force.com/lightning/setup/OutboundChangeSet/home'), null);
+});
+
+test('componentIdFrom prefers the checkbox and skips change set ids', () => {
+  assert.equal(componentIdFrom({ checkbox: '01pA00000000001AAA' }), '01pA00000000001AAA');
+  assert.equal(componentIdFrom({ checkbox: 'on', hrefs: ['/changemgmt/x?id=0A2A00000000001', '/01pA00000000002'] }), '01pA00000000002');
+  assert.equal(componentIdFrom({ hrefs: ['/lightning/setup/ApexClasses/page?address=%2F01pA00000000003'] }), null);
+  assert.equal(componentIdFrom({ hrefs: ['/setup/own/entity.jsp?id=00NA00000000004&retURL=x'] }), '00NA00000000004');
+  assert.equal(componentIdFrom({ hrefs: ['javascript:void(0)', '#'] }), null);
+});
+
+test('allRowsUrl sets rowsperpage and resets paging', () => {
+  assert.equal(allRowsUrl('https://x/p/mfpkg/AddToPackageFromChangeMgmtUi?id=0A2&lsr=25'), 'https://x/p/mfpkg/AddToPackageFromChangeMgmtUi?id=0A2&rowsperpage=1000');
+});
+
+test('newerSide', () => {
+  assert.equal(newerSide('2026-10-02T00:00:00Z', '2026-10-01T00:00:00Z'), 'source');
+  assert.equal(newerSide('2026-10-01T00:00:00Z', '2026-10-02T00:00:00Z'), 'target');
+  assert.equal(newerSide('2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z'), null);
+  assert.equal(newerSide(null, '2026-10-01T00:00:00Z'), null);
+});
+
+const ROWS = [
+  { index: 0, id: '01p1', text: 'AccountService Apex Class', cells: ['', 'AccountService'], info: { name: 'AccountService', by: 'Ayşe Işık', modified: '2026-10-01', type: 'Apex Sınıfı' }, compare: { status: 'same' } },
+  { index: 1, id: '01p2', text: 'InvoiceBatch Apex Class', cells: ['', 'InvoiceBatch'], info: { name: 'InvoiceBatch', by: 'Can', modified: '2026-10-03', type: 'Apex Sınıfı' }, compare: { status: 'missing' } },
+  { index: 2, id: 'xx', text: 'Mystery', cells: ['', 'Mystery'], info: null },
+];
+
+test('filterRows searches text, API name and modifier (Turkish-insensitive) and status', () => {
+  assert.deepEqual(filterRows(ROWS, 'IŞIK').map((r) => r.index), [0]);
+  assert.deepEqual(filterRows(ROWS, 'INVOICE batch').map((r) => r.index), [1]);
+  assert.deepEqual(filterRows(ROWS, '', 'missing').map((r) => r.index), [1]);
+  assert.equal(filterRows(ROWS, '').length, 3);
+});
+
+test('sortRows keeps empty values last in both directions', () => {
+  assert.deepEqual(sortRows(ROWS, 'modified', 'desc').map((r) => r.index), [1, 0, 2]);
+  assert.deepEqual(sortRows(ROWS, 'modified', 'asc').map((r) => r.index), [0, 1, 2]);
+  assert.deepEqual(sortRows(ROWS, 1, 'asc').map((r) => r.index), [0, 1, 2]);
+  assert.deepEqual(sortRows(ROWS, 'status', 'asc').map((r) => r.index), [1, 0, 2]);
+});
+
+test('statusCounts and orgLabel', () => {
+  assert.deepEqual(statusCounts(ROWS), { all: 3, same: 1, missing: 1 });
+  const orgs = [{ apiHost: 'acme.my.salesforce.com', name: 'Acme' }, { apiHost: 'acme--uat.sandbox.my.salesforce.com', name: 'Acme', isSandbox: true }, { apiHost: 'dev.my.salesforce.com', name: 'Dev' }];
+  assert.equal(orgLabel(orgs[1], orgs), 'Acme (acme--uat) · sandbox');
+  assert.equal(orgLabel(orgs[2], orgs), 'Dev');
+});

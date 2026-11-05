@@ -1,0 +1,207 @@
+// Change set helper: API name / last modified info for change set components and
+// their state in another org. Components are identified by their record id prefix,
+// so it works on any change set page regardless of UI language. Read-only.
+import { escapeSoql } from './sfApi.js';
+import { diffFlows, diffValues, normalize } from './flowDiff.js';
+import { normalizeCode } from './orgCompare.js';
+
+/**
+ * Id prefix → how to query the component.
+ *   name: API name field · parent: field holding the owning object (name or 01I id)
+ *   ns: has NamespacePrefix · body: source field compared as code
+ *   compare: content comparison kind · orgCompare: COMPARE_TYPES key for the full diff
+ */
+export const CS_TYPES = {
+  '01p': { label: 'Apex Sınıfı', sobject: 'ApexClass', name: 'Name', body: 'Body', orgCompare: 'apexClass' },
+  '01q': { label: 'Apex Trigger', sobject: 'ApexTrigger', name: 'Name', body: 'Body', orgCompare: 'apexTrigger' },
+  '066': { label: 'Visualforce Sayfası', sobject: 'ApexPage', name: 'Name', body: 'Markup' },
+  '099': { label: 'Visualforce Bileşeni', sobject: 'ApexComponent', name: 'Name', body: 'Markup' },
+  '081': { label: 'Static Resource', sobject: 'StaticResource', name: 'Name' },
+  '300': { label: 'Flow', sobject: 'FlowDefinition', tooling: true, name: 'DeveloperName', compare: 'flow', orgCompare: 'flow' },
+  '03d': { label: 'Validation Rule', sobject: 'ValidationRule', tooling: true, name: 'ValidationName', parent: 'EntityDefinition.QualifiedApiName', compare: 'metadata', orgCompare: 'validationRule' },
+  '0PS': { label: 'Permission Set', sobject: 'PermissionSet', name: 'Name', orgCompare: 'permissionSet' },
+  '00X': { label: 'E-posta Şablonu', sobject: 'EmailTemplate', name: 'DeveloperName' },
+  '00O': { label: 'Rapor', sobject: 'Report', name: 'DeveloperName' },
+  '01Z': { label: 'Dashboard', sobject: 'Dashboard', name: 'DeveloperName' },
+  '101': { label: 'Custom Label', sobject: 'ExternalString', tooling: true, name: 'Name' },
+  '0Rb': { label: 'LWC', sobject: 'LightningComponentBundle', tooling: true, name: 'DeveloperName' },
+  '0Ad': { label: 'Aura Bileşeni', sobject: 'AuraDefinitionBundle', tooling: true, name: 'DeveloperName' },
+  '0M0': { label: 'Lightning Sayfası', sobject: 'FlexiPage', tooling: true, name: 'DeveloperName' },
+  '01I': { label: 'Nesne', sobject: 'CustomObject', tooling: true, name: 'DeveloperName', entity: true },
+  '00N': { label: 'Alan', sobject: 'CustomField', tooling: true, name: 'DeveloperName', parent: 'TableEnumOrId', suffix: '__c' },
+  '00h': { label: 'Sayfa Düzeni', sobject: 'Layout', tooling: true, name: 'Name', parent: 'TableEnumOrId' },
+  '012': { label: 'Kayıt Tipi', sobject: 'RecordType', name: 'DeveloperName', parent: 'SobjectType' },
+  '00G': { label: 'Grup / Kuyruk', sobject: 'Group', name: 'DeveloperName', ns: false },
+  '0PG': { label: 'Permission Set Group', sobject: 'PermissionSetGroup', name: 'DeveloperName' },
+  '0CP': { label: 'Custom Permission', sobject: 'CustomPermission', name: 'DeveloperName' },
+  '02u': { label: 'Uygulama', sobject: 'CustomApplication', tooling: true, name: 'DeveloperName' },
+  '0Nt': { label: 'Global Value Set', sobject: 'GlobalValueSet', tooling: true, name: 'DeveloperName' },
+  '01r': { label: 'Sekme', sobject: 'CustomTab', tooling: true, name: 'DeveloperName' },
+};
+
+const CHUNK = 100;
+
+export const typeOfId = (id) => CS_TYPES[String(id).slice(0, 3)] ?? null;
+
+export function chunk(list, size = CHUNK) {
+  const out = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+const pick = (rec, path) => path.split('.').reduce((v, k) => v?.[k], rec);
+const quoted = (values) => values.map((v) => `'${escapeSoql(v)}'`).join(',');
+
+function selectFor(t) {
+  const fields = ['Id', t.name, 'LastModifiedDate', 'LastModifiedBy.Name'];
+  if (t.ns !== false) fields.push('NamespacePrefix');
+  if (t.parent) fields.push(t.parent);
+  return fields.join(', ');
+}
+
+function run(client, t, soql) {
+  return t.tooling ? client.toolingQuery(soql) : client.query(soql);
+}
+
+/** QualifiedApiName for CustomObject ids (01I…); other values (standard objects) pass through. */
+async function entityNames(client, values) {
+  const ids = [...new Set(values.filter((v) => /^01I/.test(v ?? '')))];
+  const names = new Map();
+  for (const part of chunk(ids)) {
+    const recs = await client.toolingQuery(`SELECT DurableId, QualifiedApiName FROM EntityDefinition WHERE DurableId IN (${quoted(part)})`);
+    recs.forEach((r) => names.set(r.DurableId, r.QualifiedApiName));
+    // EntityDefinition.DurableId is the 15-char id; accept 18-char input too.
+    part.forEach((id) => { if (!names.has(id) && names.has(id.slice(0, 15))) names.set(id, names.get(id.slice(0, 15))); });
+  }
+  return names;
+}
+
+/** API name shown in the table and the key matched across orgs (parent-qualified, with namespace). */
+export function describeRecord(t, rec, entities = new Map()) {
+  const ns = rec.NamespacePrefix ? `${rec.NamespacePrefix}__` : '';
+  const local = `${ns}${pick(rec, t.name)}${t.suffix ?? ''}`;
+  if (t.entity) {
+    const id = rec.Id;
+    const name = entities.get(id) ?? entities.get(id.slice(0, 15)) ?? `${local}__c`;
+    return { name, key: name };
+  }
+  const parentRaw = t.parent ? pick(rec, t.parent) : null;
+  const parent = parentRaw ? entities.get(parentRaw) ?? parentRaw : null;
+  const name = parent ? `${parent}.${local}` : local;
+  return { name, key: name };
+}
+
+async function loadRecords(client, t, where) {
+  const recs = await run(client, t, `SELECT ${selectFor(t)} FROM ${t.sobject} WHERE ${where}`);
+  const parentIds = t.parent ? recs.map((r) => pick(r, t.parent)) : [];
+  const entities = await entityNames(client, t.entity ? recs.map((r) => r.Id) : parentIds);
+  return recs.map((r) => ({ rec: r, ...describeRecord(t, r, entities) }));
+}
+
+/** Groups ids by component type; ids of unknown types are returned separately. */
+export function groupIds(ids) {
+  const groups = new Map();
+  const unknown = [];
+  for (const id of new Set(ids)) {
+    const prefix = String(id).slice(0, 3);
+    if (!CS_TYPES[prefix]) { unknown.push(id); continue; }
+    if (!groups.has(prefix)) groups.set(prefix, []);
+    groups.get(prefix).push(id);
+  }
+  return { groups, unknown };
+}
+
+/**
+ * Info for components on a change set page.
+ * @returns {Promise<{items: object[], errors: {type: string, message: string}[], unsupported: string[]}>} unsupported: id prefixes we can't query
+ */
+export async function componentInfo(client, ids) {
+  const { groups, unknown } = groupIds(ids);
+  const items = [];
+  const errors = [];
+  await Promise.all([...groups].map(async ([prefix, list]) => {
+    const t = CS_TYPES[prefix];
+    try {
+      for (const part of chunk(list)) {
+        const rows = await loadRecords(client, t, `Id IN (${quoted(part)})`);
+        for (const { rec, name, key } of rows) {
+          items.push({ id: rec.Id, prefix, type: t.label, name, key, localName: pick(rec, t.name), orgCompare: t.orgCompare ?? null, modified: rec.LastModifiedDate, by: rec.LastModifiedBy?.Name ?? null });
+        }
+      }
+    } catch (err) {
+      errors.push({ type: t.label, message: err.message });
+    }
+  }));
+  return { items, errors, unsupported: [...new Set(unknown.map((id) => String(id).slice(0, 3)))] };
+}
+
+/** Same / different for the types whose content we can compare cheaply. */
+async function sameContent(t, source, target, a, b) {
+  if (t.body) {
+    const body = async (client, id) => (await run(client, t, `SELECT ${t.body} FROM ${t.sobject} WHERE Id = '${escapeSoql(id)}'`))[0]?.[t.body];
+    const [x, y] = await Promise.all([body(source, a.Id), body(target, b.Id)]);
+    return normalizeCode(x) === normalizeCode(y);
+  }
+  if (t.compare === 'flow') {
+    const version = async (client, id) => {
+      const [def] = await client.toolingQuery(`SELECT ActiveVersionId, LatestVersionId FROM FlowDefinition WHERE Id = '${escapeSoql(id)}'`);
+      const vid = def?.ActiveVersionId ?? def?.LatestVersionId;
+      return vid ? client.getFlowMetadata(vid) : null;
+    };
+    const [x, y] = await Promise.all([version(source, a.Id), version(target, b.Id)]);
+    if (!x || !y) return x === y;
+    const { summary } = diffFlows(x, y, { ignoreLayout: true });
+    return summary.added + summary.removed + summary.modified === 0;
+  }
+  if (t.compare === 'metadata') {
+    const meta = (client, id) => client.toolingRecord(t.sobject, id).then((r) => r.Metadata);
+    const [x, y] = await Promise.all([meta(source, a.Id), meta(target, b.Id)]);
+    return diffValues(normalize(x), normalize(y)).length === 0;
+  }
+  return null;
+}
+
+export const canCompareContent = (t) => Boolean(t.body || t.compare);
+
+/**
+ * State of each component in the target org.
+ * status: missing | same | different | exists (present, content not compared) | error
+ */
+export async function compareComponents(source, target, items) {
+  const byPrefix = new Map();
+  for (const it of items) {
+    if (!CS_TYPES[it.prefix]) continue;
+    if (!byPrefix.has(it.prefix)) byPrefix.set(it.prefix, []);
+    byPrefix.get(it.prefix).push(it);
+  }
+  const out = [];
+  await Promise.all([...byPrefix].map(async ([prefix, list]) => {
+    const t = CS_TYPES[prefix];
+    try {
+      // Query the target by local name (without namespace/parent), then match on the full key.
+      const localNames = [...new Set(list.map((it) => it.localName).filter(Boolean))];
+      const found = new Map();
+      for (const part of chunk(localNames)) {
+        const rows = await loadRecords(target, t, `${t.name} IN (${quoted(part)})`);
+        rows.forEach((r) => found.set(r.key.toLowerCase(), r.rec));
+      }
+      const srcRecs = canCompareContent(t)
+        ? new Map((await loadRecords(source, t, `Id IN (${quoted(list.map((it) => it.id))})`)).map((r) => [r.rec.Id, r.rec]))
+        : new Map();
+      for (const it of list) {
+        const b = found.get(it.key.toLowerCase());
+        if (!b) { out.push({ id: it.id, status: 'missing' }); continue; }
+        const base = { id: it.id, targetId: b.Id, targetModified: b.LastModifiedDate, targetBy: b.LastModifiedBy?.Name ?? null };
+        try {
+          const same = canCompareContent(t) ? await sameContent(t, source, target, srcRecs.get(it.id) ?? { Id: it.id }, b) : null;
+          out.push({ ...base, status: same === null ? 'exists' : same ? 'same' : 'different' });
+        } catch (err) {
+          out.push({ ...base, status: 'error', message: err.message });
+        }
+      }
+    } catch (err) {
+      list.forEach((it) => out.push({ id: it.id, status: 'error', message: err.message }));
+    }
+  }));
+  return out;
+}
