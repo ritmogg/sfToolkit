@@ -2,7 +2,7 @@ import { h, formatDate } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { searchInput, segmented, errorBox, loading, button, pill, toggle, toast, copyText, downloadText, emptyState, combobox, envOf } from '../ui/components.js';
 import { parseLog, groupQueries, selfTime, formatNs, formatBytes } from '../lib/apexLog.js';
-import { listTraceFlags, minutesLeft, flagFor, startLogging, stopLogging } from '../lib/traceFlags.js';
+import { listTraceFlags, minutesLeft, flagFor, startLogging, stopLogging, deleteLogs } from '../lib/traceFlags.js';
 
 const POLL_MS = 5000;
 const RAW_PAGE = 1500;
@@ -29,7 +29,9 @@ export default {
     const flagHost = h('div', { class: 'card log-flags' }, loading('Log kaydı durumu alınıyor…'));
     const listHost = h('div', { class: 'log-list-body' });
     const listMeta = h('span', { class: 'muted small' });
-    const viewer = h('section', { class: 'card log-viewer' }, emptyState('bug', 'Bir log seçin', 'Soldan bir log seçin; özet, SOQL, debug satırları ve zaman çizelgesi burada görünür.'));
+    const emptyViewer = () => emptyState('bug', 'Bir log seçin', 'Soldan bir log seçin; özet, SOQL, debug satırları ve zaman çizelgesi burada görünür.');
+    const viewer = h('section', { class: 'card log-viewer' }, emptyViewer());
+    const clearBtn = button('Temizle', { iconName: 'trash', title: 'Listedeki logları org\'dan sil', onClick: () => clearLogs() });
     const userSelect = h('select', { class: 'log-user', onchange: (e) => { state.user = e.target.value; renderList(); } });
 
     el.append(flagHost, h('div', { class: 'log-layout' },
@@ -40,7 +42,7 @@ export default {
             toggle('Hatalı', false, (v) => { state.onlyErrors = v; renderList(); }),
             toggle('Canlı', true, (v) => { state.live = v; schedule(); }))),
         listHost,
-        h('div', { class: 'log-list-foot' }, listMeta, button('', { iconName: 'history', title: 'Yenile', onClick: () => refresh() }))),
+        h('div', { class: 'log-list-foot' }, listMeta, h('div', { class: 'row nowrap' }, clearBtn, button('', { iconName: 'history', title: 'Yenile', onClick: () => refresh() })))),
       viewer));
 
     // --- Trace flags ------------------------------------------------------------
@@ -127,10 +129,47 @@ export default {
       if (state.live && alive) timer = setTimeout(() => { if (!document.hidden) refresh(); else schedule(); }, POLL_MS);
     }
 
+    const visibleLogs = () => state.logs.filter((l) => (!state.user || l.LogUserId === state.user)
+      && (!state.onlyErrors || l.Status !== 'Success')
+      && (!state.q || `${l.Operation} ${l.LogUser?.Name} ${l.Status} ${l.Request} ${l.Location}`.toLocaleLowerCase('tr').includes(state.q)));
+
+    // Deletes the logs currently shown (filters apply). The only data the module removes.
+    async function clearLogs() {
+      const rows = visibleLogs();
+      if (!rows.length) return;
+      const org = ctx.session.org;
+      const isProd = envOf(org) === 'prod';
+      const filtered = rows.length !== state.logs.length;
+      const msg = [
+        isProd ? '⚠️ PRODUCTION ORG' : '',
+        `${rows.length} log${filtered ? ' (yalnızca filtreye uyanlar)' : ''} silinecek.`,
+        `Org: ${org?.Name ?? ctx.session.host ?? ''}`,
+        'Bu işlem geri alınamaz. Devam edilsin mi?',
+      ].filter(Boolean).join('\n\n');
+      if (!confirm(msg)) return;
+      clearBtn.disabled = true;
+      listMeta.textContent = `${rows.length} log siliniyor…`;
+      try {
+        const { deleted, failed } = await deleteLogs(ctx.client, rows.map((l) => l.Id));
+        const gone = new Set(deleted);
+        state.logs = state.logs.filter((l) => !gone.has(l.Id));
+        if (gone.has(state.selected)) {
+          state.selected = null;
+          delete viewer.dataset.id;
+          ctx.setParams({});
+          viewer.replaceChildren(emptyViewer());
+        }
+        if (failed.length) toast(`${deleted.length} log silindi, ${failed.length} silinemedi: ${failed[0].message}`, 'error');
+        else toast(`${deleted.length} log silindi`);
+      } finally {
+        clearBtn.disabled = false;
+        renderList();
+      }
+    }
+
     function renderList() {
-      const rows = state.logs.filter((l) => (!state.user || l.LogUserId === state.user)
-        && (!state.onlyErrors || l.Status !== 'Success')
-        && (!state.q || `${l.Operation} ${l.LogUser?.Name} ${l.Status} ${l.Request} ${l.Location}`.toLocaleLowerCase('tr').includes(state.q)));
+      const rows = visibleLogs();
+      clearBtn.disabled = !rows.length;
       listMeta.textContent = `${rows.length} / ${state.logs.length} log${state.live ? ' · canlı' : ''}`;
       if (!rows.length) {
         listHost.replaceChildren(h('div', { class: 'log-empty muted small' }, state.logs.length ? 'Filtreye uyan log yok.' : 'Henüz log yok. Kaydı başlatıp Salesforce\'ta bir işlem yapın; loglar burada canlı belirir.'));

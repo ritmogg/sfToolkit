@@ -60,3 +60,26 @@ export async function startLogging(client, userId, minutes, flags) {
 export function stopLogging(client, flagId) {
   return toolingWrite(client, 'DELETE', 'TraceFlag', flagId);
 }
+
+/**
+ * Deletes debug logs (ApexLog), a few at a time. Keeps going past failures.
+ * @returns {Promise<{deleted: string[], failed: {id: string, message: string}[]}>}
+ */
+export async function deleteLogs(client, ids, concurrency = 5) {
+  const queue = [...new Set(ids)];
+  const deleted = [];
+  const failed = [];
+  const worker = async () => {
+    while (queue.length) {
+      const id = queue.shift();
+      try {
+        await toolingWrite(client, 'DELETE', 'ApexLog', id);
+        deleted.push(id);
+      } catch (err) {
+        failed.push({ id, message: err.message });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
+  return { deleted, failed };
+}

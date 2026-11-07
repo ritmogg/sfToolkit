@@ -5,7 +5,7 @@ import { API_VERSION } from './sfApi.js';
 export const WRITE_ALLOWLIST = {
   PATCH: new Set(['ValidationRule', 'CustomField', 'TraceFlag']),
   POST: new Set(['TraceFlag', 'DebugLevel']),
-  DELETE: new Set(['TraceFlag']),
+  DELETE: new Set(['TraceFlag', 'ApexLog']),
 };
 
 export async function toolingWrite(client, method, sobject, id, body) {

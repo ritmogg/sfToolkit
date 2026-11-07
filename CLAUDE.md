@@ -19,7 +19,7 @@ Salesforce Inspector benzeri, **salt-okunur** kişisel araç seti. Build adımı
 - **Salt-okunur:** org'a yazan (POST/PATCH/DELETE) hiçbir özellik ekleme, kullanıcı açıkça istemedikçe.
 - **İstisna 1, Login As** (`lib/loginAs.js`, `modules/users.js`): kullanıcının isteğiyle eklendi. Veri yazmaz ama Audit Trail'e düşer; her kullanımda org/kullanıcı onayı gösterilir, prod'da kırmızı uyarı.
 - **İstisna 2, formül düzenleme** (`lib/formulaMeta.js` `saveMetadata`, `modules/formulas.js`): kullanıcının isteğiyle eklendi. Yalnızca `ValidationRule` ve `CustomField` Tooling PATCH; kaydetmeden önce fark + org/prod onayı. `sfApi.js` istemcisi GET-only kalır.
-- **İstisna 3, debug log kaydı** (`lib/traceFlags.js`, `modules/logs.js`): TraceFlag/DebugLevel oluşturma, süre uzatma, silme. Veri değiştirmez.
+- **İstisna 3, debug log kaydı** (`lib/traceFlags.js`, `modules/logs.js`): TraceFlag/DebugLevel oluşturma, süre uzatma, silme; ekrandaki debug logları (ApexLog) silme ("Temizle", onaylı). İş verisi değiştirmez.
 - Tüm yazmalar `lib/toolingWrite.js` üzerinden geçer (`WRITE_ALLOWLIST`: metot → Tooling nesnesi). Yeni yazma eklemek = listeyi genişletmek + test + kullanıcı onayı.
 - `lib/` mantığı değişince önce `tests/` altına test ekle, sonra `npm test`.
 - DOM'a veri yalnızca `h()` ile; `innerHTML` sadece statik şablonlarda.

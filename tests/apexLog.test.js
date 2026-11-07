@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { minutesLeft, flagFor, startLogging } from '../src/lib/traceFlags.js';
+import { minutesLeft, flagFor, startLogging, deleteLogs } from '../src/lib/traceFlags.js';
 import { toolingWrite } from '../src/lib/toolingWrite.js';
 import { parseLog, groupQueries, querySignature, selfTime, formatNs, categoryOf } from '../src/lib/apexLog.js';
 
@@ -103,6 +103,26 @@ test('startLogging reuses an existing flag, otherwise creates debug level + flag
     assert.equal(calls[1][2].DebugLevelId, '7dl');
     assert.equal(calls[1][2].LogType, 'USER_DEBUG');
     assert.equal(Date.parse(calls[1][2].ExpirationDate) - Date.parse(calls[1][2].StartDate), 3600000);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('deleteLogs deletes each ApexLog via Tooling DELETE and reports failures', async () => {
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    calls.push([opts.method, url.replace(/^.*\/tooling\/sobjects\//, '')]);
+    if (url.endsWith('07Lbad')) return new Response(JSON.stringify([{ message: 'entity is deleted' }]), { status: 404 });
+    return new Response(null, { status: 204 });
+  };
+  try {
+    const client = { base: 'https://x', sid: 's', cache: new Map() };
+    const { deleted, failed } = await deleteLogs(client, ['07La', '07Lb', '07Lbad', '07La'], 2);
+    assert.deepEqual(calls.map((c) => c[0]), ['DELETE', 'DELETE', 'DELETE']);
+    assert.deepEqual(calls.map((c) => c[1]).sort(), ['ApexLog/07La', 'ApexLog/07Lb', 'ApexLog/07Lbad']);
+    assert.deepEqual(deleted.sort(), ['07La', '07Lb']);
+    assert.deepEqual(failed, [{ id: '07Lbad', message: 'entity is deleted' }]);
   } finally {
     globalThis.fetch = realFetch;
   }
