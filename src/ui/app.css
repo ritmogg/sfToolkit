@@ -661,7 +661,7 @@ a.btn2 { text-decoration: none; color: inherit; }
 .log-cat span { font-size: 10.5px; font-weight: 700; }
 .log-cat.on { opacity: 1; color: var(--text); border-color: currentColor; }
 .log-raw { font: 12px/1.55 var(--mono); border: 1px solid var(--border); border-radius: 10px; overflow: auto; max-height: 70vh; background: var(--surface); }
-.log-ev { display: grid; grid-template-columns: 52px 72px 210px minmax(0, 1fr); gap: 10px; padding: 1px 10px; border-left: 3px solid transparent; }
+.log-ev { content-visibility: auto; contain-intrinsic-size: auto 19px; display: grid; grid-template-columns: 52px 72px 210px minmax(0, 1fr); gap: 10px; padding: 1px 10px; border-left: 3px solid transparent; }
 .log-ev:hover { background: var(--surface-2); }
 .log-ev .ln, .log-ev .ts { color: var(--muted); text-align: right; user-select: none; }
 .log-ev .ty { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: calc(var(--d) * 8px); }
@@ -678,7 +678,6 @@ a.btn2 { text-decoration: none; color: inherit; }
 .c-automation .ty, .log-cat.c-automation.on { color: #0f8a7e; }
 .c-callout .ty, .log-cat.c-callout.on { color: var(--mod); }
 .c-system .ty, .c-other .ty, .c-limit .ty { color: var(--muted); }
-.log-more { width: 100%; padding: 8px; border: none; border-top: 1px dashed var(--border); background: var(--surface-2); color: var(--brand); cursor: pointer; font: 600 12px system-ui; }
 @media (prefers-color-scheme: dark) {
   .k-soql .log-kind { background: #1c2c47; color: #8fb6ff; }
   .k-dml .log-kind { background: #3a1d35; color: #f09ade; }

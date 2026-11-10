@@ -5,7 +5,7 @@ import { parseLog, groupQueries, selfTime, formatNs, formatBytes } from '../lib/
 import { listTraceFlags, minutesLeft, flagFor, startLogging, stopLogging, deleteLogs } from '../lib/traceFlags.js';
 
 const POLL_MS = 5000;
-const RAW_PAGE = 1500;
+const RAW_CHUNK = 2000; // rows appended per frame so long logs don't freeze the page
 const CATEGORIES = [
   ['error', 'Hata'], ['debug', 'Debug'], ['soql', 'SOQL'], ['dml', 'DML'], ['unit', 'Code unit'], ['method', 'Metot'],
   ['automation', 'Flow/Kural'], ['callout', 'Callout'], ['limit', 'Limit'], ['system', 'Sistem'], ['other', 'Diğer'],
@@ -345,25 +345,34 @@ export default {
       function rawTab(jump) {
         const active = new Set(CATEGORIES.map(([c]) => c));
         let q = '';
-        let limit = RAW_PAGE;
+        let gen = 0;
         const list = h('div', { class: 'log-raw' });
         const counts = {};
         log.events.forEach((e) => { counts[e.category] = (counts[e.category] ?? 0) + 1; });
+        const row = (e) => h('div', { class: `log-ev c-${e.category}${e.line === jump ? ' hit' : ''}`, 'data-line': e.line, style: `--d:${Math.min(e.depth ?? 0, 12)}` },
+          h('span', { class: 'ln' }, e.line), h('span', { class: 'ts' }, formatNs(e.ns - log.tree.start)),
+          h('span', { class: 'ty' }, e.type), h('span', { class: 'tx' }, e.text));
+        // The whole log, appended in chunks; offscreen rows skip layout (content-visibility).
         const paint = () => {
+          const my = ++gen;
           const rows = log.events.filter((e) => active.has(e.category) && (!q || `${e.type}|${e.text}`.toLocaleLowerCase('tr').includes(q)));
-          let start = 0;
-          if (jump) {
-            const at = rows.findIndex((e) => e.line >= jump);
-            start = Math.max(0, at - 30);
-          }
-          const shown = rows.slice(start, start + limit);
-          list.replaceChildren(
-            start > 0 ? h('button', { class: 'log-more', onclick: () => { jump = null; paint(); } }, `↑ baştan göster (${start} satır yukarıda)`) : '',
-            ...shown.map((e) => h('div', { class: `log-ev c-${e.category}${e.line === jump ? ' hit' : ''}`, 'data-line': e.line, style: `--d:${Math.min(e.depth ?? 0, 12)}` },
-              h('span', { class: 'ln' }, e.line), h('span', { class: 'ts' }, formatNs(e.ns - log.tree.start)),
-              h('span', { class: 'ty' }, e.type), h('span', { class: 'tx' }, e.text))),
-            rows.length > start + limit ? h('button', { class: 'log-more', onclick: () => { limit += RAW_PAGE; paint(); } }, `Daha fazla göster (${rows.length - start - limit} satır)`) : '');
-          if (jump) requestAnimationFrame(() => list.querySelector('.hit')?.scrollIntoView({ block: 'center' }));
+          const hitAt = jump ? rows.findIndex((e) => e.line >= jump) : -1;
+          list.replaceChildren(rows.length ? '' : h('p', { class: 'muted pad' }, 'Filtreye uyan satır yok.'));
+          let i = 0;
+          const step = () => {
+            if (my !== gen) return;
+            const end = Math.max(Math.min(rows.length, i + RAW_CHUNK), hitAt + 1);
+            const frag = document.createDocumentFragment();
+            for (; i < end; i++) frag.append(row(rows[i]));
+            list.append(frag);
+            if (hitAt >= 0 && i === end && end > hitAt && !list.dataset.jumped) {
+              list.dataset.jumped = '1';
+              requestAnimationFrame(() => list.children[hitAt]?.scrollIntoView({ block: 'center' }));
+            }
+            if (i < rows.length) requestAnimationFrame(step);
+          };
+          delete list.dataset.jumped;
+          step();
         };
         const chips = h('div', { class: 'log-cats' }, CATEGORIES.filter(([c]) => counts[c]).map(([c, label]) => {
           const chip = h('button', { class: `log-cat c-${c} on`, onclick: () => { active.has(c) ? active.delete(c) : active.add(c); chip.classList.toggle('on'); jump = null; paint(); } }, label, h('span', {}, counts[c]));
