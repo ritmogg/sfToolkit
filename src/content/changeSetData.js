@@ -107,11 +107,41 @@ export function newerSide(sourceDate, targetDate) {
   return a > b ? 'source' : 'target';
 }
 
-/** Rows whose text, API name or modifier contains every search word. */
-export function filterRows(rows, q, status = 'all') {
+/**
+ * Date inputs ("YYYY-MM-DD", local days, both inclusive) → UTC [from, to) for SOQL and filtering.
+ * Either side may be empty; returns null when both are empty or the order is reversed.
+ */
+export function rangeFromInputs(fromDay, toDay) {
+  const day = (v, add = 0) => {
+    const m = String(v ?? '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + add).toISOString() : null;
+  };
+  const from = day(fromDay);
+  const to = day(toDay, 1);
+  if (!from && !to) return null;
+  if (from && to && from >= to) return null;
+  return { from, to };
+}
+
+/** Whether a row's last change falls in the range and its modifier matches (case/Turkish-insensitive). */
+function inRange(r, range) {
+  if (!range) return true;
+  if (range.from || range.to) {
+    const t = Date.parse(r.info?.modified ?? '');
+    if (!t) return false;
+    if (range.from && t < Date.parse(range.from)) return false;
+    if (range.to && t >= Date.parse(range.to)) return false;
+  }
+  if (range.by && !fold(r.info?.by ?? '').includes(fold(range.by))) return false;
+  return true;
+}
+
+/** Rows whose text, API name or modifier contains every search word, within the date range. */
+export function filterRows(rows, q, status = 'all', range = null) {
   const words = fold(q).split(/\s+/).filter(Boolean);
   return rows.filter((r) => {
     if (status !== 'all' && (r.compare?.status ?? 'none') !== status) return false;
+    if (!inRange(r, range)) return false;
     if (!words.length) return true;
     const hay = fold([r.text, r.info?.name, r.info?.by, r.info?.type, r.id].filter(Boolean).join(' '));
     return words.every((w) => hay.includes(w));
@@ -198,6 +228,27 @@ export function templateLinks(t) {
     template: ok(t.id) ? `/${t.id}?${base}` : null,
     folder: ok(t.folderId) ? `/00X?${base}&fcf=${t.folderId}` : null,
   };
+}
+
+/**
+ * Org scan results for the date range: modifier filter, and whether each component is
+ * already in this page's list (15/18-char ids). onlyMissing keeps the ones not in it.
+ */
+export function scanRows(items, { by = '', listed = [], onlyMissing = false } = {}) {
+  const here = new Set(listed.filter(Boolean).map((id) => String(id).slice(0, 15)));
+  const who = fold(by.trim());
+  const all = items
+    .filter((i) => !who || fold(i.by ?? '').includes(who))
+    .map((i) => ({ ...i, listed: here.has(String(i.id).slice(0, 15)) }));
+  const missing = all.filter((i) => !i.listed).length;
+  return { rows: onlyMissing ? all.filter((i) => !i.listed) : all, total: all.length, missing };
+}
+
+/** Tab-separated copy of scan rows (pastes into a spreadsheet). */
+export function scanText(rows, listedLabel = 'Listede') {
+  const head = ['Tür', 'API Adı', 'Son Değiştiren', 'Son Değişiklik', 'Durum'];
+  const line = (r) => [r.type, r.name, r.by ?? '', r.modified ?? '', r.listed ? listedLabel : 'Yok'].map((v) => String(v).replace(/[\t\n]/g, ' ')).join('\t');
+  return [head.join('\t'), ...rows.map(line)].join('\n');
 }
 
 /** Counts per compare status, for the filter chips. */

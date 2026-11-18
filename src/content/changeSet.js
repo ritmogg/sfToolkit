@@ -7,6 +7,8 @@ import { icon } from '../ui/icons.js';
 import * as cs from './changeSetData.js';
 
 const STORE_TARGET = 'sf-toolkit:csTarget';
+// Last date range / modifier, shared by the change set pages so the add page opens with the same range.
+const STORE_RANGE = 'sf-toolkit:csRange';
 const COMPARE_BATCH = 150;
 
 const store = {
@@ -193,6 +195,9 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     compareError: null,
     unsupported: [],
     pages: null, // { loading } | { loaded } | { stopped } for the list's other pages
+    range: null, // { from, to, by } table filter
+    scan: null, // org scan result for the range
+    onlyMissing: kind === 'outbound',
   };
 
   // --- Table columns ---------------------------------------------------------
@@ -260,7 +265,103 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   const compareEl = h('div', { class: 'compare' });
   const msgEl = h('div', { class: 'msg' });
   const allEl = h('div', { class: 'all-folders' });
+  const scanEl = h('div', { class: 'all-folders scan' });
 
+  // --- Date range: table filter + org scan ---------------------------------------
+  let saved = null;
+  try { saved = JSON.parse(store.get(STORE_RANGE) ?? 'null'); } catch { /* ignore */ }
+  const stop = (e) => { if (e.key === 'Enter') e.preventDefault(); };
+  const fromIn = h('input', { type: 'date', class: 'date', 'aria-label': 'Başlangıç tarihi', value: saved?.from ?? '', onchange: rangeChanged });
+  const toIn = h('input', { type: 'date', class: 'date', 'aria-label': 'Bitiş tarihi', value: saved?.to ?? '', onchange: rangeChanged });
+  const byIn = h('input', { type: 'search', class: 'by', placeholder: 'Değiştiren', 'aria-label': 'Değiştiren', spellcheck: 'false', value: saved?.by ?? '', oninput: rangeChanged, onkeydown: stop });
+  // The org scan answers "what changed in this range"; on the outbound page it shows what's missing from the set.
+  const canScan = kind === 'outbound' || kind === 'add';
+  const scanBtn = canScan ? h('button', { class: 'btn', type: 'button', title: 'Desteklenen tüm türlerde bu aralıkta değişen bileşenleri org\'dan listeler (salt-okunur)', onclick: scan }, icon('search', 14), 'Org\'da değişenleri listele') : '';
+  const rangeRow = h('div', { class: 'row range' },
+    h('span', { class: 'label' }, icon('history', 14), 'Değişiklik aralığı'),
+    fromIn, h('span', { class: 'dash' }, '–'), toIn, byIn,
+    h('button', { class: 'btn ghost', type: 'button', onclick: clearRange }, 'Temizle'),
+    scanBtn);
+
+  function readRange() {
+    const days = cs.rangeFromInputs(fromIn.value, toIn.value);
+    const by = byIn.value.trim();
+    return { days, by, bad: Boolean(fromIn.value && toIn.value && !days) };
+  }
+
+  function rangeChanged() {
+    const { days, by, bad } = readRange();
+    store.set(STORE_RANGE, JSON.stringify({ from: fromIn.value, to: toIn.value, by }));
+    state.range = days || by ? { ...(days ?? {}), by } : null;
+    rangeRow.classList.toggle('on', Boolean(state.range));
+    if (bad) note('Başlangıç tarihi bitişten sonra olamaz.', 'danger');
+    apply();
+    if (state.scan) renderScan();
+  }
+
+  function clearRange() {
+    fromIn.value = '';
+    toIn.value = '';
+    byIn.value = '';
+    state.scan = null;
+    scanEl.replaceChildren();
+    rangeChanged();
+  }
+
+  async function scan() {
+    const { days } = readRange();
+    if (!days) { note('Önce bir başlangıç ve/veya bitiş tarihi seçin.', 'danger'); return; }
+    const from = days.from ?? '2000-01-01T00:00:00.000Z';
+    const to = days.to ?? new Date(Date.now() + 86400000).toISOString();
+    scanBtn.disabled = true;
+    scanEl.replaceChildren(h('div', { class: 'hint' }, 'Org taranıyor… (tüm desteklenen türler)'));
+    try {
+      state.scan = await send({ type: 'changeSet', action: 'changed', from, to });
+      log('org taraması', `${state.scan.items.length} bileşen${state.scan.errors.length ? `, hatalar: ${state.scan.errors.map((e) => e.type).join(',')}` : ''}`);
+      renderScan();
+    } catch (err) {
+      scanEl.replaceChildren(h('div', { class: 'msg danger' }, `Org taranamadı: ${err.message}`));
+    } finally {
+      scanBtn.disabled = false;
+    }
+  }
+
+  function renderScan() {
+    const res = state.scan;
+    const listedLabel = kind === 'outbound' ? 'Change set\'te' : 'Bu listede';
+    const { rows: list, total, missing } = cs.scanRows(res.items, { by: byIn.value, listed: rows.map((r) => r.id), onlyMissing: state.onlyMissing });
+    const shown = list.slice(0, 300);
+    const head = kind === 'outbound'
+      ? `Org'da bu aralıkta ${total} bileşen değişmiş · ${missing} tanesi change set'te yok`
+      : `Org'da bu aralıkta ${total} bileşen değişmiş`;
+    scanEl.replaceChildren(
+      h('div', { class: 'all-head' }, icon('history', 13), head,
+        h('span', { class: 'spacer' }),
+        kind === 'outbound' ? h('button', {
+          class: `chip warn${state.onlyMissing ? ' active' : ''}`, type: 'button',
+          onclick: () => { state.onlyMissing = !state.onlyMissing; renderScan(); },
+        }, 'Yalnızca eksikler', h('b', {}, String(missing))) : '',
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => navigator.clipboard.writeText(cs.scanText(list, listedLabel)).then(() => note(`${list.length} satır kopyalandı (tablo olarak yapıştırılabilir).`)) }, icon('copy', 13), 'Kopyala'),
+        h('button', { class: 'btn ghost', type: 'button', title: 'Kapat', onclick: () => { state.scan = null; scanEl.replaceChildren(); } }, icon('close', 13))),
+      res.errors.length || res.truncated.length
+        ? h('div', { class: 'msg warn' }, [
+          res.errors.length ? `Okunamayan türler: ${res.errors.map((e) => `${e.type} (${e.message})`).join(', ')}` : '',
+          res.truncated.length ? `İlk 500 kayıtla sınırlandı: ${res.truncated.join(', ')}` : '',
+        ].filter(Boolean).join(' · '))
+        : '',
+      shown.length
+        ? h('ul', { class: 'all-list' }, shown.map((i) => h('li', {},
+          h('div', { class: 'all-main' },
+            h('span', { class: 'sftk-type-tag' }, i.type),
+            h('span', { class: 'all-name mono', title: 'Kopyalamak için tıkla', onclick: () => navigator.clipboard.writeText(i.name).then(() => note(`Kopyalandı: ${i.name}`)) }, i.name),
+            h('span', { class: 'spacer' }),
+            i.listed ? h('span', { class: 'tag ok' }, listedLabel) : kind === 'outbound' ? h('span', { class: 'tag' }, 'Eksik') : ''),
+          h('div', { class: 'all-sub' }, `${fmtDate(i.modified)} · ${relative(i.modified)}${i.by ? ` · ${i.by}` : ''}`))))
+        : h('div', { class: 'hint' }, state.onlyMissing && total ? 'Bu aralıkta değişen her şey change set\'te.' : 'Bu aralıkta değişen bileşen yok.'),
+      list.length > shown.length ? h('div', { class: 'hint' }, `İlk ${shown.length} satır gösteriliyor; tamamı için "Kopyala".`) : '',
+      kind === 'outbound' && missing ? h('div', { class: 'hint' }, 'Eksikleri eklemek için "Add" sayfasında türü seçin: aynı tarih aralığı orada da tabloyu filtreler, "Görünenleri seç" ile hepsini seçebilirsiniz.') : '',
+    );
+  }
   const actionsEl = h('div', { class: 'actions' });
 
   const noun = kind === 'emailTemplates' ? 'şablon' : 'bileşen';
@@ -275,9 +376,11 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
       }, 'Tanı'),
     ),
     h('div', { class: 'row' }, h('label', { class: 'search' }, icon('search', 15), search), countEl, actionsEl),
+    rangeRow,
     h('div', { class: 'row' }, compareEl, chipsEl),
     msgEl,
     allEl,
+    scanEl,
   );
 
   if (kind === 'add') {
@@ -383,7 +486,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   }
 
   function apply() {
-    const visible = new Set(cs.filterRows(rows, state.q, state.status));
+    const visible = new Set(cs.filterRows(rows, state.q, state.status, state.range));
     const sorted = cs.sortRows(rows, state.sort.key, state.sort.dir);
     const frag = doc.createDocumentFragment();
     for (const r of sorted) {
@@ -513,6 +616,11 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   }
 
   // --- Load ---------------------------------------------------------------------
+  {
+    const { days, by } = readRange();
+    state.range = days || by ? { ...(days ?? {}), by } : null;
+    rangeRow.classList.toggle('on', Boolean(state.range));
+  }
   apply();
   compareEl.append(h('span', { class: 'hint' }, 'Org\'lar yükleniyor…'));
   state.target = store.get(STORE_TARGET);

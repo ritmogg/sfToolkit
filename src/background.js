@@ -2,7 +2,7 @@
 // (content scripts can't call the Salesforce API with the session themselves).
 import { SalesforceClient, getSession, listSessions } from './lib/sfApi.js';
 import { openLoginAs } from './lib/loginAs.js';
-import { componentInfo, compareComponents } from './lib/changeSet.js';
+import { componentInfo, compareComponents, changedBetween } from './lib/changeSet.js';
 import { classicTemplates } from './lib/emailTemplates.js';
 
 // Read-only client methods the panel may call.
@@ -45,6 +45,7 @@ async function handle(msg, host, tab) {
       const source = await clientFor(host);
       if (msg.action === 'info') return componentInfo(source, msg.ids);
       if (msg.action === 'emailTemplates') return classicTemplates(source);
+      if (msg.action === 'changed') return changedBetween(source, { from: msg.from, to: msg.to });
       if (msg.action === 'compare') {
         const target = (await listSessions()).find((s) => s.apiHost === msg.target);
         if (!target) throw new Error('Hedef org oturumu bulunamadı. O org\'a bu tarayıcıda giriş yapın.');

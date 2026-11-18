@@ -128,6 +128,48 @@ function toItem(prefix, t, { rec, name, key }) {
   return { id: rec.Id, prefix, type: t.label, name, key, localName: pick(rec, t.name), orgCompare: t.orgCompare ?? null, modified, by };
 }
 
+/** Runs async jobs with at most `size` in flight. */
+async function pool(jobs, size = 6) {
+  const queue = [...jobs];
+  await Promise.all(Array.from({ length: Math.min(size, queue.length) }, async () => {
+    while (queue.length) await queue.shift()();
+  }));
+}
+
+const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
+
+/**
+ * Every supported component changed in [from, to) (UTC ISO datetimes), managed package
+ * components left out. Flows count as changed when any version changed in the range.
+ * @returns {Promise<{items: object[], errors: {type: string, message: string}[], truncated: string[]}>}
+ */
+export async function changedBetween(client, { from, to, limit = 500 }) {
+  if (!DATETIME.test(from ?? '') || !DATETIME.test(to ?? '')) throw new Error('Geçersiz tarih aralığı');
+  const range = `LastModifiedDate >= ${from} AND LastModifiedDate < ${to}`;
+  const items = [];
+  const errors = [];
+  const truncated = [];
+  await pool(Object.entries(CS_TYPES).map(([prefix, t]) => async () => {
+    const own = t.ns === false ? '' : ' AND NamespacePrefix = null';
+    try {
+      let rows = await loadRecords(client, t, `${range}${own} ORDER BY LastModifiedDate DESC LIMIT ${limit + 1}`);
+      if (t.latest) {
+        // A new flow version doesn't always touch the FlowDefinition; add definitions of changed versions.
+        const versions = await client.toolingQuery(`SELECT DefinitionId FROM Flow WHERE ${range} LIMIT 2000`);
+        const have = new Set(rows.map((r) => r.rec.Id));
+        const more = [...new Set(versions.map((v) => v.DefinitionId).filter((id) => id && !have.has(id)))];
+        for (const part of chunk(more)) rows.push(...await loadRecords(client, t, `Id IN (${quoted(part)})${own}`));
+      }
+      if (rows.length > limit) { truncated.push(t.label); rows = rows.slice(0, limit); }
+      rows.forEach((r) => items.push(toItem(prefix, t, r)));
+    } catch (err) {
+      errors.push({ type: t.label, message: err.message });
+    }
+  }));
+  items.sort((a, b) => (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0));
+  return { items, errors, truncated };
+}
+
 /**
  * Info for components on a change set page.
  * @returns {Promise<{items: object[], errors: {type: string, message: string}[], unsupported: string[]}>} unsupported: id prefixes we can't query

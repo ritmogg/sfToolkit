@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { toTemplate } from '../src/lib/emailTemplates.js';
 import { componentInfo, compareComponents, groupIds, describeRecord, lastModified, CS_TYPES, chunk } from '../src/lib/changeSet.js';
-import { changeSetPage, componentIdFrom, listTotal, pagerFrom, pageAt, dateColumnKeys, searchTemplates, templateLinks, newerSide, filterRows, sortRows, statusCounts, orgLabel } from '../src/content/changeSetData.js';
+import { changeSetPage, componentIdFrom, listTotal, pagerFrom, pageAt, dateColumnKeys, searchTemplates, rangeFromInputs, scanRows, scanText, templateLinks, newerSide, filterRows, sortRows, statusCounts, orgLabel } from '../src/content/changeSetData.js';
 
 /** Answers SOQL by FROM object + IN list against an in-memory table. */
 function fakeOrg(tables) {
@@ -221,4 +221,63 @@ test('templateLinks only builds Setup links from real ids', () => {
     folder: '/00X?setupid=CommunicationTemplatesEmail&isdtp=p1&fcf=00lA00000000001',
   });
   assert.deepEqual(templateLinks({ id: 'javascript:alert(1)', folderId: null }), { template: null, folder: null });
+});
+
+test('changedBetween queries every type in the range, skips managed components and reports failures', async () => {
+  const { changedBetween } = await import('../src/lib/changeSet.js');
+  const soql = [];
+  const rec = (Id, extra) => ({ Id, LastModifiedDate: '2026-11-10T10:00:00.000+0000', LastModifiedBy: { Name: 'Ayşe' }, NamespacePrefix: null, ...extra });
+  const answer = async (q) => {
+    soql.push(q);
+    if (/FROM ApexClass/.test(q)) return [rec('01pA00000000001', { Name: 'Old', LastModifiedDate: '2026-11-02T10:00:00.000+0000' }), rec('01pA00000000002', { Name: 'New' })];
+    if (/FROM Flow WHERE/.test(q)) return [{ DefinitionId: '300A00000000001' }];
+    if (/FROM FlowDefinition WHERE Id IN/.test(q)) return [rec('300A00000000001', { DeveloperName: 'My_Flow', LatestVersion: { LastModifiedDate: '2026-11-12T00:00:00.000+0000', LastModifiedBy: { Name: 'Can' } } })];
+    if (/FROM CustomTab/.test(q)) throw new Error('boom');
+    return [];
+  };
+  const client = { query: answer, toolingQuery: answer };
+  const r = await changedBetween(client, { from: '2026-11-01T00:00:00.000Z', to: '2026-11-15T00:00:00.000Z' });
+  assert.deepEqual(r.items.map((i) => i.name), ['My_Flow', 'New', 'Old']);
+  assert.equal(r.items[0].by, 'Can');
+  assert.deepEqual(r.errors, [{ type: 'Sekme', message: 'boom' }]);
+  const apex = soql.find((q) => /FROM ApexClass/.test(q));
+  assert.match(apex, /LastModifiedDate >= 2026-11-01T00:00:00.000Z AND LastModifiedDate < 2026-11-15T00:00:00.000Z AND NamespacePrefix = null/);
+  assert.doesNotMatch(soql.find((q) => /FROM Group/.test(q)), /NamespacePrefix/);
+  assert.doesNotMatch(soql.find((q) => /FROM FlexiPage/.test(q)), /LastModifiedBy/);
+  await assert.rejects(changedBetween(client, { from: "2026-11-01' OR", to: 'x' }), /Geçersiz/);
+});
+
+test('rangeFromInputs makes an inclusive local-day range and filterRows applies it', () => {
+  const r = rangeFromInputs('2026-10-01', '2026-10-02');
+  assert.equal(r.from, new Date(2026, 9, 1).toISOString());
+  assert.equal(r.to, new Date(2026, 9, 3).toISOString());
+  assert.equal(rangeFromInputs('', ''), null);
+  assert.equal(rangeFromInputs('2026-10-05', '2026-10-01'), null);
+  assert.deepEqual(rangeFromInputs('', '2026-10-01'), { from: null, to: new Date(2026, 9, 2).toISOString() });
+  const rows = [
+    { index: 0, text: 'a', info: { modified: new Date(2026, 9, 1, 12).toISOString(), by: 'Ayşe Işık' } },
+    { index: 1, text: 'b', info: { modified: new Date(2026, 9, 3, 0, 30).toISOString(), by: 'Can' } },
+    { index: 2, text: 'c', info: null },
+  ];
+  assert.deepEqual(filterRows(rows, '', 'all', r).map((x) => x.index), [0]);
+  assert.deepEqual(filterRows(rows, '', 'all', { ...rangeFromInputs('2026-10-01', ''), by: '' }).map((x) => x.index), [0, 1]);
+  assert.deepEqual(filterRows(rows, '', 'all', { by: 'IŞIK' }).map((x) => x.index), [0]);
+  assert.equal(filterRows(rows, '', 'all', null).length, 3);
+});
+
+test('scanRows marks components already in the list and filters by modifier', () => {
+  const items = [
+    { id: '01pA00000000001AAA', type: 'Apex Sınıfı', name: 'A', by: 'Ayşe Işık', modified: '2026-11-10' },
+    { id: '01pA00000000002AAA', type: 'Apex Sınıfı', name: 'B', by: 'Can', modified: '2026-11-09' },
+    { id: '00NA00000000003AAA', type: 'Alan', name: 'Account.C__c', by: 'Ayşe Işık', modified: '2026-11-08' },
+  ];
+  const r = scanRows(items, { listed: ['01pA00000000001'] });
+  assert.equal(r.total, 3);
+  assert.equal(r.missing, 2);
+  assert.deepEqual(r.rows.map((x) => x.listed), [true, false, false]);
+  assert.deepEqual(scanRows(items, { listed: ['01pA00000000001'], onlyMissing: true }).rows.map((x) => x.name), ['B', 'Account.C__c']);
+  assert.deepEqual(scanRows(items, { by: 'ışık' }).rows.map((x) => x.name), ['A', 'Account.C__c']);
+  const text = scanText(r.rows.slice(0, 2), 'Change set\'te');
+  assert.equal(text.split('\n')[1], "Apex Sınıfı\tA\tAyşe Işık\t2026-11-10\tChange set'te");
+  assert.equal(text.split('\n')[2].split('\t')[4], 'Yok');
 });
