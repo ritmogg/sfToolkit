@@ -105,6 +105,8 @@ function diagnostics(doc, url) {
     frame: window.top === window ? 'top' : 'iframe',
     log: trace,
     previousPageLog: previousTrace,
+    pagerLinks: pagerLinks(doc),
+    forms: [...doc.forms].slice(0, 3).map((f) => `${f.method} ${(f.getAttribute('action') ?? '').replace(/([?&](id|cid)=)[^&]+/g, '$1…')}`),
     tables: [...doc.querySelectorAll('table')].filter((t) => t.rows.length > 1).slice(0, 12).map((t) => ({
       class: t.className,
       id: t.id,
@@ -154,13 +156,19 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     return null;
   }
 
+  // Salesforce shows the list one page at a time; the other pages are fetched and merged below,
+  // otherwise sorting (e.g. by last modified) would only cover this page.
+  const paging = pagingOf(doc, url);
+
   if (!doc.getElementById('sftk-cs-style')) doc.head.append(h('style', { id: 'sftk-cs-style' }, PAGE_CSS));
   const headerRow = [...table.rows].find(isHeaderRow);
   const dataRows = [...table.rows].filter(isDataRow);
   const body = dataRows[0]?.parentElement ?? table.tBodies[0];
+  // Sorted rows go back where the list was, above any trailing Salesforce rows (pager, totals).
+  const anchor = dataRows.at(-1)?.nextSibling ?? null;
   const origCols = headerRow ? headerRow.cells.length : dataRows[0].cells.length;
 
-  const rows = dataRows.map((el, index) => ({
+  const makeRow = (el, index) => ({
     index,
     el,
     id: rowId(el),
@@ -169,7 +177,8 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     text: el.textContent.replace(/\s+/g, ' ').trim(),
     info: null,
     compare: null,
-  }));
+  });
+  const rows = dataRows.map(makeRow);
 
   const state = {
     q: '',
@@ -182,6 +191,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     errors: [],
     compareError: null,
     unsupported: [],
+    pages: null, // { loading } | { loaded } | { stopped } for the list's other pages
   };
 
   // --- Table columns ---------------------------------------------------------
@@ -203,11 +213,13 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
       }, true);
     });
   }
-  for (const r of rows) {
-    r.td = Object.fromEntries(COLS.map(([key]) => [key, h('td', { class: `dataCell sftk-td-${key}${key === 'status' ? ' sftk-hidden' : ''}` })]));
+  function addCells(r) {
+    const hidden = (key) => key === 'status' && ths.status.classList.contains('sftk-hidden');
+    r.td = Object.fromEntries(COLS.map(([key]) => [key, h('td', { class: `dataCell sftk-td-${key}${hidden(key) ? ' sftk-hidden' : ''}` })]));
     r.el.append(...COLS.map(([key]) => r.td[key]));
     if (r.id) r.td.name.append(h('span', { class: 'sftk-muted' }, '…'));
   }
+  rows.forEach(addCells);
 
   // --- Toolbar (shadow root) -----------------------------------------------
   const hostEl = h('div', { id: 'sftk-cs-root', style: 'display:block;margin:8px 0 10px' });
@@ -217,7 +229,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   const bar = h('div', { class: 'bar' });
   root.append(bar);
   table.before(hostEl);
-  log('tablo bulundu', `${table.rows.length} satır`);
+  log('tablo bulundu', `${table.rows.length} satır · sütunlar: ${[...(headerRow?.cells ?? [])].slice(0, origCols).map((c) => c.textContent.trim()).join(' | ')} · sayfalama: ${paging.pager ? 'var' : 'yok'}${paging.next ? ` (${paging.next.base.replace(/([?&](id|cid)=)[^&]+/g, '$1…')})` : ''}, toplam ${paging.total ?? '?'}`);
 
   // Visualforce re-renders parts of the page with AJAX, which drops our toolbar and columns.
   // Put the toolbar back if only it went away; start over if the table was replaced.
@@ -246,15 +258,15 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   const chipsEl = h('div', { class: 'chips' });
   const compareEl = h('div', { class: 'compare' });
   const msgEl = h('div', { class: 'msg' });
+
   const actionsEl = h('div', { class: 'actions' });
 
-  const pager = [...doc.querySelectorAll('a[href]')].some((a) => /[?&](lsr|rowsperpage)=/.test(a.getAttribute('href')));
+  const noun = 'bileşen';
   const title = { add: 'Change set\'e bileşen ekle', outbound: 'Giden change set', inbound: 'Gelen change set' }[kind];
   bar.append(
     h('div', { class: 'top' },
       h('img', { class: 'logo', src: chrome.runtime.getURL('icons/icon48.png'), alt: '', width: 22, height: 22 }),
       h('div', { class: 'title' }, h('strong', {}, 'SF Toolkit'), h('span', {}, title)),
-      pager ? h('a', { class: 'btn ghost', href: cs.allRowsUrl(url), target: '_self', title: 'Tüm satırları tek sayfada göster' }, icon('columns', 14), 'Tümünü tek sayfada göster') : '',
       h('button', {
         class: 'btn ghost', type: 'button', title: 'Sorun bildirmek için sayfa yapısını ve yardımcının kaydını kopyalar',
         onclick: () => navigator.clipboard.writeText(diagnostics(doc, url)).then(() => note('Tanı bilgisi kopyalandı. Sohbete yapıştırabilirsiniz.')),
@@ -297,14 +309,22 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     const parts = [];
     if (state.errors.length) parts.push(`Bazı türler okunamadı: ${state.errors.map((e) => `${e.type} (${e.message})`).join(', ')}`);
     if (state.compareError) parts.push(state.compareError);
-    msgEl.className = parts.length ? 'msg danger' : 'msg';
-    msgEl.textContent = parts.join(' · ');
+    const p = state.pages;
+    const partial = p?.loading
+      ? `Diğer sayfalar yükleniyor… (${rows.length} ${noun})`
+      : p?.stopped || (paging.pager && !p) || (paging.total ?? 0) > rows.length
+        ? `Liste sayfalı ve tüm sayfalar yüklenemedi${p?.stopped ? ` (${p.stopped})` : ''}: ${paging.total ? `${paging.total} bileşenin ` : ''}${rows.length} tanesi görünüyor; sıralama, arama ve karşılaştırma yalnızca bunları kapsar. "Tanı"ya basıp sonucu iletin.`
+        : '';
+    msgEl.className = parts.length ? 'msg danger' : partial && !p?.loading ? 'msg warn' : 'msg';
+    msgEl.textContent = [...parts, partial].filter(Boolean).join(' · ');
   }
 
   // --- Filter, sort -----------------------------------------------------------
   function sortBy(key) {
     const same = state.sort.key === key;
-    state.sort = { key, dir: same ? (state.sort.dir === 'asc' ? 'desc' : 'asc') : key === 'modified' ? 'desc' : 'asc' };
+    // Dates (ours or a Salesforce date column) start newest first, text columns A→Z.
+    const isDate = key === 'modified' || (typeof key === 'number' && cs.dateColumnKeys(rows.map((r) => r.cells[key] ?? '')) !== null);
+    state.sort = { key, dir: same ? (state.sort.dir === 'asc' ? 'desc' : 'asc') : isDate ? 'desc' : 'asc' };
     apply();
   }
 
@@ -316,13 +336,13 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
       r.el.classList.toggle('sftk-hidden', !visible.has(r));
       frag.append(r.el);
     }
-    body.append(frag);
+    body.insertBefore(frag, anchor?.parentNode === body ? anchor : null);
     if (headerRow) {
       [...headerRow.cells].forEach((th) => th.removeAttribute('data-sftk-sort'));
       const th = typeof state.sort.key === 'number' ? headerRow.cells[state.sort.key] : ths[state.sort.key];
       th?.setAttribute('data-sftk-sort', state.sort.dir);
     }
-    countEl.textContent = visible.size === rows.length ? `${rows.length} bileşen` : `${visible.size} / ${rows.length} bileşen`;
+    countEl.textContent = visible.size === rows.length ? `${rows.length} ${noun}` : `${visible.size} / ${rows.length} ${noun}`;
     renderChips();
   }
 
@@ -454,29 +474,97 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     if (state.unsupported.length) return `Bu bileşen türü henüz desteklenmiyor (ID öneki: ${state.unsupported.join(', ')}). "Tanı"ya basıp sonucu iletin.`;
     return `Satırlardaki ${ids.length} ID için Salesforce kayıt döndürmedi (örnek: ${ids[0]}). "Tanı"ya basıp sonucu iletin.`;
   }
-  const [info, orgs] = await Promise.allSettled([
-    send({ type: 'changeSet', action: 'info', ids }),
-    send({ type: 'orgs' }),
-  ]);
-  state.loading = false;
-  if (info.status === 'fulfilled') {
-    const byId = new Map(info.value.items.map((i) => [i.id, i]));
-    // Ids from the page may be 15 or 18 characters.
-    for (const r of rows) r.info = r.id ? byId.get(r.id) ?? byId.get([...byId.keys()].find((k) => k.startsWith(r.id))) ?? null : null;
-    state.errors = info.value.errors;
-    state.unsupported = info.value.unsupported ?? [];
-    log('bilgi', `${info.value.items.length}/${ids.length} bileşen${state.unsupported.length ? `, desteklenmeyen önek: ${state.unsupported.join(',')}` : ''}${info.value.errors.length ? `, hatalar: ${info.value.errors.map((e) => `${e.type}: ${e.message}`).join(' | ')}` : ''}`);
-  } else {
-    state.errors = [{ type: 'Tümü', message: info.reason.message }];
-    log('bilgi hatası', info.reason.message);
+  /** API name / last modified for the given rows (from Salesforce, read-only). */
+  async function loadInfo(list) {
+    const want = list.map((r) => r.id).filter(Boolean);
+    if (want.length) {
+      try {
+        const value = await send({ type: 'changeSet', action: 'info', ids: want });
+        const byId = new Map(value.items.map((i) => [i.id, i]));
+        // Ids from the page may be 15 or 18 characters.
+        for (const r of list) r.info = r.id ? byId.get(r.id) ?? byId.get([...byId.keys()].find((k) => k.startsWith(r.id))) ?? null : null;
+        state.errors.push(...value.errors);
+        state.unsupported = [...new Set([...state.unsupported, ...(value.unsupported ?? [])])];
+        log('bilgi', `${value.items.length}/${want.length} bileşen${value.unsupported?.length ? `, desteklenmeyen önek: ${value.unsupported.join(',')}` : ''}${value.errors.length ? `, hatalar: ${value.errors.map((e) => `${e.type}: ${e.message}`).join(' | ')}` : ''}`);
+      } catch (err) {
+        state.errors.push({ type: 'Tümü', message: err.message });
+        log('bilgi hatası', err.message);
+      }
+    }
+    list.forEach(renderInfo);
   }
-  rows.forEach(renderInfo);
-  if (!ids.length) state.errors.push({ type: 'Satırlar', message: 'bileşen ID\'si okunamadı; arama ve sıralama çalışır, API adı ve karşılaştırma çalışmaz' });
+
+  /** Fetches the list's other pages with Salesforce's own pager URL (GET, read-only) and appends their rows. */
+  async function loadOtherPages() {
+    const step = paging.next.rowsPerPage ?? rows.length;
+    const seen = new Set(rows.map((r) => r.id).filter(Boolean));
+    const prefixes = new Set([...seen].map((id) => id.slice(0, 3)));
+    state.pages = { loading: true };
+    renderMessage();
+    const added = [];
+    try {
+      for (let offset = 0, n = 0; n < 60; offset += step, n++) {
+        const res = await fetch(cs.pageAt(paging.next.base, offset), { credentials: 'include' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const page = new DOMParser().parseFromString(await res.text(), 'text/html');
+        const pageTable = findTable(page);
+        const pageRows = pageTable ? [...pageTable.rows].filter(isDataRow) : [];
+        const fresh = pageRows.filter((tr) => { const id = rowId(tr); return id && !seen.has(id); });
+        // Rows of another component type mean the pager URL doesn't carry the type: stop.
+        if (fresh.some((tr) => !prefixes.has(rowId(tr).slice(0, 3)))) throw new Error('başka bileşen türü döndü');
+        for (const tr of fresh) {
+          const el = doc.importNode(tr, true);
+          const r = makeRow(el, rows.length);
+          seen.add(r.id);
+          addCells(r);
+          body.insertBefore(el, anchor?.parentNode === body ? anchor : null);
+          rows.push(r);
+          added.push(r);
+        }
+        log('sayfa', `lsr=${offset}: ${pageRows.length} satır, ${fresh.length} yeni`);
+        if (pageRows.length < step) break;
+        countEl.textContent = `${rows.length} ${noun}…`;
+      }
+      state.pages = { loaded: added.length };
+    } catch (err) {
+      state.pages = { stopped: err.message };
+      log('sayfa yükleme durdu', err.message);
+    }
+    await loadInfo(added);
+    if (rows.some((r) => r.compare)) {
+      for (const r of added) { r.td.status.classList.remove('sftk-hidden'); renderCompare(r); }
+    }
+    renderMessage();
+    apply();
+  }
+
+  const [, orgs] = await Promise.allSettled([loadInfo(rows), send({ type: 'orgs' })]);
+  state.loading = false;
+  if (!ids.length && rows.length) state.errors.push({ type: 'Satırlar', message: 'bileşen ID\'si okunamadı; arama ve sıralama çalışır, API adı ve karşılaştırma çalışmaz' });
   state.orgs = orgs.status === 'fulfilled' ? orgs.value : [];
   renderCompareControls();
   renderMessage();
   apply();
+  if (paging.next) await loadOtherPages();
   return { rows, state };
+}
+
+const NEXT_PAGE = /^(next|sonraki|ileri)( page| sayfa)?\b/i;
+
+/** Whether the list is paginated (pager links, a "next page" link or a "1-25 of 120" total) and its pager URL. */
+function pagingOf(doc, url) {
+  const links = [...doc.querySelectorAll('a')].filter((a) => !a.closest('#sftk-cs-root'));
+  const hrefs = links.map((a) => a.getAttribute('href') ?? '');
+  const pager = hrefs.some((href) => /[?&](lsr|rowsperpage)=|lsr%3D/i.test(href)) || links.some((a) => NEXT_PAGE.test(a.textContent.trim()));
+  return { pager, next: cs.pagerFrom(hrefs, url), total: cs.listTotal(doc.body.innerText ?? doc.body.textContent) };
+}
+
+/** Links that look like list paging, for the diagnostics. */
+function pagerLinks(doc) {
+  return [...doc.querySelectorAll('a')]
+    .filter((a) => !a.closest('#sftk-cs-root') && (/lsr|rowsperpage|lsi|lso/i.test(a.getAttribute('href') ?? '') || NEXT_PAGE.test(a.textContent.trim()) || /previous|önceki|more|fewer|daha/i.test(a.textContent)))
+    .slice(0, 12)
+    .map((a) => `${a.textContent.trim().slice(0, 40)} → ${(a.getAttribute('href') ?? '').replace(/([?&](id|cid)=)[^&]+/g, '$1…').slice(0, 220)}`);
 }
 
 async function waitFor(fn, timeout) {

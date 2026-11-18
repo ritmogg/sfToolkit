@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { componentInfo, compareComponents, groupIds, describeRecord, CS_TYPES, chunk } from '../src/lib/changeSet.js';
-import { changeSetPage, componentIdFrom, allRowsUrl, newerSide, filterRows, sortRows, statusCounts, orgLabel } from '../src/content/changeSetData.js';
+import { componentInfo, compareComponents, groupIds, describeRecord, lastModified, CS_TYPES, chunk } from '../src/lib/changeSet.js';
+import { changeSetPage, componentIdFrom, listTotal, pagerFrom, pageAt, dateColumnKeys, newerSide, filterRows, sortRows, statusCounts, orgLabel } from '../src/content/changeSetData.js';
 
 /** Answers SOQL by FROM object + IN list against an in-memory table. */
 function fakeOrg(tables) {
@@ -115,8 +115,25 @@ test('componentIdFrom prefers the checkbox and skips change set ids', () => {
   assert.equal(componentIdFrom({ hrefs: ['javascript:void(0)', '#'] }), null);
 });
 
-test('allRowsUrl sets rowsperpage and resets paging', () => {
-  assert.equal(allRowsUrl('https://x/p/mfpkg/AddToPackageFromChangeMgmtUi?id=0A2&lsr=25'), 'https://x/p/mfpkg/AddToPackageFromChangeMgmtUi?id=0A2&rowsperpage=1000');
+test('listTotal reads "1-25 of 120" style counts', () => {
+  assert.equal(listTotal('Records 1-25 of 120  Previous Page | Next Page'), 120);
+  assert.equal(listTotal('1-250 of 1,234'), 1234);
+  assert.equal(listTotal('1 - 25 / 87 kayıt'), 87);
+  assert.equal(listTotal('A | B | C | Diğer | Tümü'), null);
+  assert.equal(listTotal('30-10 of 5'), null);
+});
+
+test('pagerFrom finds the list pager link, keeping its parameters (component type)', () => {
+  const page = 'https://x.sandbox.my.salesforce-setup.com/p/mfpkg/AddToPackageFromChangeMgmtUi?isdtp=p1&id=0A2A0';
+  const p = pagerFrom(['javascript:void(0)', '/00NA0000000001', '/p/mfpkg/AddToPackageFromChangeMgmtUi?id=0A2A0&entityType=CustomField&lsr=250&rowsperpage=250&isdtp=p1'], page);
+  assert.equal(p.rowsPerPage, 250);
+  assert.equal(new URL(p.base).searchParams.get('entityType'), 'CustomField');
+  assert.equal(new URL(pageAt(p.base, 500)).searchParams.get('lsr'), '500');
+  // Wrapped in a javascript: navigation call, URL-encoded.
+  const js = pagerFrom(["javascript:srcUp(%27%2Fp%2Fmfpkg%2FAddToPackageFromChangeMgmtUi%3Fid%3D0A2A0%26lsr%3D25%27);"], page);
+  assert.equal(new URL(js.base).searchParams.get('lsr'), '25');
+  assert.equal(js.rowsPerPage, null);
+  assert.equal(pagerFrom(['/p/mfpkg/AddToPackageFromChangeMgmtUi?id=0A2A0', '/home?lsr=25'], page), null);
 });
 
 test('newerSide', () => {
@@ -144,6 +161,21 @@ test('sortRows keeps empty values last in both directions', () => {
   assert.deepEqual(sortRows(ROWS, 'modified', 'asc').map((r) => r.index), [0, 1, 2]);
   assert.deepEqual(sortRows(ROWS, 1, 'asc').map((r) => r.index), [0, 1, 2]);
   assert.deepEqual(sortRows(ROWS, 'status', 'asc').map((r) => r.index), [1, 0, 2]);
+});
+
+test('dateColumnKeys turns Salesforce date cells into sortable keys', () => {
+  assert.deepEqual(dateColumnKeys(['16.11.2026 14:05', '02.12.2025 09:00', '']), ['2026-11-16T14:05:00', '2025-12-02T09:00:00', '']);
+  assert.deepEqual(dateColumnKeys(['11/16/2026, 2:05 PM', '12/2/2025 12:10 AM']), ['2026-11-16T14:05:00', '2025-12-02T00:10:00']);
+  assert.deepEqual(dateColumnKeys(['16/11/2026', '02/12/2025']), ['2026-11-16T00:00:00', '2025-12-02T00:00:00']);
+  assert.deepEqual(dateColumnKeys(['2026-11-16', '2025-12-02']), ['2026-11-16T00:00:00', '2025-12-02T00:00:00']);
+  assert.equal(dateColumnKeys(['AccountService', '16.11.2026']), null);
+  assert.equal(dateColumnKeys(['', '']), null);
+});
+
+test('sortRows orders a Salesforce date column by date, not text', () => {
+  const rows = ['02.12.2025 09:00', '16.11.2026 14:05', '15.01.2026 10:00'].map((d, index) => ({ index, cells: ['', d] }));
+  assert.deepEqual(sortRows(rows, 1, 'desc').map((r) => r.index), [1, 2, 0]);
+  assert.deepEqual(sortRows(rows, 1, 'asc').map((r) => r.index), [0, 2, 1]);
 });
 
 test('statusCounts and orgLabel', () => {

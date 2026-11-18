@@ -90,4 +90,5 @@ select {
 .msg:empty { display: none; }
 .msg { font-size: 12px; color: var(--muted); }
 .msg.danger { color: var(--danger); background: var(--danger-soft); padding: 6px 10px; border-radius: 6px; }
+.msg.warn { color: var(--warn); background: var(--warn-soft); padding: 6px 10px; border-radius: 6px; }
 

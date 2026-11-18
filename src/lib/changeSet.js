@@ -17,7 +17,8 @@ export const CS_TYPES = {
   '066': { label: 'Visualforce Sayfası', sobject: 'ApexPage', name: 'Name', body: 'Markup' },
   '099': { label: 'Visualforce Bileşeni', sobject: 'ApexComponent', name: 'Name', body: 'Markup' },
   '081': { label: 'Static Resource', sobject: 'StaticResource', name: 'Name' },
-  '300': { label: 'Flow', sobject: 'FlowDefinition', tooling: true, name: 'DeveloperName', compare: 'flow', orgCompare: 'flow' },
+  // FlowDefinition's own date can lag behind a newly saved version; latest: also read the latest version's date.
+  '300': { label: 'Flow', sobject: 'FlowDefinition', tooling: true, name: 'DeveloperName', latest: 'LatestVersion', compare: 'flow', orgCompare: 'flow' },
   '03d': { label: 'Validation Rule', sobject: 'ValidationRule', tooling: true, name: 'ValidationName', parent: 'EntityDefinition.QualifiedApiName', compare: 'metadata', orgCompare: 'validationRule' },
   '0PS': { label: 'Permission Set', sobject: 'PermissionSet', name: 'Name', orgCompare: 'permissionSet' },
   '00X': { label: 'E-posta Şablonu', sobject: 'EmailTemplate', name: 'DeveloperName' },
@@ -26,7 +27,8 @@ export const CS_TYPES = {
   '101': { label: 'Custom Label', sobject: 'ExternalString', tooling: true, name: 'Name' },
   '0Rb': { label: 'LWC', sobject: 'LightningComponentBundle', tooling: true, name: 'DeveloperName' },
   '0Ad': { label: 'Aura Bileşeni', sobject: 'AuraDefinitionBundle', tooling: true, name: 'DeveloperName' },
-  '0M0': { label: 'Lightning Sayfası', sobject: 'FlexiPage', tooling: true, name: 'DeveloperName' },
+  // Tooling FlexiPage has neither LastModifiedBy nor LastModifiedById.
+  '0M0': { label: 'Lightning Sayfası', sobject: 'FlexiPage', tooling: true, name: 'DeveloperName', noBy: true },
   '01I': { label: 'Nesne', sobject: 'CustomObject', tooling: true, name: 'DeveloperName', entity: true },
   '00N': { label: 'Alan', sobject: 'CustomField', tooling: true, name: 'DeveloperName', parent: 'TableEnumOrId', suffix: '__c' },
   '00h': { label: 'Sayfa Düzeni', sobject: 'Layout', tooling: true, name: 'Name', parent: 'TableEnumOrId' },
@@ -53,10 +55,20 @@ const pick = (rec, path) => path.split('.').reduce((v, k) => v?.[k], rec);
 const quoted = (values) => values.map((v) => `'${escapeSoql(v)}'`).join(',');
 
 function selectFor(t) {
-  const fields = ['Id', t.name, 'LastModifiedDate', 'LastModifiedBy.Name'];
+  const fields = ['Id', t.name, 'LastModifiedDate', ...(t.noBy ? [] : ['LastModifiedBy.Name'])];
   if (t.ns !== false) fields.push('NamespacePrefix');
   if (t.parent) fields.push(t.parent);
+  if (t.latest) fields.push(`${t.latest}.LastModifiedDate`, `${t.latest}.LastModifiedBy.Name`);
   return fields.join(', ');
+}
+
+/** Last change of a record; for types with a `latest` relation, whichever of the two is newer. */
+export function lastModified(t, rec) {
+  const own = { modified: rec.LastModifiedDate ?? null, by: rec.LastModifiedBy?.Name ?? null };
+  const latest = t.latest ? rec[t.latest] : null;
+  if (!latest?.LastModifiedDate) return own;
+  if (own.modified && Date.parse(own.modified) >= Date.parse(latest.LastModifiedDate)) return own;
+  return { modified: latest.LastModifiedDate, by: latest.LastModifiedBy?.Name ?? null };
 }
 
 function run(client, t, soql) {
@@ -111,6 +123,11 @@ export function groupIds(ids) {
   return { groups, unknown };
 }
 
+function toItem(prefix, t, { rec, name, key }) {
+  const { modified, by } = lastModified(t, rec);
+  return { id: rec.Id, prefix, type: t.label, name, key, localName: pick(rec, t.name), orgCompare: t.orgCompare ?? null, modified, by };
+}
+
 /**
  * Info for components on a change set page.
  * @returns {Promise<{items: object[], errors: {type: string, message: string}[], unsupported: string[]}>} unsupported: id prefixes we can't query
@@ -125,7 +142,7 @@ export async function componentInfo(client, ids) {
       for (const part of chunk(list)) {
         const rows = await loadRecords(client, t, `Id IN (${quoted(part)})`);
         for (const { rec, name, key } of rows) {
-          items.push({ id: rec.Id, prefix, type: t.label, name, key, localName: pick(rec, t.name), orgCompare: t.orgCompare ?? null, modified: rec.LastModifiedDate, by: rec.LastModifiedBy?.Name ?? null });
+          items.push(toItem(prefix, t, { rec, name, key }));
         }
       }
     } catch (err) {
@@ -191,7 +208,8 @@ export async function compareComponents(source, target, items) {
       for (const it of list) {
         const b = found.get(it.key.toLowerCase());
         if (!b) { out.push({ id: it.id, status: 'missing' }); continue; }
-        const base = { id: it.id, targetId: b.Id, targetModified: b.LastModifiedDate, targetBy: b.LastModifiedBy?.Name ?? null };
+        const last = lastModified(t, b);
+        const base = { id: it.id, targetId: b.Id, targetModified: last.modified, targetBy: last.by };
         try {
           const same = canCompareContent(t) ? await sameContent(t, source, target, srcRecs.get(it.id) ?? { Id: it.id }, b) : null;
           out.push({ ...base, status: same === null ? 'exists' : same ? 'same' : 'different' });

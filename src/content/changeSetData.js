@@ -11,8 +11,8 @@ export function changeSetPage(url) {
 }
 
 const ID_RE = /^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/;
-// Change set records themselves (outbound 0A2, inbound 0A3) are never components.
-const NOT_COMPONENT = /^0A[23]/;
+// Change set records themselves (outbound 0A2, inbound 0A3) and users (author links) are never components.
+const NOT_COMPONENT = /^(0A[23]|005)/;
 
 /**
  * Component id of a table row from its checkbox value and link hrefs, in that order.
@@ -21,20 +21,67 @@ const NOT_COMPONENT = /^0A[23]/;
 export function componentIdFrom({ checkbox, hrefs = [] }) {
   if (checkbox && ID_RE.test(checkbox) && !NOT_COMPONENT.test(checkbox)) return checkbox;
   for (const href of hrefs) {
-    let u;
-    try { u = new URL(href, 'https://x.invalid'); } catch { continue; }
-    const candidates = [u.pathname.split('/').filter(Boolean).pop(), u.searchParams.get('id')];
-    const id = candidates.find((c) => c && ID_RE.test(c) && !NOT_COMPONENT.test(c) && /\d/.test(c));
-    if (id) return id;
+    for (const raw of hrefUrls(href)) {
+      let u;
+      try { u = new URL(raw, 'https://x.invalid'); } catch { continue; }
+      // Edit links end in /e, so look at every path segment, last first.
+      const candidates = [...u.pathname.split('/').filter(Boolean).reverse(), u.searchParams.get('id')];
+      const id = candidates.find((c) => c && ID_RE.test(c) && !NOT_COMPONENT.test(c) && /\d/.test(c));
+      if (id) return id;
+    }
   }
   return null;
 }
 
-/** Same URL with every row on one page (the list's own rowsperpage parameter). */
-export function allRowsUrl(url, rows = 1000) {
-  const u = new URL(url);
-  u.searchParams.set('rowsperpage', String(rows));
-  u.searchParams.delete('lsr');
+/** Biggest "1-25 of 120" / "1-250 of 1,234" style total in the page text (English or Turkish), or null. */
+export function listTotal(text) {
+  const num = (v) => Number(v.replace(/[.,\s]/g, ''));
+  let total = null;
+  for (const m of String(text).matchAll(/\b(\d[\d.,]*)\s*[-–]\s*(\d[\d.,]*)\s*(?:of|\/|toplam|içinden)\s*(\d[\d.,]*\d|\d)\b/gi)) {
+    const [from, to, n] = [num(m[1]), num(m[2]), num(m[3])];
+    if (from <= to && to <= n) total = Math.max(total ?? 0, n);
+  }
+  return total;
+}
+
+const LIST_PATH = /\/p\/mfpkg\/AddToPackageFromChangeMgmtUi|\/changemgmt\/\w+ChangeSetDetailPage/i;
+
+/** URLs inside an href, including ones wrapped in javascript: navigation calls (srcUp('…'), navigateToUrl('…')). */
+function hrefUrls(href) {
+  if (!href) return [];
+  if (!/^javascript:/i.test(href)) return [href];
+  let text = href;
+  try { text = decodeURIComponent(href); } catch { /* keep raw */ }
+  return [...text.matchAll(/['"](\/[^'"]+)['"]/g)].map((m) => m[1]);
+}
+
+/**
+ * The list's own pager link, used to fetch the other pages with the same parameters
+ * (component type etc. — the type picker is a POST form, so the page URL doesn't carry it).
+ * Parameters of the current page (folder fcf, letter filter lsc, sort lsi…) that the pager link
+ * leaves out are carried over, and `extra` (e.g. the folder picker's value) wins over both.
+ * @returns {{base: string, rowsPerPage: number|null}|null}
+ */
+export function pagerFrom(hrefs, pageUrl, extra = {}) {
+  for (const href of hrefs) {
+    for (const raw of hrefUrls(href)) {
+      let u;
+      try { u = new URL(raw.replace(/&amp;/g, '&'), pageUrl); } catch { continue; }
+      if (!LIST_PATH.test(u.pathname) || !u.searchParams.has('lsr')) continue;
+      const page = new URL(pageUrl);
+      for (const [k, v] of page.searchParams) if (k !== 'lsr' && !u.searchParams.has(k)) u.searchParams.set(k, v);
+      for (const [k, v] of Object.entries(extra)) if (v) u.searchParams.set(k, v);
+      const per = Number(u.searchParams.get('rowsperpage'));
+      return { base: u.toString(), rowsPerPage: per > 0 ? per : null };
+    }
+  }
+  return null;
+}
+
+/** Page of the list starting at row `offset`. */
+export function pageAt(base, offset) {
+  const u = new URL(base);
+  u.searchParams.set('lsr', String(offset));
   return u.toString();
 }
 
@@ -69,13 +116,46 @@ export function filterRows(rows, q, status = 'all') {
 
 const COLLATOR = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' });
 
+const DATE_RE = /^(\d{1,4})([./-])(\d{1,2})\2(\d{2,4})(?:[\sT,]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM|ÖÖ|ÖS)?)?$/i;
+const pad2 = (v) => String(v).padStart(2, '0');
+
+/**
+ * Sortable ISO-like keys for a column whose every non-empty cell is a date, else null.
+ * Day/month order: year first (2026-11-16), dotted (16.11.2026) is day first,
+ * slashed is month first (US) unless some first part is over 12.
+ */
+export function dateColumnKeys(values) {
+  const texts = values.map((v) => String(v ?? '').trim());
+  const parts = texts.map((t) => (t ? t.match(DATE_RE) : null));
+  if (texts.some((t, i) => t && !parts[i])) return null;
+  const found = parts.filter(Boolean);
+  if (!found.length) return null;
+  const yearFirst = found.every((m) => m[1].length === 4);
+  const dayFirst = !yearFirst && (found.some((m) => m[2] === '.') || found.some((m) => Number(m[1]) > 12));
+  return parts.map((m) => {
+    if (!m) return '';
+    const [a, b, c] = [m[1], m[3], m[4]];
+    let [y, mo, d] = yearFirst ? [a, b, c] : dayFirst ? [c, b, a] : [c, a, b];
+    if (y.length === 2) y = `20${y}`;
+    let hh = Number(m[5] ?? 0);
+    const ampm = m[8]?.toUpperCase();
+    if ((ampm === 'PM' || ampm === 'ÖS') && hh < 12) hh += 12;
+    if ((ampm === 'AM' || ampm === 'ÖÖ') && hh === 12) hh = 0;
+    return `${y}-${pad2(mo)}-${pad2(d)}T${pad2(hh)}:${m[6] ?? '00'}:${m[7] ?? '00'}`;
+  });
+}
+
 /**
  * Sorted copy. key: 'modified' | 'name' | 'by' | 'type' | 'status' | number (original column index).
  * Rows without a value always go last.
  */
 export function sortRows(rows, key, dir = 'desc') {
   const order = Object.keys(STATUS);
+  // Salesforce's own date columns ("16.11.2026 14:05", "11/16/2026 2:05 PM") must not sort as text.
+  const dates = typeof key === 'number' ? dateColumnKeys(rows.map((r) => r.cells?.[key] ?? '')) : null;
+  const dateOf = dates ? new Map(rows.map((r, i) => [r, dates[i]])) : null;
   const value = (r) => {
+    if (dateOf) return dateOf.get(r);
     if (typeof key === 'number') return r.cells?.[key] ?? '';
     if (key === 'modified') return r.info?.modified ?? '';
     if (key === 'status') return r.compare ? String(order.indexOf(r.compare.status)).padStart(2, '0') : '';
