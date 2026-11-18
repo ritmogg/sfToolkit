@@ -2,6 +2,7 @@
 // Loaded by content.js via dynamic import, rendered in a shadow root. All Salesforce
 // calls go through the background worker (read-only allowlist) — except login-as,
 // which is confirmed in the panel first.
+import { flowAlertBox } from './flowAlerts.js';
 import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import * as data from './panelData.js';
@@ -652,9 +653,32 @@ export async function start() {
   let flowBtn = null;
   function syncFlowButton() {
     const fid = /builder_platform_interaction/.test(location.pathname) && flowIdOf(location.href);
+    syncAlertButton(fid);
     if (!fid) return flowBtn?.remove(), (flowBtn = null);
     flowBtn ??= root.appendChild(h('button', { class: 'flowbtn', title: 'Bu flow\'un versiyonları arasındaki farkları göster',
       onclick: () => openApp('flowDiff', { id: flowIdOf(location.href) }) }, icon('compare', 16), 'Versiyonları karşılaştır'));
+  }
+
+  // --- Flow Builder: email alerts → their templates ----------------------------
+  // Shown only when the open flow version has email alert actions; lists each alert with
+  // links to the alert and the template it sends. Read-only.
+  let alertBox = null;
+  let alertFlow = null;
+  async function syncAlertButton(fid) {
+    if (fid === alertFlow) return;
+    alertFlow = fid;
+    alertBox?.remove();
+    alertBox = null;
+    if (!fid) return;
+    let alerts;
+    try {
+      alerts = await send({ type: 'flowEmailAlerts', flowId: fid });
+    } catch (err) {
+      console.warn('[SF Toolkit] email alert\'ler okunamadı:', err.message);
+      return;
+    }
+    if (alertFlow !== fid || !alerts?.length) return;
+    alertBox = root.appendChild(flowAlertBox(alerts));
   }
 
   // --- "Tüm alanlar" button on record pages -------------------------------------

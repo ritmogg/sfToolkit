@@ -23,6 +23,7 @@ const PATHS = {
   plus: 'M12 5v14M5 12h14',
   check: 'M5 12l5 5 9-10',
   alert: 'M12 3l10 18H2zM12 10v5M12 18v.5',
+  mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
   filter: 'M4 5h16l-6 8v6l-4-2v-4z',
   cloud: 'M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 10 4 4 0 0 1 18 18z',
   lock: 'M6 11h12v10H6zM8 11V8a4 4 0 0 1 8 0v3',

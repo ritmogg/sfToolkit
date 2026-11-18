@@ -4,6 +4,7 @@ import { SalesforceClient, getSession, listSessions } from './lib/sfApi.js';
 import { openLoginAs } from './lib/loginAs.js';
 import { componentInfo, compareComponents, changedBetween } from './lib/changeSet.js';
 import { classicTemplates } from './lib/emailTemplates.js';
+import { flowEmailAlerts } from './lib/flowEmailAlerts.js';
 
 // Read-only client methods the panel may call.
 const READ_METHODS = new Set(['query', 'describeGlobal', 'describe', 'orgInfo', 'currentUser', 'limits', 'getRecord', 'sobjectForId', 'pageStructure', 'flexiPageMetadata', 'recordLayout']);
@@ -53,6 +54,9 @@ async function handle(msg, host, tab) {
       }
       throw new Error('Bilinmeyen işlem');
     }
+    case 'flowEmailAlerts':
+      // Read-only: the open flow's email alert actions and their templates (Flow Builder button).
+      return flowEmailAlerts(await clientFor(host), String(msg.flowId ?? ''));
     case 'loginAs':
       // Confirmed in the panel (org, user, prod warning) before this message is sent.
       await openLoginAs(await getSession(host), msg.userId, { incognito: msg.incognito });
