@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { toTemplate } from '../src/lib/emailTemplates.js';
 import { componentInfo, compareComponents, groupIds, describeRecord, lastModified, CS_TYPES, chunk } from '../src/lib/changeSet.js';
-import { changeSetPage, componentIdFrom, listTotal, pagerFrom, pageAt, dateColumnKeys, newerSide, filterRows, sortRows, statusCounts, orgLabel } from '../src/content/changeSetData.js';
+import { changeSetPage, componentIdFrom, listTotal, pagerFrom, pageAt, dateColumnKeys, searchTemplates, templateLinks, newerSide, filterRows, sortRows, statusCounts, orgLabel } from '../src/content/changeSetData.js';
 
 /** Answers SOQL by FROM object + IN list against an in-memory table. */
 function fakeOrg(tables) {
@@ -105,6 +106,8 @@ test('changeSetPage recognises the add and detail pages', () => {
   assert.equal(changeSetPage('https://x.my.salesforce-setup.com/changemgmt/outboundChangeSetDetailPage.apexp?id=0A2A0'), 'outbound');
   assert.equal(changeSetPage('https://x.my.salesforce.com/changemgmt/inboundChangeSetDetailPage.apexp?id=0A3A0'), 'inbound');
   assert.equal(changeSetPage('https://x.lightning.force.com/lightning/setup/OutboundChangeSet/home'), null);
+  assert.equal(changeSetPage('https://x.my.salesforce-setup.com/00X?setupid=CommunicationTemplatesEmail&isdtp=p1'), 'emailTemplates');
+  assert.equal(changeSetPage('https://x.my.salesforce.com/00XgK00000Uo9bb?setupid=CommunicationTemplatesEmail'), null);
 });
 
 test('componentIdFrom prefers the checkbox and skips change set ids', () => {
@@ -113,6 +116,9 @@ test('componentIdFrom prefers the checkbox and skips change set ids', () => {
   assert.equal(componentIdFrom({ hrefs: ['/lightning/setup/ApexClasses/page?address=%2F01pA00000000003'] }), null);
   assert.equal(componentIdFrom({ hrefs: ['/setup/own/entity.jsp?id=00NA00000000004&retURL=x'] }), '00NA00000000004');
   assert.equal(componentIdFrom({ hrefs: ['javascript:void(0)', '#'] }), null);
+  // Classic email templates: javascript:srcUp('…') links, edit link ends in /e, author links are users.
+  assert.equal(componentIdFrom({ hrefs: ["javascript:srcUp(%27%2F00XgK00000Uo9bb%2Fe%3Fsetupid%3DCommunicationTemplatesEmail%26isdtp%3Dp1%27);"] }), '00XgK00000Uo9bb');
+  assert.equal(componentIdFrom({ hrefs: ["javascript:srcUp('/005gK00008G7T4D?isdtp=p1');", "javascript:srcUp('/00XgK00000Uo9bb?isdtp=p1');"] }), '00XgK00000Uo9bb');
 });
 
 test('listTotal reads "1-25 of 120" style counts', () => {
@@ -134,6 +140,13 @@ test('pagerFrom finds the list pager link, keeping its parameters (component typ
   assert.equal(new URL(js.base).searchParams.get('lsr'), '25');
   assert.equal(js.rowsPerPage, null);
   assert.equal(pagerFrom(['/p/mfpkg/AddToPackageFromChangeMgmtUi?id=0A2A0', '/home?lsr=25'], page), null);
+  // Email templates: the pager link leaves out the folder; it comes from the page URL or the folder picker.
+  const et = 'https://x.my.salesforce-setup.com/00X?isdtp=p1&setupid=CommunicationTemplatesEmail&fcf=00lA0&lsr=25';
+  const next = "javascript:srcSelf(%27%2F00X%3Fsetupid%3DCommunicationTemplatesEmail%26isdtp%3Dp1%26lsr%3D50%27);";
+  const q = new URL(pagerFrom([next], et).base).searchParams;
+  assert.equal(q.get('fcf'), '00lA0');
+  assert.equal(q.get('lsr'), '50');
+  assert.equal(new URL(pagerFrom([next], et, { fcf: '005B0' }).base).searchParams.get('fcf'), '005B0');
 });
 
 test('newerSide', () => {
@@ -183,4 +196,29 @@ test('statusCounts and orgLabel', () => {
   const orgs = [{ apiHost: 'acme.my.salesforce.com', name: 'Acme' }, { apiHost: 'acme--uat.sandbox.my.salesforce.com', name: 'Acme', isSandbox: true }, { apiHost: 'dev.my.salesforce.com', name: 'Dev' }];
   assert.equal(orgLabel(orgs[1], orgs), 'Acme (acme--uat) · sandbox');
   assert.equal(orgLabel(orgs[2], orgs), 'Dev');
+});
+
+test('toTemplate and searchTemplates find templates in every folder, newest first', () => {
+  const t = (Id, Name, FolderName, LastModifiedDate, extra = {}) => toTemplate({ Id, Name, DeveloperName: Name.replace(/\W/g, ''), NamespacePrefix: null, FolderId: '00lA0000000001A', FolderName, TemplateType: 'html', Subject: null, IsActive: true, LastModifiedDate, LastModifiedBy: { Name: 'Ayşe' }, ...extra });
+  const list = [
+    t('00XA00000000001', 'Sipariş Onayı', 'Satış', '2026-10-01T00:00:00.000+0000'),
+    t('00XA00000000002', 'Invoice Reminder', 'Finans', '2026-11-01T00:00:00.000+0000', { Subject: 'Fatura hatırlatma' }),
+    t('00XA00000000003', 'Sipariş İptali', 'Satış', '2026-11-05T00:00:00.000+0000', { IsActive: false }),
+  ];
+  assert.equal(list[2].active, false);
+  assert.equal(list[0].apiName, 'SiparişOnayı'.replace(/\W/g, ''));
+  assert.deepEqual(searchTemplates(list, 'SİPARİŞ').items.map((x) => x.id), ['00XA00000000003', '00XA00000000001']);
+  assert.deepEqual(searchTemplates(list, 'fatura').items.map((x) => x.id), ['00XA00000000002']);
+  assert.deepEqual(searchTemplates(list, 'satış iptal').items.map((x) => x.id), ['00XA00000000003']);
+  assert.equal(searchTemplates(list, 'sipariş', { exclude: new Set(['00XA00000000001']) }).total, 1);
+  assert.equal(searchTemplates(list, '  ').total, 0);
+  assert.equal(searchTemplates(list, 'a', { limit: 1 }).items.length, 1);
+});
+
+test('templateLinks only builds Setup links from real ids', () => {
+  assert.deepEqual(templateLinks({ id: '00XA00000000001', folderId: '00lA00000000001' }), {
+    template: '/00XA00000000001?setupid=CommunicationTemplatesEmail&isdtp=p1',
+    folder: '/00X?setupid=CommunicationTemplatesEmail&isdtp=p1&fcf=00lA00000000001',
+  });
+  assert.deepEqual(templateLinks({ id: 'javascript:alert(1)', folderId: null }), { template: null, folder: null });
 });

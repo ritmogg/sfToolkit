@@ -149,7 +149,8 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   if (!kind || doc.getElementById('sftk-cs-root')) return null;
   if (!trace.length) watchPage(doc);
   log('başladı', kind);
-  const table = await waitFor(() => findTable(doc), 10000);
+  // An empty email template folder has only a header row; keep the helper (search all folders) there too.
+  const table = await waitFor(() => findTable(doc) ?? (kind === 'emailTemplates' ? doc.querySelector('table.list') : null), 10000);
   if (!table) {
     log('tablo bulunamadı');
     diagnosticBar(doc, url, 'Bileşen tablosu bulunamadı. Bu sayfanın yapısı beklenenden farklı.');
@@ -197,7 +198,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   // --- Table columns ---------------------------------------------------------
   // The detail page already has Salesforce's own Type column; the add page lists one type but doesn't say which.
   const hasTypeColumn = [...(headerRow?.cells ?? [])].some((th) => /^(type|tür|tip|bileşen türü|component type)$/i.test(th.textContent.trim()));
-  const COLS = [...(hasTypeColumn ? [] : [['type', 'Tür']]), ['name', 'API Adı'], ['by', 'Son Değiştiren'], ['modified', 'Son Değişiklik'], ['status', 'Hedef Org']];
+  const COLS = [...(hasTypeColumn || kind === 'emailTemplates' ? [] : [['type', 'Tür']]), ['name', 'API Adı'], ['by', 'Son Değiştiren'], ['modified', 'Son Değişiklik'], ['status', 'Hedef Org']];
   const ths = Object.fromEntries(COLS.map(([key, label]) => [key, h('th', { class: 'sftk-th sftk-sortable', scope: 'col', title: 'Sırala', onclick: () => sortBy(key) }, label)]));
   ths.status.classList.add('sftk-hidden');
   if (headerRow) {
@@ -250,19 +251,20 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   keeper.observe(doc.body, { childList: true, subtree: true });
 
   const search = h('input', {
-    type: 'search', placeholder: 'Ad, API adı, tür veya değiştiren ile ara…', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Bileşen ara',
-    oninput: () => { state.q = search.value; apply(); },
+    type: 'search', placeholder: kind === 'emailTemplates' ? 'Şablon ara — bu klasörde ve tüm klasörlerde (ad, API adı, konu)…' : 'Ad, API adı, tür veya değiştiren ile ara…', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Bileşen ara',
+    oninput: () => { state.q = search.value; apply(); searchAllFolders(); },
     onkeydown: (e) => { if (e.key === 'Enter') e.preventDefault(); },
   });
   const countEl = h('span', { class: 'count' });
   const chipsEl = h('div', { class: 'chips' });
   const compareEl = h('div', { class: 'compare' });
   const msgEl = h('div', { class: 'msg' });
+  const allEl = h('div', { class: 'all-folders' });
 
   const actionsEl = h('div', { class: 'actions' });
 
-  const noun = 'bileşen';
-  const title = { add: 'Change set\'e bileşen ekle', outbound: 'Giden change set', inbound: 'Gelen change set' }[kind];
+  const noun = kind === 'emailTemplates' ? 'şablon' : 'bileşen';
+  const title = { add: 'Change set\'e bileşen ekle', outbound: 'Giden change set', inbound: 'Gelen change set', emailTemplates: 'E-posta şablonları' }[kind];
   bar.append(
     h('div', { class: 'top' },
       h('img', { class: 'logo', src: chrome.runtime.getURL('icons/icon48.png'), alt: '', width: 22, height: 22 }),
@@ -275,6 +277,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     h('div', { class: 'row' }, h('label', { class: 'search' }, icon('search', 15), search), countEl, actionsEl),
     h('div', { class: 'row' }, compareEl, chipsEl),
     msgEl,
+    allEl,
   );
 
   if (kind === 'add') {
@@ -317,6 +320,57 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
         : '';
     msgEl.className = parts.length ? 'msg danger' : partial && !p?.loading ? 'msg warn' : 'msg';
     msgEl.textContent = [...parts, partial].filter(Boolean).join(' · ');
+  }
+
+  // --- Email templates: search every folder -------------------------------------
+  // The page lists one folder; all Classic templates are fetched once (read-only) on the first search.
+  let templates = null; // Promise<object[]>
+  let searchTimer;
+  function searchAllFolders() {
+    if (kind !== 'emailTemplates') return;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(renderAllFolders, 150);
+  }
+
+  async function renderAllFolders() {
+    const q = state.q.trim();
+    if (!q) { allEl.replaceChildren(); return; }
+    if (!templates) {
+      allEl.replaceChildren(h('div', { class: 'hint' }, 'Tüm klasörlerdeki şablonlar yükleniyor…'));
+      templates = send({ type: 'changeSet', action: 'emailTemplates' });
+      templates.catch((err) => log('şablon listesi hatası', err.message));
+    }
+    let list;
+    try {
+      list = await templates;
+    } catch (err) {
+      templates = null;
+      allEl.replaceChildren(h('div', { class: 'msg danger' }, `Şablonlar okunamadı: ${err.message}`));
+      return;
+    }
+    if (state.q.trim() !== q) return; // a newer search is on its way
+    const here = new Set(rows.map((r) => r.id).filter(Boolean));
+    const { items, total } = cs.searchTemplates(list, q, { exclude: here });
+    if (!total) {
+      allEl.replaceChildren(h('div', { class: 'hint' }, `Diğer klasörlerde eşleşen şablon yok (${list.length} şablon arandı).`));
+      return;
+    }
+    allEl.replaceChildren(
+      h('div', { class: 'all-head' }, icon('search', 13), `Diğer klasörlerde ${total} şablon`, total > items.length ? h('span', { class: 'hint' }, ` · en yeni ${items.length} tanesi gösteriliyor`) : ''),
+      h('ul', { class: 'all-list' }, items.map((t) => {
+        const links = cs.templateLinks(t);
+        return h('li', {},
+          h('div', { class: 'all-main' },
+            links.template ? h('a', { href: links.template, target: '_self', class: 'all-name', title: 'Şablonu aç' }, t.name) : h('span', { class: 'all-name' }, t.name),
+            t.active ? '' : h('span', { class: 'tag' }, 'pasif'),
+            h('span', { class: 'all-api' }, t.apiName)),
+          h('div', { class: 'all-sub' },
+            links.folder ? h('a', { href: links.folder, target: '_self', title: 'Klasöre git' }, t.folder ?? 'Klasör') : (t.folder ?? ''),
+            t.type ? ` · ${t.type}` : '',
+            t.subject ? ` · Konu: ${t.subject}` : '',
+            t.modified ? ` · ${fmtDate(t.modified)}${t.by ? ` · ${t.by}` : ''}` : ''));
+      })),
+    );
   }
 
   // --- Filter, sort -----------------------------------------------------------
@@ -556,7 +610,9 @@ function pagingOf(doc, url) {
   const links = [...doc.querySelectorAll('a')].filter((a) => !a.closest('#sftk-cs-root'));
   const hrefs = links.map((a) => a.getAttribute('href') ?? '');
   const pager = hrefs.some((href) => /[?&](lsr|rowsperpage)=|lsr%3D/i.test(href)) || links.some((a) => NEXT_PAGE.test(a.textContent.trim()));
-  return { pager, next: cs.pagerFrom(hrefs, url), total: cs.listTotal(doc.body.innerText ?? doc.body.textContent) };
+  // Email templates: the folder picker is a GET form whose value the pager link leaves out.
+  const folder = doc.querySelector('select#fcf')?.value;
+  return { pager, next: cs.pagerFrom(hrefs, url, { fcf: folder }), total: cs.listTotal(doc.body.innerText ?? doc.body.textContent) };
 }
 
 /** Links that look like list paging, for the diagnostics. */

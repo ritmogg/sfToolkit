@@ -3,6 +3,7 @@
 import { SalesforceClient, getSession, listSessions } from './lib/sfApi.js';
 import { openLoginAs } from './lib/loginAs.js';
 import { componentInfo, compareComponents } from './lib/changeSet.js';
+import { classicTemplates } from './lib/emailTemplates.js';
 
 // Read-only client methods the panel may call.
 const READ_METHODS = new Set(['query', 'describeGlobal', 'describe', 'orgInfo', 'currentUser', 'limits', 'getRecord', 'sobjectForId', 'pageStructure', 'flexiPageMetadata', 'recordLayout']);
@@ -43,6 +44,7 @@ async function handle(msg, host, tab) {
       // Read-only: queries the page's org and, for compare, another logged-in org.
       const source = await clientFor(host);
       if (msg.action === 'info') return componentInfo(source, msg.ids);
+      if (msg.action === 'emailTemplates') return classicTemplates(source);
       if (msg.action === 'compare') {
         const target = (await listSessions()).find((s) => s.apiHost === msg.target);
         if (!target) throw new Error('Hedef org oturumu bulunamadı. O org\'a bu tarayıcıda giriş yapın.');
