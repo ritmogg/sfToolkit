@@ -1,0 +1,23 @@
+/* Flow Bakımı */
+.fc-num { width: 72px; }
+.fc-field { gap: 8px; }
+.fc-toolbar { align-items: center; }
+.fc-actions { gap: 8px; justify-content: flex-end; }
+.fc-table table.grid th:first-child, .fc-table table.grid td.fc-check { width: 36px; }
+table.grid tr.fc-selected td { background: color-mix(in srgb, var(--brand) 8%, transparent); }
+table.grid tr.fc-row-err td:first-child { box-shadow: inset 3px 0 0 var(--del); }
+.fc-del { color: var(--del); font-weight: 600; }
+.fc-err { color: var(--del); }
+.fc-versions { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.fc-version { display: grid; grid-template-columns: 20px 40px 110px minmax(0, 1fr) 20px; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.fc-version:last-child { border-bottom: none; }
+.fc-version:hover { background: var(--surface-2); }
+.fc-version.locked { cursor: default; }
+.fc-version.locked .fc-vnum { color: var(--muted); }
+.fc-vmeta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-vlink { color: var(--muted); display: inline-flex; }
+.fc-vlink:hover { color: var(--brand); }
+.fc-root { grid-template-columns: minmax(0, 1fr); }
+.fc-latest { align-items: flex-end; }
+.fc-table td .btn2 { white-space: nowrap; }
+.fc-version .pill { justify-self: start; }

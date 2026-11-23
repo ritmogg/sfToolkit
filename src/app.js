@@ -16,19 +16,21 @@ import users from './modules/users.js';
 import formulas from './modules/formulas.js';
 import logs from './modules/logs.js';
 import dataImport from './modules/dataImport.js';
+import flowCleanup from './modules/flowCleanup.js';
 import flowErrors from './modules/flowErrors.js';
 import whereUsed from './modules/whereUsed.js';
 import unused from './modules/unused.js';
 import auditTrail from './modules/auditTrail.js';
+import permAssign from './modules/permAssign.js';
 
-const MODULES = Object.fromEntries([home, query, record, dataImport, flows, flowDiff, flowErrors, formulas, whereUsed, unused, perms, orgCompare, limits, users, auditTrail, logs, api].map((m) => [m.id, m]));
+const MODULES = Object.fromEntries([home, query, record, dataImport, flows, flowDiff, flowCleanup, flowErrors, formulas, whereUsed, unused, perms, orgCompare, limits, users, permAssign, auditTrail, logs, api].map((m) => [m.id, m]));
 const NAV = [
   { title: null, items: ['home'] },
   { title: 'Veri', items: ['query', 'record', 'dataImport'] },
-  { title: 'Metadata', items: ['flows', 'flowErrors', 'formulas', 'whereUsed', 'unused'] },
+  { title: 'Metadata', items: ['flows', 'flowCleanup', 'flowErrors', 'formulas', 'whereUsed', 'unused'] },
   { title: 'Karşılaştırma', items: ['perms', 'orgCompare'] },
   { title: 'Geliştirici', items: ['logs', 'api'] },
-  { title: 'Org', items: ['users', 'auditTrail', 'limits'] },
+  { title: 'Org', items: ['users', 'permAssign', 'auditTrail', 'limits'] },
 ];
 
 const search = new URLSearchParams(location.search);

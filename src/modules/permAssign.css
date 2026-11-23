@@ -1,0 +1,22 @@
+/* Yetki Atama */
+.pa-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
+.pa-list { border: 1px solid var(--border); border-radius: 8px; max-height: 300px; overflow: auto; display: grid; align-content: start; }
+.pa-list-tall { max-height: 360px; }
+.pa-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-bottom: 1px solid var(--border); cursor: pointer; min-width: 0; }
+.pa-item:last-child { border-bottom: none; }
+.pa-item:hover { background: var(--hover); }
+.pa-item input { flex: none; margin: 0; }
+.pa-item .cell-2 { min-width: 0; }
+.pa-item .cell-2 > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-item > small { white-space: nowrap; }
+.pa-all { background: var(--surface-2); position: sticky; top: 0; z-index: 1; }
+.pa-license { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.pa-empty { padding: 12px; }
+.pa-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pa-chips .chip-static { padding-right: 2px; }
+.pa-x { width: 20px; height: 20px; border-radius: 999px; }
+textarea.pa-paste { min-height: 140px; max-height: 320px; width: 100%; height: auto; padding: 8px 10px; font-size: 12px; resize: vertical; }
+.pa-report .mono { word-break: break-all; }
+.pa-matrix .table-wrap { max-height: calc(100vh - 320px); }
+.pa-matrix table.grid th { white-space: nowrap; }
+.pa-dd-list { flex-wrap: wrap; }

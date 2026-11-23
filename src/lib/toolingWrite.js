@@ -3,9 +3,10 @@
 import { API_VERSION } from './sfApi.js';
 
 export const WRITE_ALLOWLIST = {
-  PATCH: new Set(['ValidationRule', 'CustomField', 'TraceFlag']),
+  // FlowDefinition: activate / deactivate (İstisna 5). Flow: delete inactive versions (İstisna 5).
+  PATCH: new Set(['ValidationRule', 'CustomField', 'TraceFlag', 'FlowDefinition']),
   POST: new Set(['TraceFlag', 'DebugLevel']),
-  DELETE: new Set(['TraceFlag', 'ApexLog']),
+  DELETE: new Set(['TraceFlag', 'ApexLog', 'Flow']),
 };
 
 // Data import (İstisna 4): sObject Collections and Bulk API 2.0 ingest jobs only.

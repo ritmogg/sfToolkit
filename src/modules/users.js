@@ -69,11 +69,10 @@ export default {
             { key: 'UserRole', label: 'Rol', render: (u) => setupLink(ctx, u.UserRole?.Name, u.UserRoleId, roleSetupUrl, 'Rolü') },
             { key: 'IsActive', label: 'Durum', render: (u) => (u.IsActive ? pill('Aktif', 'ok') : pill('Pasif')) },
             { key: 'LastLoginDate', label: 'Son giriş', render: (u) => (u.LastLoginDate ? new Date(u.LastLoginDate).toLocaleString('tr-TR') : '-') },
-            { key: 'action', label: '', render: (u) => {
-              if (me?.user_id === u.Id) return pill('Sen');
-              if (!canLoginAs(u, me?.user_id)) return '';
-              return button('Giriş yap', { iconName: 'login', onClick: (e) => { e.stopPropagation(); confirmLoginAs(ctx, u); } });
-            } },
+            { key: 'action', label: '', render: (u) => h('div', { class: 'row nowrap' },
+              button('Yetkiler', { iconName: 'key', title: 'Permission set atamalarını yönet', onClick: (e) => { e.stopPropagation(); ctx.navigate('permAssign', { user: u.Id }); } }),
+              me?.user_id === u.Id ? pill('Sen')
+                : canLoginAs(u, me?.user_id) ? button('Giriş yap', { iconName: 'login', onClick: (e) => { e.stopPropagation(); confirmLoginAs(ctx, u); } }) : '') },
           ],
         }));
       } catch (err) {
