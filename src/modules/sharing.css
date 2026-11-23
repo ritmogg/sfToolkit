@@ -1,0 +1,35 @@
+/* Paylaşım Kuralları */
+.sh-page { min-width: 0; }
+.sh-page .card-head .search { min-width: 220px; }
+.sh-note { display: flex; gap: 6px; align-items: flex-start; margin: 0; }
+.sh-obj, .sh-target { display: grid; gap: 2px; min-width: 0; }
+.sh-obj .mono, .sh-target .muted { overflow-wrap: anywhere; }
+.sh-picker { min-width: min(420px, 100%); flex: 1; max-width: 520px; }
+.sh-summary { margin-bottom: 12px; }
+.sh-h4 { margin: 8px 0 0; font-size: 13px; }
+table.grid tr.sh-active td:first-child { box-shadow: inset 3px 0 0 var(--brand); }
+
+.sh-tree { padding: 8px 0; }
+.sh-roles { list-style: none; margin: 0; padding: 0; }
+.sh-role { display: flex; align-items: center; gap: 6px; padding: 3px 16px 3px calc(16px + var(--depth, 0) * 20px); min-height: 30px; border-left: 3px solid transparent; }
+.sh-role:hover { background: var(--hover); }
+.sh-role.active { border-left-color: var(--brand); background: var(--hover); }
+.sh-role.matched .sh-role-name span:first-child { font-weight: 600; color: var(--brand); }
+.sh-twisty { width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--muted); border-radius: 6px; cursor: pointer; padding: 0; }
+span.sh-twisty { cursor: default; }
+.sh-twisty .icon { transition: transform .15s; }
+.sh-twisty.open .icon { transform: rotate(90deg); }
+button.sh-twisty:hover { background: var(--surface-2); color: var(--text); }
+.sh-role-name { border: 0; background: none; padding: 2px 4px; font: inherit; color: var(--text); cursor: pointer; text-align: left; min-width: 0; overflow-wrap: anywhere; border-radius: 4px; }
+.sh-role-name:hover { text-decoration: underline; }
+.sh-count { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--muted); background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 0 7px; flex: none; }
+.sh-total { flex: none; }
+@media (max-width: 700px) {
+  .sh-role { padding-left: calc(8px + var(--depth, 0) * 12px); }
+  .sh-page .card-head .search { min-width: 0; width: 100%; }
+}
+.sh-sub { margin: 8px 0 0; font-size: 14px; }
+.sh-crit { display: grid; gap: 2px; max-width: 420px; overflow-wrap: anywhere; }
+.sh-page .stack > * { min-width: 0; }
+.sh-page .callout.info { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; background: var(--surface-2); color: var(--muted); }
+.sh-page .callout.info .grow { flex: 1 1 320px; }

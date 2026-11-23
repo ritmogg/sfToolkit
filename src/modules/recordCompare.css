@@ -1,0 +1,62 @@
+/* Kayıt Karşılaştırma */
+.rc { min-width: 0; }
+.rc-slot { display: grid; grid-template-columns: auto minmax(160px, 280px) minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.rc-slot .select { width: 100%; min-width: 0; }
+.rc-input { position: relative; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.rc-input .input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; }
+.rc-hint { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.rc-hint.danger { color: var(--del); }
+.rc-org { font-size: 13px; }
+.rc-slot-actions { flex-wrap: nowrap; }
+
+.rc-heads { display: grid; grid-template-columns: repeat(var(--rc-cols, 2), minmax(0, 1fr)); gap: 12px; }
+.rc-head { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rc-head.error { border-color: var(--del); }
+.rc-err { margin: 0; color: var(--del); font-size: 13px; }
+.rc-title { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.rc-links .btn2 { padding: 4px 10px; font-size: 12px; text-decoration: none; }
+
+
+
+.rc-grid { table-layout: fixed; }
+.rc-grid col.rc-col-field { width: 240px; }
+.rc-grid td { word-break: break-word; overflow-wrap: anywhere; }
+.rc-th { flex-wrap: nowrap; min-width: 0; }
+.rc-th-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rc-type { font-size: 11px; }
+.rc-val { font-size: 13px; }
+.rc-val .longtext { max-height: 120px; }
+.rc-absent { color: var(--muted); font-style: italic; }
+
+/* Differences: the row gets an accent bar; cells that differ from A are tinted. */
+table.grid tr.rc-different td.rc-field { box-shadow: inset 3px 0 0 var(--mod); }
+table.grid tr.rc-missing td.rc-field { box-shadow: inset 3px 0 0 var(--del); }
+table.grid td.rc-cell-diff { background: var(--mod-bg); }
+table.grid tr.rc-different td.rc-cell-base { background: var(--surface-2, var(--hover)); }
+table.grid tr.rc-same td.rc-val, table.grid tr.rc-empty td.rc-val { color: var(--muted); }
+
+.rc-textdiff td { padding-top: 0; }
+.rc-textdiff summary { cursor: pointer; font-size: 12px; color: var(--brand); padding: 2px 0; }
+.rc-wdiff { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-word; background: var(--surface-2, var(--hover));
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: 6px 0; max-height: 320px; overflow: auto; }
+.rc .w-add { background: var(--add-bg); color: var(--add); border-radius: 2px; }
+.rc .w-del { background: var(--del-bg); color: var(--del); text-decoration: line-through; border-radius: 2px; }
+
+.rc-group td { background: var(--surface-2, var(--hover)); cursor: pointer; }
+.rc-chev { display: inline-flex; transition: transform 0.15s; }
+.rc-chev.open { transform: rotate(90deg); }
+
+.rc-label > span { color: var(--muted); }
+.rc-matches { display: flex; flex-direction: column; gap: 6px; }
+.rc-match { display: flex; align-items: center; gap: 10px; justify-content: space-between; text-align: left; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; }
+.rc-match:hover { border-color: var(--brand); background: var(--hover); }
+.rc-match .cell-2 { flex: 1; min-width: 0; }
+
+@media (max-width: 900px) {
+  .rc-slot { grid-template-columns: auto minmax(0, 1fr); }
+  .rc-input, .rc-slot-actions { grid-column: 1 / -1; }
+  .rc-heads { grid-template-columns: minmax(0, 1fr); }
+  .rc-grid col.rc-col-field { width: 160px; }
+}

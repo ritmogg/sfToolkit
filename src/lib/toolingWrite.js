@@ -4,8 +4,9 @@ import { API_VERSION } from './sfApi.js';
 
 export const WRITE_ALLOWLIST = {
   // FlowDefinition: activate / deactivate (İstisna 5). Flow: delete inactive versions (İstisna 5).
-  PATCH: new Set(['ValidationRule', 'CustomField', 'TraceFlag', 'FlowDefinition']),
-  POST: new Set(['TraceFlag', 'DebugLevel']),
+  // ExternalString(+Localization): custom labels and their translations (İstisna 7).
+  PATCH: new Set(['ValidationRule', 'CustomField', 'TraceFlag', 'FlowDefinition', 'ExternalString', 'ExternalStringLocalization']),
+  POST: new Set(['TraceFlag', 'DebugLevel', 'ExternalString', 'ExternalStringLocalization']),
   DELETE: new Set(['TraceFlag', 'ApexLog', 'Flow']),
 };
 

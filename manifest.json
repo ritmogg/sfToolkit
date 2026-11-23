@@ -74,6 +74,7 @@
         "src/lib/users.js",
         "src/lib/sfApi.js",
         "src/lib/automation.js",
+        "src/lib/labels.js",
         "src/ui/commandPalette.js",
         "src/ui/commandPalette.css",
         "src/lib/quickSearch.js",

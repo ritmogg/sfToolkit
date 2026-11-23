@@ -1,0 +1,34 @@
+/* Custom Label'lar */
+.lb-page > * { min-width: 0; }
+.lb-top { flex-wrap: wrap; gap: 8px; }
+.lb-top .segmented { flex-wrap: wrap; }
+.lb-name { display: grid; gap: 2px; min-width: 160px; }
+.lb-name small { font-size: 11px; }
+.lb-value { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; }
+.lb-full { white-space: pre-wrap; word-break: break-word; }
+.lb-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.lb-chips .chip { padding: 1px 8px; font-size: 11px; }
+.lb-snips { gap: 6px; }
+.lb-snip { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.lb-snip code { overflow-wrap: anywhere; background: var(--surface-2); padding: 3px 6px; border-radius: 6px; }
+.lb-langs { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.lb-lang {
+  display: grid; gap: 6px; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--surface); color: inherit; font: inherit; cursor: pointer;
+}
+.lb-lang:hover { border-color: var(--brand); }
+.lb-lang.active { outline: 2px solid var(--brand); outline-offset: -2px; }
+.lb-lang .progress { height: 6px; }
+.lb-dot { min-width: 26px; justify-content: center; text-align: center; }
+.lb-tcell { display: flex; gap: 6px; align-items: flex-start; }
+.lb-legend { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; border-bottom: 1px solid var(--border); padding-top: 8px; padding-bottom: 8px; }
+.lb-diffs { display: grid; gap: 3px; font-size: 12.5px; }
+.lb-old { color: var(--del); text-decoration: line-through; white-space: pre-wrap; word-break: break-word; }
+.lb-new { color: var(--add); white-space: pre-wrap; word-break: break-word; }
+.lb-warn { color: var(--mod); }
+.lb-hint { margin: 0; }
+.lb-cmp { flex-wrap: wrap; gap: 12px; }
+.lb-cmp .select { max-width: 360px; }
+.lb-qstats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.lb-qstats .stat2-label { font-size: 12px; }
+.card-head .input.mono { width: 340px; font-size: 12px; }

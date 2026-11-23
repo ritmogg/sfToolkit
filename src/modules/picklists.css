@@ -1,0 +1,50 @@
+/* Picklist Yöneticisi */
+.pk, .pk .stack { grid-template-columns: minmax(0, 1fr); }
+.pk-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; flex: 1 1 260px; max-width: 460px; }
+.pk-pick .combo { flex: 1; min-width: 200px; }
+.pk-pick h3 { margin: 0; font-size: 14px; }
+.pk-stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.pk-notes { padding-top: 0; gap: 8px; }
+.pk-notes:empty { display: none; }
+.pk-notes p { margin: 0; }
+.pk-viewbar { justify-content: flex-start; }
+.pk-swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); flex: none; display: inline-block; }
+.pk-label { gap: 6px; }
+.pk-values { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 360px); align-items: start; }
+.pk-table { min-width: 0; border-right: 1px solid var(--border); }
+.pk-filter { padding-top: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); gap: 6px; color: var(--muted); }
+.pk-chart { display: grid; gap: 10px; min-width: 0; position: sticky; top: 0; }
+.pk-bars { display: grid; gap: 2px; }
+.pk-bar { display: grid; grid-template-columns: minmax(0, 120px) minmax(40px, 1fr) 52px; gap: 8px; align-items: center; padding: 2px 0; font-size: 12px; }
+.pk-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-bar-track { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.pk-bar-track i { display: block; height: 100%; background: var(--brand); border-radius: 4px; }
+.pk-bar.inactive .pk-bar-track i { background: var(--mod); }
+.pk-bar.missing .pk-bar-track i { background: var(--del); }
+.pk-bar.missing .pk-bar-label { color: var(--del); }
+.pk-bar-count { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+table.grid tr.pk-missing td { background: var(--del-bg); }
+table.grid tr.pk-inactive td { color: var(--muted); }
+table.grid td.pk-c, table.grid th.pk-c { text-align: center; white-space: nowrap; }
+.pk-yes { color: var(--add); font-weight: 700; }
+.pk-no { color: var(--muted); }
+.pk-def { margin-left: 3px; font-size: 10px; font-weight: 700; color: var(--info); background: var(--info-bg); border-radius: 4px; padding: 0 3px; }
+.pk-deptools { border-bottom: 1px solid var(--border); }
+.pk-deptools .search { flex: 0 1 240px; }
+.pk-grid-wrap { max-height: 70vh; }
+.pk-grid th { position: sticky; top: 0; z-index: 1; }
+.pk-grid .pk-sticky { position: sticky; left: 0; background: var(--surface); z-index: 2; min-width: 160px; }
+.pk-grid th.pk-sticky { z-index: 3; }
+.pk-grid th.pk-c { writing-mode: vertical-rl; transform: rotate(180deg); vertical-align: bottom; padding: 8px 4px; max-height: 160px; }
+.pk-grid td.pk-c { padding: 6px 4px; }
+.pk-deplist { display: grid; }
+.pk-dep { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--border); }
+.pk-dep-head { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.pk-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.pk-chip { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
+.pk-chip.hit { background: var(--info-bg); color: var(--info); border-color: transparent; }
+@media (max-width: 1100px) {
+  .pk-values { grid-template-columns: minmax(0, 1fr); }
+  .pk-table { border-right: 0; border-bottom: 1px solid var(--border); }
+  .pk-dep { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
