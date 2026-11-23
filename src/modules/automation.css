@@ -1,0 +1,7 @@
+/* Neler Çalışır? (zaman çizelgesi stilleri content/automationView.js içinde, panel ile ortak) */
+.au-obj { min-width: 260px; max-width: 420px; flex: 1; }
+.au-toolbar { align-items: center; }
+.au-summary { padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.au-summary:empty { display: none; }
+.au-content { max-width: 980px; }
+.au-foot { margin: 0; }

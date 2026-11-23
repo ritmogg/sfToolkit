@@ -1,8 +1,9 @@
 import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { button, segmented, toggle, searchInput, errorBox, emptyState, loading, pill, copyText, downloadText, iconButton } from '../ui/components.js';
+import { button, segmented, toggle, searchInput, errorBox, emptyState, loading, pill, copyText, downloadText, iconButton, toast } from '../ui/components.js';
 import { dataTable } from '../ui/table.js';
 import { toTable, toDelimited, cellText, looksLikeId } from '../lib/records.js';
+import { soqlContext, rank, fold, fieldCandidates, keywordCandidates, valueCandidates, resolvePath, childObject } from '../lib/soqlComplete.js';
 
 const HISTORY_KEY = 'sft.queryHistory';
 const DEFAULT_SOQL = 'SELECT Id, Name, Owner.Name, LastModifiedDate\nFROM Account\nORDER BY LastModifiedDate DESC\nLIMIT 50';
@@ -22,6 +23,230 @@ function saveHistory(entry) {
 
 const fromObject = (soql) => soql.match(/\bFROM\s+([A-Za-z0-9_]+)/i)?.[1] ?? null;
 
+// --- Saved queries (per org, localStorage: convenience data) -------------------
+const SAVED_PREFIX = 'sft.savedQueries:';
+
+function readSaved(key) {
+  try {
+    const list = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(list) ? list.filter(validSaved) : [];
+  } catch {
+    return [];
+  }
+}
+function writeSaved(key, list) {
+  try { localStorage.setItem(key, JSON.stringify(list)); return true; } catch { return false; }
+}
+const validSaved = (q) => q && typeof q.name === 'string' && q.name.trim() && typeof q.soql === 'string' && q.soql.trim();
+const cleanSaved = (q) => ({ name: q.name.trim().slice(0, 200), soql: q.soql, tooling: Boolean(q.tooling), saved: q.saved ?? new Date().toISOString() });
+
+/** Merges imported queries: same name is replaced. Returns { list, added, replaced }. */
+function mergeSaved(list, incoming) {
+  const out = [...list];
+  let added = 0;
+  let replaced = 0;
+  for (const q of incoming.filter(validSaved).map(cleanSaved)) {
+    const i = out.findIndex((x) => x.name === q.name);
+    if (i >= 0) { out[i] = q; replaced++; } else { out.push(q); added++; }
+  }
+  return { list: out, added, replaced };
+}
+
+// --- Autocomplete ------------------------------------------------------------
+
+const CARET_PROPS = ['boxSizing', 'width', 'height', 'overflowX', 'overflowY', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+  'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'fontStyle', 'fontVariant', 'fontWeight', 'fontStretch', 'fontSize', 'lineHeight',
+  'fontFamily', 'textAlign', 'textTransform', 'textIndent', 'letterSpacing', 'wordSpacing', 'tabSize'];
+
+/** Caret position inside a textarea (mirror-div technique), relative to the textarea's padding box origin. */
+function caretCoords(ta, pos) {
+  const cs = getComputedStyle(ta);
+  const div = document.createElement('div');
+  for (const p of CARET_PROPS) div.style[p] = cs[p];
+  Object.assign(div.style, { position: 'absolute', visibility: 'hidden', top: '0', left: '-9999px', whiteSpace: 'pre-wrap', overflowWrap: 'break-word' });
+  div.textContent = ta.value.slice(0, pos);
+  const mark = document.createElement('span');
+  mark.textContent = ta.value.slice(pos) || '.';
+  div.append(mark);
+  document.body.append(div);
+  const out = { top: mark.offsetTop - ta.scrollTop, left: mark.offsetLeft - ta.scrollLeft, height: parseFloat(cs.lineHeight) || 20 };
+  div.remove();
+  return out;
+}
+
+const KIND_LABEL = { field: '', relation: 'ilişki', child: 'alt sorgu', keyword: 'anahtar kelime', object: 'nesne', value: 'değer' };
+
+/**
+ * SOQL autocomplete on a textarea.
+ * src: { objects(): [{name,label}], describe(name): Promise<describe> }
+ */
+function attachAutocomplete(ta, wrap, src) {
+  const pop = h('div', { class: 'ac-pop', role: 'listbox', hidden: true });
+  wrap.append(pop);
+  let items = [];
+  let active = 0;
+  let ctx = null;
+  let seq = 0;
+
+  const isOpen = () => !pop.hidden;
+  const close = () => { pop.hidden = true; items = []; seq++; };
+
+  const realName = (name) => src.objects().find((o) => fold(o.name) === fold(name))?.name ?? null;
+  const describeOf = async (name) => {
+    const real = realName(name);
+    return real ? src.describe(real).catch(() => null) : null;
+  };
+
+  async function baseObject(c) {
+    if (!c.object) return null;
+    if (c.subquery) {
+      const parent = await describeOf(c.parentObject ?? '');
+      return childObject(parent, c.object);
+    }
+    return realName(c.object);
+  }
+
+  async function candidates(c) {
+    if (c.kind === 'object') {
+      if (c.subquery) {
+        const parent = await describeOf(c.parentObject ?? '');
+        return (parent?.childRelationships ?? []).filter((r) => r.relationshipName)
+          .map((r) => ({ value: r.relationshipName, label: r.childSObject, kind: 'child' }));
+      }
+      return src.objects().map((o) => ({ value: o.name, label: o.label, kind: 'object' }));
+    }
+    if (c.kind === 'keyword') return keywordCandidates(c);
+    const obj = await baseObject(c);
+    if (c.kind === 'value') {
+      if (!obj) return [];
+      const parts = c.field.split('.');
+      const fieldName = parts.pop();
+      const target = await resolvePath(describeOf, obj, parts);
+      const d = target && await describeOf(target);
+      return valueCandidates(d?.fields?.find((f) => fold(f.name) === fold(fieldName)), c.quoted);
+    }
+    // field
+    if (!obj) return c.path.length ? [] : keywordCandidates(c);
+    const target = await resolvePath(describeOf, obj, c.path);
+    const d = target && await describeOf(target);
+    if (!d) return [];
+    const fields = fieldCandidates(d, { clause: c.clause, subquery: c.subquery || c.path.length > 0 });
+    if (c.path.length) return fields.filter((f) => f.kind !== 'child');
+    return [...fields, ...keywordCandidates(c)];
+  }
+
+  async function update(manual) {
+    const pos = ta.selectionStart;
+    if (pos !== ta.selectionEnd) return close();
+    const c = soqlContext(ta.value, pos);
+    const typedDot = ta.value[pos - 1] === '.';
+    const auto = c.prefix.length > 0 || typedDot || (c.kind === 'value' && c.quoted) || (c.kind === 'object' && /\s$/.test(ta.value.slice(0, pos)));
+    if (c.kind === 'none' || (!manual && !auto)) return close();
+    const my = ++seq;
+    ctx = c;
+    // Describes of related objects may take a moment: show that something is coming.
+    const slow = setTimeout(() => {
+      if (my !== seq) return;
+      items = [];
+      pop.replaceChildren(h('div', { class: 'ac-loading muted' }, h('span', { class: 'spinner' }), 'Alanlar alınıyor…'));
+      pop.hidden = false;
+      position();
+    }, 250);
+    let list;
+    try {
+      list = rank(await candidates(c), c.prefix);
+    } catch {
+      list = [];
+    } finally {
+      clearTimeout(slow);
+    }
+    if (my !== seq) return;
+    // Nothing more to add when the only match is exactly what was typed.
+    if (!list.length || (!manual && list.length === 1 && list[0].value === c.prefix && !list[0].insert)) return close();
+    ctx = c;
+    items = list;
+    active = 0;
+    render();
+    position();
+  }
+
+  function render() {
+    pop.replaceChildren(...items.map((it, i) => h('div', {
+      class: `ac-item${i === active ? ' active' : ''}`, role: 'option', 'aria-selected': String(i === active),
+      onmousedown: (e) => { e.preventDefault(); active = i; accept(); },
+    },
+    h('span', { class: `ac-name k-${it.kind}` }, it.value),
+    it.label ? h('span', { class: 'ac-label' }, it.label) : '',
+    h('span', { class: 'ac-type' }, it.type ?? KIND_LABEL[it.kind] ?? ''))));
+    pop.hidden = false;
+  }
+
+  function position() {
+    // Align with the start of the word being completed.
+    const c = caretCoords(ta, ctx && ctx.start <= ta.selectionStart ? ctx.start : ta.selectionStart);
+    const top = ta.offsetTop + c.top + c.height + 2;
+    const maxLeft = Math.max(0, wrap.clientWidth - pop.offsetWidth - 4);
+    pop.style.top = `${top}px`;
+    pop.style.left = `${Math.min(ta.offsetLeft + c.left, maxLeft)}px`;
+  }
+
+  function move(d) {
+    active = (active + d + items.length) % items.length;
+    pop.querySelectorAll('.ac-item').forEach((el, i) => {
+      el.classList.toggle('active', i === active);
+      el.setAttribute('aria-selected', String(i === active));
+      if (i === active) el.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function accept() {
+    const it = items[active];
+    if (!it || !ctx) return close();
+    let text = it.insert ?? it.value;
+    let { start, end } = ctx;
+    if (ctx.kind === 'value' && ctx.quoted) {
+      if (ta.value[end] === "'") end++;
+      text += "'";
+    }
+    ta.focus();
+    ta.setSelectionRange(start, end);
+    suppress = true;
+    if (!document.execCommand('insertText', false, text)) {
+      ta.setRangeText(text, start, end, 'end');
+      ta.dispatchEvent(new Event('input'));
+    }
+    suppress = false;
+    close();
+    if (text.endsWith('.')) update(true);
+  }
+
+  ta.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && (e.code === 'Space' || e.key === ' ')) {
+      e.preventDefault();
+      update(true);
+      return;
+    }
+    if (!isOpen()) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); move(1); } else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); } else if ((e.key === 'Enter' || e.key === 'Tab') && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+      e.preventDefault();
+      accept();
+    } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+  });
+  let pending = false;
+  let suppress = false; // the input event caused by accept() itself
+  ta.addEventListener('input', (e) => {
+    if (suppress) { suppress = false; return; }
+    if (e.inputType === 'deleteContentBackward' && !isOpen()) return;
+    if (pending) return;
+    pending = true;
+    queueMicrotask(() => { pending = false; update(false); });
+  });
+  ta.addEventListener('blur', () => setTimeout(close, 120));
+  ta.addEventListener('click', () => isOpen() && update(false));
+  ta.addEventListener('scroll', () => isOpen() && position());
+  return { close, update };
+}
+
 export default {
   id: 'query',
   title: 'Veri Sorgula',
@@ -29,7 +254,8 @@ export default {
   description: 'SOQL ve Tooling sorguları, sonuçları CSV/Excel olarak dışa aktarma.',
   mount(el, ctx) {
     const state = { tooling: ctx.params.get('tooling') === '1', all: false, table: null, filter: '', object: null };
-    const textarea = h('textarea', { class: 'code soql', spellcheck: false, 'aria-label': 'SOQL sorgusu' });
+    const textarea = h('textarea', { class: 'code soql', spellcheck: false, autocomplete: 'off', 'aria-label': 'SOQL sorgusu', 'aria-autocomplete': 'list' });
+    const editor = h('div', { class: 'soql-wrap' }, textarea);
     textarea.value = ctx.params.get('q') ?? readHistory()[0]?.soql ?? DEFAULT_SOQL;
 
     const results = h('div', { class: 'results-body compact-cells' }, emptyState('query', 'Sorgu çalıştırın', 'Çalıştırmak için ⌘/Ctrl + Enter.'));
@@ -53,9 +279,140 @@ export default {
           }, h('span', { class: 'mono' }, item.soql.replace(/\s+/g, ' ')), item.tooling ? pill('Tooling', 'info') : null)))
           : h('div', { class: 'muted pad' }, 'Henüz sorgu yok.'));
         historyMenu.hidden = !historyMenu.hidden;
+        savedMenu.hidden = true;
       },
     });
-    const closeMenu = () => (historyMenu.hidden = true);
+    // Saved queries (per org)
+    let savedKey = null;
+    const savedMenu = h('div', { class: 'popover saved-pop', hidden: true, onclick: (e) => e.stopPropagation() });
+    const savedBtn = button('Kayıtlı', {
+      iconName: 'record',
+      title: 'Bu org için kaydedilmiş sorgular',
+      onClick: (e) => {
+        e.stopPropagation();
+        historyMenu.hidden = true;
+        savedMenu.hidden = !savedMenu.hidden;
+        if (!savedMenu.hidden) renderSaved();
+      },
+    });
+    const savedState = { q: '', renaming: null, deleting: null, nameDraft: '' };
+    ctx.client.orgInfo().then((org) => { savedKey = SAVED_PREFIX + (org?.Id ?? ctx.client.apiHost); }, () => { savedKey = SAVED_PREFIX + ctx.client.apiHost; });
+
+    function renderSaved(focusName = false) {
+      if (!savedKey) {
+        savedMenu.replaceChildren(loading());
+        return;
+      }
+      const list = readSaved(savedKey);
+      const current = textarea.value.trim();
+      const nameInput = h('input', {
+        class: 'input', type: 'text', placeholder: 'Sorgu adı', 'aria-label': 'Sorgu adı', value: savedState.nameDraft,
+        oninput: (e) => { savedState.nameDraft = e.target.value; },
+        onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); saveCurrent(); } else if (e.key === 'Escape') savedMenu.hidden = true; },
+      });
+      const q = fold(savedState.q);
+      const shown = list.filter((x) => !q || fold(`${x.name} ${x.soql}`).includes(q));
+      const search = h('input', {
+        class: 'input', type: 'search', placeholder: 'Kayıtlı sorgularda ara…', 'aria-label': 'Kayıtlı sorgularda ara', value: savedState.q,
+        oninput: (e) => { savedState.q = e.target.value; renderSaved(); const el = savedMenu.querySelector('.saved-search'); el?.focus(); el?.setSelectionRange(el.value.length, el.value.length); },
+      });
+      search.classList.add('saved-search');
+      const fileInput = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: (e) => importFile(e.target.files?.[0]) });
+      savedMenu.replaceChildren(
+        h('div', { class: 'saved-head' },
+          h('div', { class: 'row nowrap' }, nameInput,
+            h('label', { class: 'saved-flag', title: 'Tooling API sorgusu olarak kaydet' }, h('input', { type: 'checkbox', checked: savedState.toolingDraft ?? state.tooling, onchange: (e) => (savedState.toolingDraft = e.target.checked) }), 'Tooling'),
+            button('Kaydet', { kind: 'primary', iconName: 'plus', disabled: !current, onClick: saveCurrent })),
+          list.length > 4 ? search : ''),
+        shown.length
+          ? h('div', { class: 'saved-list' }, shown.map((item) => savedRow(item)))
+          : h('div', { class: 'muted pad small' }, list.length ? 'Eşleşen kayıtlı sorgu yok.' : 'Henüz kayıtlı sorgu yok. Yukarıdan bu sorguya bir ad verip kaydedin.'),
+        h('div', { class: 'saved-foot row' },
+          h('span', { class: 'muted small' }, `${list.length} sorgu · bu org`),
+          h('span', { class: 'spacer' }),
+          button('İçe aktar', { kind: 'ghost', iconName: 'upload', onClick: () => fileInput.click() }),
+          button('Dışa aktar', { kind: 'ghost', iconName: 'download', disabled: !list.length, onClick: exportSaved }),
+          fileInput));
+      if (focusName) nameInput.focus();
+    }
+
+    function savedRow(item) {
+      if (savedState.renaming === item.name) {
+        const input = h('input', { class: 'input', type: 'text', value: item.name, 'aria-label': 'Yeni ad',
+          onkeydown: (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); renameSaved(item.name, input.value); }
+            if (e.key === 'Escape') { e.preventDefault(); savedState.renaming = null; renderSaved(); }
+          } });
+        queueMicrotask(() => { input.focus(); input.select(); });
+        return h('div', { class: 'saved-item editing' }, input,
+          iconButton('check', 'Adı kaydet', () => renameSaved(item.name, input.value)),
+          iconButton('close', 'Vazgeç', () => { savedState.renaming = null; renderSaved(); }));
+      }
+      const confirming = savedState.deleting === item.name;
+      return h('div', { class: 'saved-item' },
+        h('button', { type: 'button', class: 'saved-run', title: 'Çalıştır', onclick: () => runSaved(item) },
+          h('span', { class: 'saved-name' }, item.name, item.tooling ? pill('Tooling', 'info') : ''),
+          h('span', { class: 'mono muted saved-soql' }, item.soql.replace(/\s+/g, ' '))),
+        iconButton('swap', 'Yeniden adlandır', () => { savedState.renaming = item.name; savedState.deleting = null; renderSaved(); }),
+        confirming
+          ? h('button', { type: 'button', class: 'btn2 danger saved-del', onclick: () => deleteSaved(item.name) }, 'Sil?')
+          : iconButton('trash', 'Sil', () => { savedState.deleting = item.name; renderSaved(); }));
+    }
+
+    function saveCurrent() {
+      const soql = textarea.value.trim();
+      const name = savedState.nameDraft.trim() || soql.replace(/\s+/g, ' ').slice(0, 60);
+      if (!soql || !savedKey) return;
+      const tooling = savedState.toolingDraft ?? state.tooling;
+      const { list, replaced } = mergeSaved(readSaved(savedKey), [{ name, soql, tooling }]);
+      if (!writeSaved(savedKey, list)) return toast('Tarayıcı depolaması kullanılamıyor', 'error');
+      savedState.nameDraft = '';
+      savedState.toolingDraft = undefined;
+      toast(replaced ? `"${name}" güncellendi` : `"${name}" kaydedildi`);
+      renderSaved();
+    }
+    function renameSaved(oldName, value) {
+      const name = value.trim();
+      const list = readSaved(savedKey);
+      if (name && name !== oldName) {
+        if (list.some((x) => x.name === name)) return toast('Bu adla bir sorgu zaten var', 'error');
+        writeSaved(savedKey, list.map((x) => (x.name === oldName ? { ...x, name } : x)));
+      }
+      savedState.renaming = null;
+      renderSaved();
+    }
+    function deleteSaved(name) {
+      writeSaved(savedKey, readSaved(savedKey).filter((x) => x.name !== name));
+      savedState.deleting = null;
+      renderSaved();
+    }
+    function runSaved(item) {
+      textarea.value = item.soql;
+      if (item.tooling !== state.tooling) { state.tooling = item.tooling; modeCtl.replaceWith(modeCtl = mode()); loadObjects(); }
+      savedMenu.hidden = true;
+      run();
+    }
+    function exportSaved() {
+      const org = savedKey.slice(SAVED_PREFIX.length);
+      downloadText(`soql-sorgulari-${org}.json`, JSON.stringify({ type: 'sf-toolkit.savedQueries', version: 1, org, queries: readSaved(savedKey) }, null, 2), 'application/json');
+    }
+    async function importFile(file) {
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        const incoming = Array.isArray(data) ? data : data?.queries;
+        if (!Array.isArray(incoming)) throw new Error('Dosyada sorgu listesi yok.');
+        const { list, added, replaced } = mergeSaved(readSaved(savedKey), incoming);
+        if (!added && !replaced) throw new Error('Geçerli sorgu bulunamadı (her kayıtta name ve soql olmalı).');
+        writeSaved(savedKey, list);
+        toast(`${added} sorgu eklendi${replaced ? `, ${replaced} güncellendi` : ''}`);
+      } catch (err) {
+        toast(`İçe aktarılamadı: ${err.message}`, 'error');
+      }
+      renderSaved();
+    }
+
+    const closeMenu = () => { historyMenu.hidden = true; savedMenu.hidden = true; savedState.deleting = null; };
     document.addEventListener('click', closeMenu);
 
     const mode = () => segmented([{ value: false, label: 'SOQL' }, { value: true, label: 'Tooling API' }], state.tooling, (v) => {
@@ -81,18 +438,26 @@ export default {
       h('section', { class: 'stack query-main' },
         h('div', { class: 'card' },
           h('div', { class: 'card-head' }, h('div', { class: 'row' }, modeCtl, toggle('Silinmiş kayıtları dahil et', state.all, (v) => (state.all = v)))),
-          textarea,
+          editor,
           h('div', { class: 'card-foot row' },
             h('span', { class: 'muted kbd-hint' }, h('kbd', {}, '⌘'), h('kbd', {}, '↵'), ' çalıştırır'),
+            h('span', { class: 'muted kbd-hint', title: 'Mac\'te Control + Boşluk (⌘ + Boşluk Spotlight\'tır)' }, h('kbd', {}, 'Ctrl'), h('kbd', {}, 'Space'), ' öneriler'),
             h('span', { class: 'spacer' }),
+            h('div', { class: 'popover-anchor saved-anchor' }, savedBtn, savedMenu),
             h('div', { class: 'popover-anchor' }, historyBtn, historyMenu), runBtn)),
         h('div', { class: 'card results-card' },
           h('div', { class: 'card-head' }, h('div', { class: 'row' }, h('h3', {}, 'Sonuçlar'), meta), exportBar),
           results)),
       panel));
 
+    const complete = attachAutocomplete(textarea, editor, {
+      objects: () => objects,
+      describe: (name) => ctx.client.describe(name, state.tooling),
+    });
+
     textarea.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        complete.close();
         e.preventDefault();
         run();
       }
