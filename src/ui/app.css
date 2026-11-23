@@ -688,3 +688,12 @@ a.btn2 { text-decoration: none; color: inherit; }
 }
 .setup-link { color: inherit; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
 .setup-link:hover { color: var(--brand); text-decoration: underline; }
+
+/* Veri Yükle */
+.imp-controls { flex-wrap: wrap; gap: 10px; }
+.imp-obj { min-width: 260px; }
+.imp-obj:empty { display: none; }
+textarea.imp-paste { min-height: 140px; max-height: 320px; width: 100%; font-size: 12px; resize: vertical; }
+textarea.imp-paste.drag { border-color: var(--brand); background: var(--brand-soft); }
+.imp-sample { display: inline-block; max-width: 360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.imp-err { color: var(--del); }

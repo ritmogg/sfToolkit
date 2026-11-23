@@ -1,5 +1,5 @@
-// The toolkit's only write path. Each method lists the Tooling objects it may touch;
-// every caller confirms with the user first (see CLAUDE.md "İstisna" rules).
+// The toolkit's only write path. Each method lists the Tooling objects / data endpoints it
+// may touch; every caller confirms with the user first (see CLAUDE.md "İstisna" rules).
 import { API_VERSION } from './sfApi.js';
 
 export const WRITE_ALLOWLIST = {
@@ -8,17 +8,39 @@ export const WRITE_ALLOWLIST = {
   DELETE: new Set(['TraceFlag', 'ApexLog']),
 };
 
-export async function toolingWrite(client, method, sobject, id, body) {
-  if (!WRITE_ALLOWLIST[method]?.has(sobject)) throw new Error(`${sobject} için ${method} izinli değil.`);
-  const path = `/services/data/${API_VERSION}/tooling/sobjects/${sobject}/${id ? `${id}` : ''}`;
+// Data import (İstisna 4): sObject Collections and Bulk API 2.0 ingest jobs only.
+// Paths are relative to /services/data/vXX.X/.
+export const DATA_WRITE_ALLOWLIST = [
+  ['POST', /^composite\/sobjects$/],
+  ['PATCH', /^composite\/sobjects(\/\w+\/\w+)?$/],
+  ['DELETE', /^composite\/sobjects\?ids=[A-Za-z0-9,]+&allOrNone=false$/],
+  ['POST', /^jobs\/ingest$/],
+  ['PUT', /^jobs\/ingest\/\w+\/batches$/],
+  ['PATCH', /^jobs\/ingest\/\w+$/],
+];
+
+export const dataWriteAllowed = (method, path) => DATA_WRITE_ALLOWLIST.some(([m, re]) => m === method && re.test(path));
+
+async function send(client, method, path, body, contentType = 'application/json') {
   const res = await fetch(client.base + path, {
     method,
-    headers: { Authorization: `Bearer ${client.sid}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
+    headers: { Authorization: `Bearer ${client.sid}`, 'Content-Type': contentType, Accept: 'application/json' },
+    body: body == null ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
   });
   if (res.status === 401) throw new Error('Oturum süresi dolmuş. Salesforce sekmesini yenileyip tekrar deneyin.');
   const data = res.status === 204 ? null : await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.map?.((e) => e.message).join('\n') || `İşlem başarısız (${res.status})`);
+  if (!res.ok) throw new Error(data?.map?.((e) => e.message).join('\n') || data?.message || `İşlem başarısız (${res.status})`);
   client.cache.clear();
   return data;
+}
+
+export async function toolingWrite(client, method, sobject, id, body) {
+  if (!WRITE_ALLOWLIST[method]?.has(sobject)) throw new Error(`${sobject} için ${method} izinli değil.`);
+  return send(client, method, `/services/data/${API_VERSION}/tooling/sobjects/${sobject}/${id ? `${id}` : ''}`, body);
+}
+
+/** Record writes for the data import module. `body` may be a string (CSV) with its content type. */
+export async function dataWrite(client, method, path, body, contentType) {
+  if (!dataWriteAllowed(method, path)) throw new Error(`${method} ${path.split('?')[0]} izinli değil.`);
+  return send(client, method, `/services/data/${API_VERSION}/${path}`, body, contentType);
 }

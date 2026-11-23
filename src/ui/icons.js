@@ -13,6 +13,7 @@ const PATHS = {
   play: 'M7 4l13 8-13 8z',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   download: 'M12 4v11M7 10l5 5 5-5M4 20h16',
+  upload: 'M12 16V5M7 10l5-5 5 5M4 20h16',
   history: 'M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7v5l3 2',
   swap: 'M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7',
   external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',

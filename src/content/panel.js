@@ -480,6 +480,7 @@ export async function start() {
             chip('Alanlar', (e) => go(urls.fields, e.metaKey || e.ctrlKey), 'record'),
             chip('Sorgula', () => openApp('query', { q: `SELECT Id FROM ${o.name} ORDER BY LastModifiedDate DESC LIMIT 50` }), 'query'),
             chip('Formüller', () => openApp('formulas', { obj: o.name }), 'fx'),
+            chip('Veri yükle', () => openApp('dataImport', { obj: o.name }), 'upload'),
             chip('API adını kopyala', () => copy(o.name), 'copy')) : '');
       }));
     });

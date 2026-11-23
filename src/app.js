@@ -15,11 +15,12 @@ import api from './modules/api.js';
 import users from './modules/users.js';
 import formulas from './modules/formulas.js';
 import logs from './modules/logs.js';
+import dataImport from './modules/dataImport.js';
 
-const MODULES = Object.fromEntries([home, query, record, flows, flowDiff, formulas, perms, orgCompare, limits, users, logs, api].map((m) => [m.id, m]));
+const MODULES = Object.fromEntries([home, query, record, dataImport, flows, flowDiff, formulas, perms, orgCompare, limits, users, logs, api].map((m) => [m.id, m]));
 const NAV = [
   { title: null, items: ['home'] },
-  { title: 'Veri', items: ['query', 'record'] },
+  { title: 'Veri', items: ['query', 'record', 'dataImport'] },
   { title: 'Metadata', items: ['flows', 'formulas'] },
   { title: 'Karşılaştırma', items: ['perms', 'orgCompare'] },
   { title: 'Geliştirici', items: ['logs', 'api'] },
@@ -91,6 +92,8 @@ async function route() {
   const mod = MODULES[id];
   state.cleanup?.();
   state.cleanup = null;
+  // A drawer belongs to the page that opened it (e.g. an import confirmation); never carry it over.
+  document.querySelector('.drawer-backdrop')?.remove();
   for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('active', a.dataset.id === (mod.navParent ?? id));
   document.getElementById('pageTitle').textContent = mod.title;
   document.title = `${mod.title} · SF Toolkit`;
