@@ -697,3 +697,4 @@ textarea.imp-paste { min-height: 140px; max-height: 320px; width: 100%; font-siz
 textarea.imp-paste.drag { border-color: var(--brand); background: var(--brand-soft); }
 .imp-sample { display: inline-block; max-width: 360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .imp-err { color: var(--del); }
+.longtext, table.history-grid td { overflow-wrap: anywhere; }

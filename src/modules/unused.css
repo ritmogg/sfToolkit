@@ -1,0 +1,9 @@
+/* Kullanılmayan Metadata */
+.un-obj { min-width: 260px; max-width: 420px; flex: 1; }
+.un-summary { border-bottom: 1px solid var(--border); }
+.un-tools { border-bottom: 1px solid var(--border); }
+.un-actions { justify-content: flex-end; gap: 4px; }
+.un-link { padding: 2px 8px; font-size: 12px; text-decoration: none; }
+.un-hint { margin: 0; padding-top: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.un .callout.warn strong { font-weight: 700; }
+.un, .un .stack { grid-template-columns: minmax(0, 1fr); }

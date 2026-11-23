@@ -1,0 +1,28 @@
+/* Flow Hataları */
+.fe-custom .input { width: 150px; }
+.fe-custom[hidden] { display: none; }
+.fe-filters .search { max-width: 360px; }
+.fe-flow .combo { width: 240px; }
+.fe-summary { padding: 12px 16px 16px; }
+.fe-summary:empty { display: none; }
+.fe-callout { display: flex; gap: 12px; align-items: flex-start; background: var(--info-bg); border-color: transparent; color: var(--text); }
+.fe-callout > .icon { color: var(--info); flex: none; margin-top: 2px; }
+.fe-callout-body { gap: 10px; }
+.fe-callout-body p { margin: 4px 0 0; }
+.fe-trunc { display: flex; gap: 8px; align-items: center; margin: 12px 16px 0; }
+.fe-element { font-family: var(--mono); font-size: 12px; background: var(--surface-2); padding: 1px 6px; border-radius: 4px; display: inline-block; max-width: 240px; overflow-wrap: break-word; }
+.fe-message { min-width: 260px; max-width: 560px; white-space: normal; }
+.fe-error { color: var(--del); white-space: pre-wrap; overflow-wrap: anywhere; }
+.fe-link { font-weight: 600; text-decoration: none; text-align: left; }
+.fe-link:hover { color: var(--brand); text-decoration: underline; }
+.fe-links .icon-btn { width: 28px; height: 28px; }
+tr.fe-failed > td:first-child { box-shadow: inset 3px 0 0 var(--del); }
+tr.fe-paused > td:first-child { box-shadow: inset 3px 0 0 var(--mod); }
+tr.fe-active > td { background: var(--brand-soft); }
+.fe-count { font-weight: 700; font-variant-numeric: tabular-nums; }
+.fe-count.danger { color: var(--del); }
+.fe-count.warn { color: var(--mod); }
+td.nowrap { white-space: nowrap; }
+.fe-flowcell small { overflow-wrap: break-word; }
+.fe-page > * { min-width: 0; }
+.fe-page > :empty { display: none; }

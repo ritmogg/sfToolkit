@@ -1,0 +1,18 @@
+/* Nerede Kullanılıyor */
+.wu-pick-row { align-items: flex-end; }
+.wu-type { display: grid; gap: 4px; }
+.wu-type .select { min-width: 180px; }
+.wu-pickers { display: flex; gap: 10px; flex: 1; flex-wrap: wrap; align-items: flex-end; min-width: 0; }
+.wu-obj, .wu-field, .wu-item { flex: 1 1 260px; min-width: 220px; max-width: 460px; }
+.wu-note { display: flex; align-items: center; gap: 6px; margin: 0; }
+.wu-title { font-size: 16px; }
+.wu-head .row-between { flex-wrap: wrap; }
+.wu-filter { padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+.wu-stats { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.wu-stats .stat2 { padding: 8px 10px; }
+.wu-stats .stat2-value { font-size: 18px; }
+.wu-actions { justify-content: flex-end; gap: 4px; }
+.wu-link { padding: 2px 8px; font-size: 12px; text-decoration: none; }
+.wu tr.wu-static { cursor: default; }
+.wu-foot { margin: 0; }
+.wu, .wu .stack { grid-template-columns: minmax(0, 1fr); }

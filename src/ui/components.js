@@ -2,6 +2,7 @@
 
 import { h } from './dom.js';
 import { icon } from './icons.js';
+import { fold } from '../content/panelData.js';
 
 export function pageHeader(title, subtitle, ...actions) {
   return h('div', { class: 'page-head' },
@@ -128,9 +129,9 @@ export function combobox({ items, placeholder = 'Ara…', value, onSelect }) {
   };
   const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); };
   const open = () => {
-    const q = input.value.trim().toLocaleLowerCase('tr');
+    const q = fold(input.value.trim());
     const exact = items.find((i) => i.label === input.value);
-    shown = items.filter((i) => !q || exact || `${i.label} ${i.sub ?? ''}`.toLocaleLowerCase('tr').includes(q)).slice(0, 200);
+    shown = items.filter((i) => !q || exact || fold(`${i.label} ${i.sub ?? ''}`).includes(q)).slice(0, 200);
     active = Math.max(0, shown.indexOf(exact));
     const nodes = [];
     let group = null;

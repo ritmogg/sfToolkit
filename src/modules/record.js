@@ -3,6 +3,11 @@ import { icon } from '../ui/icons.js';
 import { button, searchInput, segmented, toggle, errorBox, emptyState, loading, pill, copyText } from '../ui/components.js';
 import { dataTable } from '../ui/table.js';
 import { looksLikeId } from '../lib/records.js';
+import { fold } from '../content/panelData.js';
+import {
+  resolveHistoryObject, historyParentField, isFieldHistoryDescribe, historyQuery, trackedFieldsQuery, fieldLabelMap,
+  normalizeHistory, groupTransactions, formatHistoryValue, HISTORY_LIMIT,
+} from '../lib/fieldHistory.js';
 
 function formatValue(field, v) {
   if (v === null || v === undefined || v === '') return null;
@@ -53,13 +58,13 @@ export default {
       const sobject = await ctx.client.sobjectForId(id);
       if (!sobject) throw new Error('Bu Id hiçbir nesneye ait değil ya da erişiminiz yok.');
       const [describe, rec] = await Promise.all([ctx.client.describe(sobject), ctx.client.getRecord(sobject, id)]);
-      render(describe, rec);
+      render(sobject, describe, rec);
     } catch (err) {
       body.replaceChildren(errorBox(err));
     }
 
-    function render(describe, rec) {
-      const state = { q: '', hideEmpty: false, kind: 'all' };
+    function render(sobject, describe, rec) {
+      const state = { q: '', hideEmpty: false, kind: 'all', tab: ctx.params.get('tab') === 'history' ? 'history' : 'fields' };
       const nameField = describe.fields.find((f) => f.nameField)?.name;
       const filled = describe.fields.filter((f) => rec[f.name] !== null && rec[f.name] !== undefined && rec[f.name] !== '').length;
       const tableHost = h('div', {});
@@ -85,6 +90,25 @@ export default {
               segmented([{ value: 'all', label: 'Tümü' }, { value: 'standard', label: 'Standart' }, { value: 'custom', label: 'Özel' }], 'all', (v) => { state.kind = v; renderTable(); })),
             toggle('Boş alanları gizle', false, (v) => { state.hideEmpty = v; renderTable(); })),
           tableHost));
+      const fieldsCard = body.lastChild;
+      const historyHost = h('div', { class: 'card', hidden: true });
+      let historyLoaded = false;
+      const showTab = (tab) => {
+        state.tab = tab;
+        ctx.setParams?.(tab === 'history' ? { id: rec.Id, tab } : { id: rec.Id });
+        fieldsCard.hidden = tab !== 'fields';
+        historyHost.hidden = tab !== 'history';
+        if (tab === 'history' && !historyLoaded) {
+          historyLoaded = true;
+          loadHistory(ctx, historyHost, sobject, describe, rec.Id);
+        }
+      };
+      fieldsCard.before(h('div', { class: 'row' }, segmented([
+        { value: 'fields', label: 'Alanlar', count: describe.fields.length },
+        { value: 'history', label: 'Alan geçmişi' },
+      ], state.tab, showTab)));
+      fieldsCard.after(historyHost);
+      if (state.tab === 'history') showTab('history');
 
       function renderTable() {
         const rows = describe.fields.filter((f) => {
@@ -110,3 +134,88 @@ export default {
     }
   },
 };
+
+// --- Field history (read-only) -------------------------------------------------------------
+
+function historyValue(v, dataType, refId) {
+  const text = formatHistoryValue(v, dataType);
+  const id = refId ?? (dataType === 'EntityId' && looksLikeId(v) ? v : null);
+  // Salesforce keeps no values for long text areas: the row only says the field changed.
+  if (!text && !id) return h('span', { class: 'muted' }, /Clob|LongText|RichText|TextArea/i.test(dataType) ? 'değer tutulmaz' : 'boş');
+  if (id) return h('a', { class: 'idlink', href: `#/record?id=${id}`, title: id }, text || id);
+  return text.length > 120 ? h('div', { class: 'longtext' }, text) : text;
+}
+
+const notTracked = (describe) => emptyState('history', 'Alan geçmişi izlenmiyor',
+  `${describe.label} (${describe.name}) nesnesinde izlenen alan yok. Setup → Object Manager → ${describe.label} → Fields & Relationships → Set History Tracking ile açılır.`);
+
+async function loadHistory(ctx, host, sobject, describe, recordId) {
+  const head = (...extra) => h('div', { class: 'card-head' }, h('div', { class: 'row' }, h('h3', {}, 'Alan geçmişi'), ...extra));
+  host.replaceChildren(head(), loading('Alan geçmişi alınıyor…'));
+  try {
+    const historyObject = resolveHistoryObject(sobject, await ctx.client.describeGlobal());
+    const historyDescribe = historyObject ? await ctx.client.describe(historyObject).catch(() => null) : null;
+    const parentField = historyDescribe && isFieldHistoryDescribe(historyDescribe) ? historyParentField(historyDescribe, sobject) : null;
+    if (!parentField) {
+      host.replaceChildren(head(), notTracked(describe));
+      return;
+    }
+    const opts = { historyObject, parentField, recordId };
+    const [rows, tracked] = await Promise.all([
+      ctx.client.query(historyQuery(opts)).catch(() => ctx.client.query(historyQuery({ ...opts, withDataType: false }))),
+      ctx.client.query(trackedFieldsQuery(sobject)).then((r) => r.map((f) => f.QualifiedApiName)).catch(() => null),
+    ]);
+    renderHistory(host, head, { historyObject, describe, historyDescribe, rows, tracked });
+  } catch (err) {
+    host.replaceChildren(head(), errorBox(err, () => loadHistory(ctx, host, sobject, describe, recordId)));
+  }
+}
+
+function renderHistory(host, head, { historyObject, describe, historyDescribe, rows, tracked }) {
+  const labels = fieldLabelMap(describe, historyDescribe);
+  const entries = normalizeHistory(rows, labels);
+  const trackedLabels = (tracked ?? []).map((n) => describe.fields.find((f) => f.name === n)?.label ?? n).sort((a, b) => a.localeCompare(b, 'tr'));
+  const tableHost = h('div', {});
+  let q = '';
+  if (!entries.length && tracked?.length === 0) {
+    host.replaceChildren(head(h('span', { class: 'muted small mono' }, historyObject)), notTracked(describe));
+    return;
+  }
+
+  const trackedLine = tracked === null ? ''
+    : tracked.length
+      ? h('div', { class: 'card-pad small muted' }, h('strong', {}, `İzlenen alanlar (${tracked.length}): `), trackedLabels.join(', '))
+      : h('div', { class: 'card-pad' }, h('div', { class: 'callout warn' }, icon('alert', 16),
+        h('span', {}, 'Bu nesnede şu an izlenen alan yok; aşağıdakiler izleme kapatılmadan önce kaydedilmiş olabilir.')));
+
+  const renderTable = () => {
+    const shown = q ? entries.filter((e) => [e.label, e.field, e.userName, formatHistoryValue(e.oldValue, e.dataType), formatHistoryValue(e.newValue, e.dataType)]
+      .some((s) => fold(s).includes(q))) : entries;
+    if (!shown.length) {
+      tableHost.replaceChildren(entries.length
+        ? emptyState('search', 'Eşleşen değişiklik yok', 'Aramayı değiştirin.')
+        : emptyState('history', 'Kayıtlı değişiklik yok', tracked?.length ? 'Bu kayıtta izlenen alanlar henüz değişmemiş.' : 'Bu kayıt için geçmiş kaydı bulunamadı.'));
+      return;
+    }
+    const body = [];
+    for (const g of groupTransactions(shown)) {
+      g.entries.forEach((e, i) => body.push(h('tr', {},
+        i === 0 ? h('td', { rowspan: g.entries.length, title: e.date }, formatDate(g.date)) : '',
+        i === 0 ? h('td', { rowspan: g.entries.length }, g.userName || h('span', { class: 'muted' }, '-')) : '',
+        h('td', {}, e.special ? pill(e.label, 'info') : h('span', { class: 'cell-2' }, h('span', {}, e.label), e.label !== e.field ? h('small', { class: 'muted mono' }, e.field) : '')),
+        h('td', {}, e.special || (/Clob|LongText|RichText|TextArea/i.test(e.dataType) && e.oldValue == null && e.newValue == null) ? '' : historyValue(e.oldValue, e.dataType, e.oldId)),
+        h('td', {}, e.special ? '' : historyValue(e.newValue, e.dataType, e.newId)))));
+    }
+    tableHost.replaceChildren(h('div', { class: 'table-wrap' }, h('table', { class: 'grid history-grid' },
+      h('thead', {}, h('tr', {}, ['Tarih', 'Değiştiren', 'Alan', 'Eski değer', 'Yeni değer'].map((t) => h('th', {}, t)))),
+      h('tbody', {}, body))));
+  };
+
+  host.replaceChildren(
+    head(pill(`${entries.length.toLocaleString('tr-TR')} değişiklik`), h('span', { class: 'muted small mono' }, historyObject),
+      rows.length >= HISTORY_LIMIT ? pill(`Son ${HISTORY_LIMIT} kayıt`, 'warn') : ''),
+    entries.length ? h('div', { class: 'card-pad row' }, searchInput('Alan, değer veya kullanıcı ara…', (v) => { q = fold(v); renderTable(); })) : '',
+    trackedLine,
+    tableHost);
+  renderTable();
+}
