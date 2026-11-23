@@ -3,7 +3,7 @@ import { escapeSoql } from './sfApi.js';
 // System users Salesforce never lets an admin log in as.
 const NO_LOGIN_TYPES = new Set(['AutomatedProcess', 'CloudIntegrationUser', 'Guest', 'LicenseManager']);
 
-const FIELDS = 'Id, Name, Username, Email, IsActive, UserType, Profile.Name, UserRole.Name, LastLoginDate';
+const FIELDS = 'Id, Name, Username, Email, IsActive, UserType, ProfileId, Profile.Name, UserRoleId, UserRole.Name, LastLoginDate';
 
 /** @param {'active'|'inactive'|'all'} status */
 export function userQuery(term, status = 'active', { orderBy = 'Name', limit = 200 } = {}) {
@@ -20,3 +20,7 @@ export function userQuery(term, status = 'active', { orderBy = 'Name', limit = 2
 export function canLoginAs(user, myUserId) {
   return Boolean(user.IsActive) && !NO_LOGIN_TYPES.has(user.UserType) && user.Id !== myUserId;
 }
+
+// Setup pages for a user's profile and role (paths are relative to the org host).
+export const profileSetupUrl = (id) => `/lightning/setup/EnhancedProfiles/page?address=${encodeURIComponent(`/${id}`)}`;
+export const roleSetupUrl = (id) => `/lightning/setup/Roles/page?address=${encodeURIComponent(`/${id}`)}`;

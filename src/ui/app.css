@@ -686,3 +686,5 @@ a.btn2 { text-decoration: none; color: inherit; }
   .c-method .ty, .log-cat.c-method.on { color: #c79bff; }
   .c-automation .ty, .log-cat.c-automation.on { color: #5fd4c4; }
 }
+.setup-link { color: inherit; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
+.setup-link:hover { color: var(--brand); text-decoration: underline; }

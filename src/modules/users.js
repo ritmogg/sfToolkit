@@ -1,7 +1,7 @@
 import { h } from '../ui/dom.js';
 import { searchInput, errorBox, loading, button, segmented, pill, drawer, toast, envOf, envBadge } from '../ui/components.js';
 import { dataTable } from '../ui/table.js';
-import { userQuery, canLoginAs } from '../lib/users.js';
+import { userQuery, canLoginAs, profileSetupUrl, roleSetupUrl } from '../lib/users.js';
 import { openLoginAs } from '../lib/loginAs.js';
 
 // Login-as is the toolkit's one deliberate exception to read-only: it changes no data,
@@ -35,6 +35,14 @@ function confirmLoginAs(ctx, user) {
       button('Yeni sekmede', { onClick: () => go(false), title: 'Normal pencerede açar; kendi oturumun bu kullanıcıyla değişir' }))));
 }
 
+// Profile / role names open their Setup page in a new tab.
+function setupLink(ctx, name, id, toUrl, what) {
+  if (!name) return '';
+  if (!id) return name;
+  return h('a', { class: 'setup-link', href: ctx.client.orgUrl(toUrl(id)), target: '_blank', rel: 'noopener',
+    title: `${what} Setup'ta aç`, onclick: (e) => e.stopPropagation() }, name);
+}
+
 export default {
   id: 'users',
   title: 'Kullanıcılar',
@@ -57,8 +65,8 @@ export default {
           pageSize: 50,
           columns: [
             { key: 'Name', label: 'Ad', render: (u) => h('div', { class: 'user-cell' }, h('strong', {}, u.Name), h('span', { class: 'muted small mono' }, u.Username)) },
-            { key: 'Profile', label: 'Profil', render: (u) => u.Profile?.Name ?? '' },
-            { key: 'UserRole', label: 'Rol', render: (u) => u.UserRole?.Name ?? '' },
+            { key: 'Profile', label: 'Profil', render: (u) => setupLink(ctx, u.Profile?.Name, u.ProfileId, profileSetupUrl, 'Profili') },
+            { key: 'UserRole', label: 'Rol', render: (u) => setupLink(ctx, u.UserRole?.Name, u.UserRoleId, roleSetupUrl, 'Rolü') },
             { key: 'IsActive', label: 'Durum', render: (u) => (u.IsActive ? pill('Aktif', 'ok') : pill('Pasif')) },
             { key: 'LastLoginDate', label: 'Son giriş', render: (u) => (u.LastLoginDate ? new Date(u.LastLoginDate).toLocaleString('tr-TR') : '-') },
             { key: 'action', label: '', render: (u) => {

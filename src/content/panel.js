@@ -11,7 +11,7 @@ import * as pageInfo from './pageInfo.js';
 import { ruleView } from './ruleView.js';
 import * as fav from './faviconData.js';
 import { drawIcon, getSetting, saveSetting } from './favicon.js';
-import { userQuery, canLoginAs } from '../lib/users.js';
+import { userQuery, canLoginAs, profileSetupUrl, roleSetupUrl } from '../lib/users.js';
 
 const TABS = [
   ['page', 'Sayfa', 'record'],
@@ -500,13 +500,24 @@ export async function start() {
     });
   }
 
+  // Profile · role under the name; each opens its Setup page (Cmd/Ctrl-click: new tab).
+  function userMeta(u) {
+    const link = (name, id, toUrl, what) => (id
+      ? h('a', { class: 'meta-link', href: toUrl(id), title: `${what} Setup'ta aç`,
+        onclick: (e) => { e.preventDefault(); go(toUrl(id), e.metaKey || e.ctrlKey); } }, name)
+      : name);
+    const parts = [u.Profile?.Name ? link(u.Profile.Name, u.ProfileId, profileSetupUrl, 'Profili') : u.UserType];
+    if (u.UserRole?.Name) parts.push(' · ', link(u.UserRole.Name, u.UserRoleId, roleSetupUrl, 'Rolü'));
+    return h('small', {}, ...parts);
+  }
+
   function userRow(u, myId) {
     const confirming = state.confirm === u.Id;
     const env = data.envOf(state.org);
     return h('div', { class: `row user${confirming ? ' open' : ''}` },
       h('div', { class: 'row-main static' },
         h('span', { class: 'avatar' }, data.initials(u.Name)),
-        h('span', { class: 'row-text' }, h('strong', {}, u.Name, u.Id === myId ? h('span', { class: 'tag' }, 'Sen') : ''), h('small', {}, u.Profile?.Name ?? u.UserType)),
+        h('span', { class: 'row-text' }, h('strong', {}, u.Name, u.Id === myId ? h('span', { class: 'tag' }, 'Sen') : ''), userMeta(u)),
         iconBtn('copy', 'ID kopyala', () => copy(u.Id)),
         iconBtn('external', 'Kullanıcı detayı (Setup)', (e) => go(data.userSetupUrl(u.Id), e.metaKey || e.ctrlKey)),
         canLoginAs(u, myId)

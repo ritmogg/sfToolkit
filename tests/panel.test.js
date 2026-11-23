@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { looksLikeId, filterObjects, fieldRows, fieldCounts, highlightParts, fold, formatValue, recordTitle, initials, keyLimits, userSetupUrl } from '../src/content/panelData.js';
-import { userQuery, canLoginAs } from '../src/lib/users.js';
+import { userQuery, canLoginAs, profileSetupUrl, roleSetupUrl } from '../src/lib/users.js';
 
 const SOBJECTS = [
   { name: 'Account', label: 'Account', keyPrefix: '001', queryable: true, layoutable: true },
@@ -67,6 +67,12 @@ test('userQuery escapes the term and canLoginAs skips system users and self', ()
   assert.ok(!canLoginAs({ Id: '1', IsActive: true, UserType: 'Standard' }, '1'));
   assert.ok(!canLoginAs({ Id: '1', IsActive: true, UserType: 'AutomatedProcess' }, '2'));
   assert.ok(!canLoginAs({ Id: '1', IsActive: false, UserType: 'Standard' }, '2'));
+});
+
+test('userQuery selects profile/role ids and setup urls point at them', () => {
+  assert.match(userQuery(''), /ProfileId, Profile\.Name, UserRoleId, UserRole\.Name/);
+  assert.equal(profileSetupUrl('00ex'), '/lightning/setup/EnhancedProfiles/page?address=%2F00ex');
+  assert.equal(roleSetupUrl('00Ex'), '/lightning/setup/Roles/page?address=%2F00Ex');
 });
 
 test('fieldRows modes: filled, custom; lookups expose the referenced id', () => {
