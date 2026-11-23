@@ -11,6 +11,22 @@
   if (/\/p\/mfpkg\/AddToPackageFromChangeMgmtUi|\/changemgmt\/(outbound|inbound)ChangeSetDetailPage|^\/00X\/?$/i.test(location.pathname)) {
     load('src/content/changeSet.js', 'change set yardımcısı');
   }
+  // Setup pages embed Classic pages in iframes, where keys never reach the top frame: relay the
+  // toolkit's shortcuts (palette, panel, help…) to the top frame through the background worker.
+  if (window.top !== window) {
+    import(chrome.runtime.getURL('src/lib/shortcuts.js')).then((k) => {
+      const platform = k.detectPlatform();
+      window.addEventListener('keydown', (e) => {
+        if (e.defaultPrevented || e.repeat) return;
+        const active = k.deepActiveElement();
+        const s = k.shortcutFor(e, { platform, scope: 'page', typing: k.isTypingTarget(active) });
+        if (!s || (s.id === 'palette' && active?.isContentEditable)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        chrome.runtime.sendMessage({ type: 'relayShortcut', id: s.id }).catch(() => {});
+      }, true);
+    }).catch(() => {});
+  }
   if (window.top !== window || /visualforce\.com$|\.vf\.force\.com$/.test(location.hostname) || document.getElementById('sf-toolkit-root')) return;
   load('src/content/favicon.js', 'sekme ikonu');
   load('src/content/panel.js', 'panel');

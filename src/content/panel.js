@@ -3,6 +3,7 @@
 // calls go through the background worker (read-only allowlist) — except login-as,
 // which is confirmed in the panel first.
 import { flowAlertBox } from './flowAlerts.js';
+import { automationView } from './automationView.js';
 import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import * as data from './panelData.js';
@@ -12,6 +13,10 @@ import { ruleView } from './ruleView.js';
 import * as fav from './faviconData.js';
 import { drawIcon, getSetting, saveSetting } from './favicon.js';
 import { userQuery, canLoginAs, profileSetupUrl, roleSetupUrl } from '../lib/users.js';
+import { toApiHost } from '../lib/sfApi.js';
+import { createPalette } from '../ui/commandPalette.js';
+import { objectPageUrl, setupUrl } from '../lib/quickSearch.js';
+import { detectPlatform, shortcutFor, comboLabel, isTypingTarget, deepActiveElement, SHORTCUTS } from '../lib/shortcuts.js';
 
 const TABS = [
   ['page', 'Sayfa', 'record'],
@@ -65,13 +70,18 @@ function recordIdOf(url) {
     ?? path.match(/^\/([a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?)$/))?.[1] ?? null;
 }
 const objectOf = (url) => new URL(url).pathname.match(/\/lightning\/(?:r|o)\/(\w+)\//)?.[1] ?? null;
+/** Object of a record/list page or of an Object Manager page (/lightning/setup/ObjectManager/Account/…). */
+const pageObjectOf = (url) => objectOf(url) ?? new URL(url).pathname.match(/\/lightning\/setup\/ObjectManager\/(?!home\b)(\w+)\//)?.[1] ?? null;
+const PLATFORM = detectPlatform();
+const comboOf = (id) => comboLabel(SHORTCUTS.find((s) => s.id === id).combo, PLATFORM);
 
 export async function start() {
-  const css = await (await fetch(chrome.runtime.getURL('src/content/panel.css'))).text();
+  const [css, paletteCss] = await Promise.all(['src/content/panel.css', 'src/ui/commandPalette.css']
+    .map(async (path) => (await fetch(chrome.runtime.getURL(path))).text()));
   const host = h('div', { id: 'sf-toolkit-root' });
   const hostEl = host;
   const root = host.attachShadow({ mode: 'open' });
-  root.append(h('style', {}, css));
+  root.append(h('style', {}, css), h('style', {}, paletteCss));
   document.documentElement.append(host);
 
   const state = {
@@ -83,6 +93,7 @@ export async function start() {
     sobjects: null,
     records: new Map(), // recordId -> Promise<{describe, record}>
     expanded: null,
+    automation: null,
     confirm: null,
     inspect: [], // record ids opened from the panel (pasted id, lookup drill-down); last one is shown
     fieldMode: ['all', 'filled', 'custom'].includes(store.get(STORE.fieldMode)) ? store.get(STORE.fieldMode) : 'all',
@@ -91,7 +102,7 @@ export async function start() {
   };
 
   // --- Shell ---------------------------------------------------------------
-  const handle = h('button', { class: 'handle', title: 'SF Toolkit (Alt+Shift+S)', 'aria-label': 'SF Toolkit panelini aç', onclick: () => toggle() },
+  const handle = h('button', { class: 'handle', title: `SF Toolkit (${comboOf('panel')}) · Hızlı arama: ${comboOf('palette')}`, 'aria-label': 'SF Toolkit panelini aç', onclick: () => toggle() },
     h('img', { src: chrome.runtime.getURL('icons/icon48.png'), alt: '', width: 20, height: 20 }));
   const orgName = h('strong', { class: 'org-name' }, 'SF Toolkit');
   const envPill = h('span', { class: 'env' }, '…');
@@ -106,9 +117,12 @@ export async function start() {
     h('header', {},
       h('img', { class: 'logo', src: chrome.runtime.getURL('icons/icon48.png'), alt: '', width: 30, height: 30 }),
       h('div', { class: 'org' }, h('div', { class: 'org-line' }, orgName, envPill), hostLine),
+      iconBtn('keyboard', 'Klavye kısayolları (?)', () => palette.help()),
       iconBtn('external', 'Tam ekran uygulamada aç', () => openApp('home')),
-      iconBtn('close', 'Kapat (Esc)', () => toggle(false))),
-    h('div', { class: 'search' }, icon('search', 16), input, h('kbd', {}, '/')),
+      iconBtn('close', `Kapat (Esc · ${comboOf('panel')})`, () => toggle(false))),
+    h('div', { class: 'search' }, icon('search', 16), input,
+      h('button', { class: 'palette-btn', type: 'button', title: 'Hızlı arama: Setup sayfaları, nesneler, alanlar, flow\'lar, Apex, kullanıcılar',
+        onclick: () => palette.open() }, h('kbd', {}, comboOf('palette')))),
     tabBar, goto, body,
     h('footer', {}, TOOLS.map(([route, ic, label]) =>
       h('button', { class: 'tool', title: `${label} — tam ekran`, onclick: () => openApp(route) }, icon(ic, 18), h('span', {}, label)))),
@@ -481,9 +495,18 @@ export async function start() {
             chip('Sorgula', () => openApp('query', { q: `SELECT Id FROM ${o.name} ORDER BY LastModifiedDate DESC LIMIT 50` }), 'query'),
             chip('Formüller', () => openApp('formulas', { obj: o.name }), 'fx'),
             chip('Veri yükle', () => openApp('dataImport', { obj: o.name }), 'upload'),
-            chip('API adını kopyala', () => copy(o.name), 'copy')) : '');
+            chip(state.automation === o.name ? 'Neler çalışır? ▴' : 'Neler çalışır?', () => { state.automation = state.automation === o.name ? null : o.name; render(); }, 'bolt'),
+            chip('API adını kopyala', () => copy(o.name), 'copy')) : '',
+          open && state.automation === o.name ? automationHost(o.name) : '');
       }));
     });
+  }
+
+  // "Neler çalışır?" list for an object; rendered once the host is in the shadow root (it injects its style there).
+  function automationHost(sobject) {
+    const host = h('div', { class: 'automation-host' }, loading('Otomasyonlar alınıyor…'));
+    requestAnimationFrame(() => host.isConnected && automationView(host, { api, openApp, sobject }));
+    return host;
   }
 
   function renderUsers() {
@@ -720,10 +743,79 @@ export async function start() {
     scroll();
   }
 
-  // --- Keyboard & navigation ---------------------------------------------------
-  document.addEventListener('keydown', (e) => {
-    if (e.altKey && e.shiftKey && e.code === 'KeyS') { e.preventDefault(); toggle(); }
+  // --- Quick search palette & keyboard shortcuts --------------------------------
+  const palette = createPalette({
+    mount: root,
+    platform: PLATFORM,
+    scope: 'page',
+    load: (source, arg) => send({ type: 'quickSearch', source, arg }),
+    open: (t, { newTab }) => (t.url ? go(t.url, newTab) : openApp(t.route, t.params)),
+    storage: {
+      get: async (k) => { try { return (await chrome.storage.local.get(k))[k]; } catch { return null; } },
+      set: async (k, v) => { try { await chrome.storage.local.set({ [k]: v }); } catch { /* extension reloaded */ } },
+    },
+    orgKey: () => toApiHost(location.host),
+    context: () => ({ object: pageObjectOf(location.href), recordId: recordIdOf(location.href) }),
+    getCommands: () => send({ type: 'commands' }),
+    openShortcutSettings: () => send({ type: 'openShortcutSettings' }).catch((err) => palette.toast(err.message, 'error')),
   });
+  const note = (text, tone) => palette.toast(text, tone);
+  // A remapped Chrome command and the in-page key can both fire for one press; toggle once.
+  let lastToggle = 0;
+  const toggleOnce = () => { if (Date.now() - lastToggle > 300) { lastToggle = Date.now(); toggle(); } };
+
+  function runShortcut(id) {
+    const url = location.href;
+    const obj = pageObjectOf(url);
+    const recordId = recordIdOf(url);
+    switch (id) {
+      case 'palette': return palette.toggle();
+      case 'help': return palette.help();
+      case 'panel': return toggleOnce();
+      case 'setup': return go(setupUrl('SetupOneHome'), false);
+      case 'objectManager': return go(obj ? objectPageUrl(obj) : setupUrl('ObjectManager'), false);
+      case 'query': {
+        if (!obj) return openApp('query').catch((err) => note(err.message, 'error'));
+        const q = recordId ? `SELECT FIELDS(STANDARD) FROM ${obj} WHERE Id = '${recordId}'` : `SELECT Id FROM ${obj} ORDER BY LastModifiedDate DESC LIMIT 50`;
+        return openApp('query', { q }).catch((err) => note(err.message, 'error'));
+      }
+      case 'record':
+        if (!recordId) return note('Bu sayfada kayıt yok', 'error');
+        return openApp('record', { id: recordId }).catch((err) => note(err.message, 'error'));
+      case 'copyId': {
+        const id = recordId ?? flowIdOf(url);
+        if (!id) return note('Bu sayfada kayıt veya flow ID\'si yok', 'error');
+        return navigator.clipboard.writeText(id).then(() => note(`Kopyalandı: ${id}`), () => note('Panoya kopyalanamadı', 'error'));
+      }
+      default: return null;
+    }
+  }
+
+  // Capture phase on window: runs before Lightning's own handlers, and preventDefault stops
+  // Chrome's Ctrl+K (search) on Windows/Linux.
+  window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.repeat) return;
+    if (palette.isOpen() && e.composedPath().includes(palette.element)) return; // palette handles its keys
+    const s = shortcutFor(e, { platform: PLATFORM, scope: 'page', typing: isTypingTarget(deepActiveElement()) });
+    if (!s) return;
+    // Rich text editors use Mod+K for "insert link"; leave it to them.
+    if (s.id === 'palette' && deepActiveElement()?.isContentEditable) return;
+    e.preventDefault();
+    e.stopPropagation();
+    runShortcut(s.id);
+  }, true);
+
+  // Chrome commands (background) and shortcuts pressed inside Setup iframes (content.js relays them).
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+    if (msg?.type !== 'sf-toolkit:command') return;
+    const id = msg.command === 'shortcut' ? msg.id
+      : { 'open-palette': 'palette', 'toggle-panel': 'panel', 'show-shortcuts': 'help' }[msg.command];
+    if (msg.command === 'open-app') openApp('home').catch(() => {});
+    else runShortcut(id);
+    reply(true);
+  });
+
+  // --- Keyboard & navigation ---------------------------------------------------
   panel.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.stopPropagation(); input.value && e.composedPath()[0] === input ? (input.value = '', input.dispatchEvent(new Event('input'))) : toggle(false); }
     if (e.key === '/' && e.composedPath()[0] !== input) { e.preventDefault(); input.focus(); }

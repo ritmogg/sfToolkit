@@ -2,6 +2,9 @@ import { SalesforceClient, listSessions, getSession } from './lib/sfApi.js';
 import { h } from './ui/dom.js';
 import { icon } from './ui/icons.js';
 import { envBadge, envOf, emptyState, errorBox } from './ui/components.js';
+import { createPalette } from './ui/commandPalette.js';
+import { loadSource, setupUrl } from './lib/quickSearch.js';
+import { detectPlatform, shortcutFor, isTypingTarget, deepActiveElement, SHORTCUT_SETTINGS_URL } from './lib/shortcuts.js';
 
 import home from './modules/home.js';
 import query from './modules/query.js';
@@ -71,6 +74,64 @@ async function boot() {
   renderSwitcher();
   window.addEventListener('hashchange', route);
   route();
+  setupPalette();
+}
+
+// --- Quick search (Mod+K) and keyboard shortcuts --------------------------------------------
+function setupPalette() {
+  const platform = detectPlatform();
+  const ext = typeof chrome !== 'undefined' && chrome.storage?.local;
+  const storage = ext
+    ? { get: (k) => chrome.storage.local.get(k).then((r) => r[k]), set: (k, v) => chrome.storage.local.set({ [k]: v }) }
+    : {
+      get: async (k) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } },
+      set: async (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } },
+    };
+  const orgUrl = (path) => state.current.client.orgUrl(path);
+  const palette = createPalette({
+    mount: document.body,
+    platform,
+    scope: 'app',
+    load: (name, arg) => loadSource(state.current.client, name, arg),
+    storage,
+    orgKey: () => state.current.apiHost,
+    modules: NAV.flatMap((g) => g.items).filter((id) => id !== 'home').map((id) => MODULES[id]),
+    context: () => ({ object: parseHash().params.get('obj') }),
+    // Salesforce pages always open in a new tab: same-tab would leave the app.
+    open: (t, { newTab }) => {
+      if (t.url) return window.open(orgUrl(t.url), '_blank', 'noopener');
+      if (newTab) return window.open(`${location.pathname}${location.search}${hashFor(t.route, t.params)}`, '_blank', 'noopener');
+      location.hash = hashFor(t.route, t.params);
+    },
+    getCommands: ext && chrome.commands?.getAll ? () => chrome.commands.getAll() : null,
+    openShortcutSettings: ext && chrome.tabs?.create ? () => chrome.tabs.create({ url: SHORTCUT_SETTINGS_URL }) : null,
+  });
+  const run = (id) => {
+    if (id === 'palette') palette.toggle();
+    else if (id === 'help') palette.help();
+    else if (id === 'setup') window.open(orgUrl(setupUrl('SetupOneHome')), '_blank', 'noopener');
+  };
+  document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.repeat) return;
+    if (palette.isOpen() && e.composedPath().includes(palette.element)) return; // the palette handles its own keys
+    const typing = isTypingTarget(deepActiveElement());
+    const s = shortcutFor(e, { platform, scope: 'app', typing });
+    if (!s) return;
+    e.preventDefault();
+    e.stopPropagation();
+    run(s.id);
+  }, true);
+  // Chrome commands (manifest "commands") arrive through the background worker.
+  if (ext && chrome.runtime?.onMessage && chrome.tabs?.getCurrent) {
+    chrome.tabs.getCurrent().then((tab) => chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+      if (msg?.type !== 'sf-toolkit:command' || msg.tabId !== tab?.id) return;
+      // Panel toggle / open-app have nothing to do here; still answer so no new tab opens.
+      run({ 'open-palette': 'palette', 'show-shortcuts': 'help' }[msg.command] ?? '');
+      reply(true);
+    })).catch(() => {});
+  }
+  if (search.has('palette')) palette.open();
+  else if (search.has('help')) palette.help();
 }
 
 function parseHash() {

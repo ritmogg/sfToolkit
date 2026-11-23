@@ -43,6 +43,28 @@
       "all_frames": true
     }
   ],
+  "commands": {
+    "open-palette": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+K",
+        "mac": "Command+Shift+K"
+      },
+      "description": "Hızlı arama: Setup sayfaları, nesneler, flow'lar, Apex…"
+    },
+    "toggle-panel": {
+      "suggested_key": {
+        "default": "Alt+Shift+S",
+        "mac": "Alt+Shift+S"
+      },
+      "description": "Salesforce sayfasında yan paneli aç / kapat"
+    },
+    "show-shortcuts": {
+      "description": "Klavye kısayollarını göster"
+    },
+    "open-app": {
+      "description": "SF Toolkit uygulamasını aç"
+    }
+  },
   "web_accessible_resources": [
     {
       "resources": [
@@ -51,6 +73,11 @@
         "src/ui/icons.js",
         "src/lib/users.js",
         "src/lib/sfApi.js",
+        "src/lib/automation.js",
+        "src/ui/commandPalette.js",
+        "src/ui/commandPalette.css",
+        "src/lib/quickSearch.js",
+        "src/lib/shortcuts.js",
         "icons/*"
       ],
       "matches": [

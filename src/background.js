@@ -5,9 +5,11 @@ import { openLoginAs } from './lib/loginAs.js';
 import { componentInfo, compareComponents, changedBetween } from './lib/changeSet.js';
 import { classicTemplates } from './lib/emailTemplates.js';
 import { flowEmailAlerts } from './lib/flowEmailAlerts.js';
+import { loadSource, SOURCE_NAMES } from './lib/quickSearch.js';
+import { SHORTCUT_SETTINGS_URL, SHORTCUTS } from './lib/shortcuts.js';
 
 // Read-only client methods the panel may call.
-const READ_METHODS = new Set(['query', 'describeGlobal', 'describe', 'orgInfo', 'currentUser', 'limits', 'getRecord', 'sobjectForId', 'pageStructure', 'flexiPageMetadata', 'recordLayout']);
+const READ_METHODS = new Set(['query', 'describeGlobal', 'describe', 'orgInfo', 'currentUser', 'limits', 'getRecord', 'sobjectForId', 'pageStructure', 'flexiPageMetadata', 'recordLayout', 'toolingQuery', 'toolingRecord']);
 
 const clients = new Map();
 async function clientFor(host) {
@@ -54,6 +56,20 @@ async function handle(msg, host, tab) {
       }
       throw new Error('Bilinmeyen işlem');
     }
+    case 'quickSearch':
+      // Read-only: the in-page palette's sources (describeGlobal + SOQL/Tooling SELECTs, GET only).
+      if (!SOURCE_NAMES.includes(msg.source)) throw new Error('Bilinmeyen kaynak');
+      return loadSource(await clientFor(host), msg.source, msg.arg == null ? undefined : String(msg.arg));
+    case 'commands':
+      return chrome.commands.getAll();
+    case 'openShortcutSettings':
+      await chrome.tabs.create({ url: SHORTCUT_SETTINGS_URL, index: tab.index + 1 });
+      return null;
+    case 'relayShortcut':
+      // A shortcut pressed inside a Setup iframe: hand it to the top frame's panel.
+      if (!SHORTCUTS.some((s) => s.id === msg.id)) throw new Error('Bilinmeyen kısayol');
+      await chrome.tabs.sendMessage(tab.id, { type: 'sf-toolkit:command', command: 'shortcut', id: msg.id }, { frameId: 0 });
+      return null;
     case 'flowEmailAlerts':
       // Read-only: the open flow's email alert actions and their templates (Flow Builder button).
       return flowEmailAlerts(await clientFor(host), String(msg.flowId ?? ''));
@@ -70,4 +86,27 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!sender.tab?.url) return;
   handle(msg, new URL(sender.tab.url).host, sender.tab).then((result) => reply({ result }), (err) => reply({ error: err.message }));
   return true;
+});
+
+// --- Keyboard commands (manifest "commands", remappable at chrome://extensions/shortcuts) ------
+// Salesforce tab → its content script (panel, palette); SF Toolkit app tab → the app page;
+// anything else (or a Salesforce tab still loading) → open the app, with the palette if asked.
+const SF_PAGE = /^https:\/\/[^/]+\.(lightning\.force\.com|my\.salesforce\.com|my\.salesforce-setup\.com)\//;
+
+chrome.commands.onCommand.addListener(async (command, tab) => {
+  tab ??= (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
+  if (!tab?.id) return;
+  const msg = { type: 'sf-toolkit:command', command };
+  if (SF_PAGE.test(tab.url ?? '')) {
+    try {
+      if (await chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 })) return;
+    } catch { /* no content script yet (page loading, or extension just reloaded) */ }
+  }
+  const handled = await chrome.runtime.sendMessage({ ...msg, tabId: tab.id }).catch(() => false);
+  if (handled) return;
+  const qs = new URLSearchParams();
+  if (SF_PAGE.test(tab.url ?? '')) qs.set('host', new URL(tab.url).host);
+  if (command === 'open-palette') qs.set('palette', '1');
+  if (command === 'show-shortcuts') qs.set('help', '1');
+  await chrome.tabs.create({ url: chrome.runtime.getURL(`src/app.html${qs.size ? `?${qs}` : ''}`), index: tab.index + 1 });
 });
