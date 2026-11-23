@@ -441,3 +441,18 @@ mark { background: #ffe58a; color: #16181b; border-radius: 2px; padding: 0 1px; 
 .row-text small .meta-link { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; cursor: pointer; }
 .row-text small .meta-link:hover { color: var(--brand); text-decoration: underline; }
 .automation-host { padding: 4px 10px 10px; }
+
+/* Custom label finder (Org tab) */
+.lf-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+.lf-bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.lf-input { flex: 1 1 160px; min-width: 0; font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.lf-input:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
+.lf-status { color: var(--muted); font-size: 11.5px; }
+.lf-results { display: flex; flex-direction: column; gap: 8px; }
+.lf-row { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--border); }
+.lf-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lf-head code { cursor: copy; font-weight: 600; overflow-wrap: anywhere; }
+.lf-head code:hover { color: var(--brand); }
+.lf-tag { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
+.lf-tag.exact { color: var(--ok, #2e844a); }
+.lf-value { font-size: 12.5px; overflow-wrap: anywhere; }

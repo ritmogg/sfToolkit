@@ -4,6 +4,7 @@
 // which is confirmed in the panel first.
 import { flowAlertBox } from './flowAlerts.js';
 import { automationView } from './automationView.js';
+import { createLabelFinder } from './labelFinder.js';
 import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import * as data from './panelData.js';
@@ -99,7 +100,15 @@ export async function start() {
     fieldMode: ['all', 'filled', 'custom'].includes(store.get(STORE.fieldMode)) ? store.get(STORE.fieldMode) : 'all',
     pageView: store.get(STORE.pageView) === 'structure' ? 'structure' : 'fields',
     seq: 0,
+    selection: '', // last text the user selected on the page (for the label finder)
+    labelText: '',
   };
+  const labelFinder = createLabelFinder(api);
+  // Remember page selections; clicking into the panel must not lose them.
+  document.addEventListener('selectionchange', () => {
+    const text = String(document.getSelection() ?? '').replace(/\s+/g, ' ').trim();
+    if (text && text.length <= 1000) state.selection = text;
+  });
 
   // --- Shell ---------------------------------------------------------------
   const handle = h('button', { class: 'handle', title: `SF Toolkit (${comboOf('panel')}) · Hızlı arama: ${comboOf('palette')}`, 'aria-label': 'SF Toolkit panelini aç', onclick: () => toggle() },
@@ -583,6 +592,7 @@ export async function start() {
           kv('Org ID', org?.Id, true),
           kv('Instance', org?.InstanceName),
           state.me ? kv('Ben', state.me.preferred_username) : ''),
+        section('Custom label bul', labelFinderCard(org)),
         org?.Id ? section('Sekme ikonu', faviconCard(org)) : '',
         limits ? section('Limitler', h('div', { class: 'limits' }, data.keyLimits(limits).map((l) => h('div', { class: 'limit' },
           h('div', { class: 'limit-head' }, h('span', {}, l.label), h('strong', {}, `%${Math.round(l.pct * 100)}`)),
@@ -591,6 +601,55 @@ export async function start() {
         shortcuts(),
       ];
     });
+  }
+
+  /** Which custom label produces a visible text? Searches label values and translations (read-only). */
+  function labelFinderCard(org) {
+    const orgKey = org?.Id ?? location.host;
+    const status = h('small', { class: 'lf-status' });
+    const results = h('div', { class: 'lf-results' });
+    let timer;
+    let seq = 0;
+    const field = h('input', {
+      class: 'lf-input', type: 'search', value: state.labelText || state.selection,
+      placeholder: 'Ekranda gördüğünüz metin…', 'aria-label': 'Aranacak metin', spellcheck: 'false', autocomplete: 'off',
+      oninput: () => { clearTimeout(timer); timer = setTimeout(run, 250); },
+      onkeydown: (e) => { e.stopPropagation(); if (e.key === 'Enter') run(); },
+    });
+    const useSelection = h('button', { class: 'chip', title: 'Sayfada en son seçtiğiniz metni kullan', onclick: () => {
+      if (!state.selection) return toast('Önce sayfada bir metin seçin', 'error');
+      field.value = state.selection;
+      run();
+    } }, icon('search', 14), 'Seçili metin');
+    const refresh = h('button', { class: 'chip ghost', title: 'Label listesini org\'dan yeniden al', onclick: () => { labelFinder.clear(orgKey); run(); } }, icon('history', 14), 'Yenile');
+    const MATCH = { exact: 'birebir', normalized: 'benzer', placeholder: 'parametreli' };
+    async function run() {
+      const text = field.value.trim();
+      state.labelText = field.value;
+      const mine = ++seq;
+      if (!text) { results.replaceChildren(); status.textContent = ''; return; }
+      status.textContent = 'Label\'lar alınıyor…';
+      try {
+        const [{ count }, matches] = await Promise.all([labelFinder.load(orgKey), labelFinder.find(text, orgKey, { limit: 20 })]);
+        if (mine !== seq) return;
+        status.textContent = `${count.toLocaleString('tr-TR')} label içinde ${matches.length ? `${matches.length} eşleşme` : 'eşleşme yok'}`;
+        results.replaceChildren(...matches.map((m) => h('div', { class: 'lf-row' },
+          h('div', { class: 'lf-head' },
+            h('code', { title: 'API adını kopyala', onclick: () => copy(m.name) }, m.name),
+            h('span', { class: `lf-tag ${m.match}` }, MATCH[m.match] ?? m.match),
+            m.language ? h('span', { class: 'lf-tag', title: m.master ? 'Label\'ın ana değeri' : 'Çeviri değeri' }, m.master ? m.language : `${m.language} çevirisi`) : ''),
+          h('div', { class: 'lf-value' }, m.value),
+          h('div', { class: 'chips' },
+            (m.snippets ?? []).map((sn) => h('button', { class: 'chip', title: sn.text, onclick: () => copy(sn.text, sn.label) }, icon('copy', 14), sn.label)),
+            h('button', { class: 'chip ghost', onclick: () => openApp('labels', { q: m.name }) }, icon('external', 14), 'Detay')))));
+      } catch (err) {
+        if (mine === seq) { status.textContent = ''; results.replaceChildren(errorBox(err)); }
+      }
+    }
+    if (field.value.trim()) run();
+    return h('div', { class: 'lf-card' },
+      h('div', { class: 'lf-bar' }, field, useSelection, refresh),
+      status, results);
   }
 
   /** Per-org tab icon: color swatches, "varsayılan" reset, optional 1–2 letter label. */

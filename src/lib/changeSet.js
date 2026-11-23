@@ -10,6 +10,7 @@ import { normalizeCode } from './orgCompare.js';
  *   name: API name field · parent: field holding the owning object (name or 01I id)
  *   ns: has NamespacePrefix · body: source field compared as code
  *   compare: content comparison kind · orgCompare: COMPARE_TYPES key for the full diff
+ *   changedWhere: extra filter for the "changed in range" scan
  */
 export const CS_TYPES = {
   '01p': { label: 'Apex Sınıfı', sobject: 'ApexClass', name: 'Name', body: 'Body', orgCompare: 'apexClass' },
@@ -20,7 +21,8 @@ export const CS_TYPES = {
   // FlowDefinition's own date can lag behind a newly saved version; latest: also read the latest version's date.
   '300': { label: 'Flow', sobject: 'FlowDefinition', tooling: true, name: 'DeveloperName', latest: 'LatestVersion', compare: 'flow', orgCompare: 'flow' },
   '03d': { label: 'Validation Rule', sobject: 'ValidationRule', tooling: true, name: 'ValidationName', parent: 'EntityDefinition.QualifiedApiName', compare: 'metadata', orgCompare: 'validationRule' },
-  '0PS': { label: 'Permission Set', sobject: 'PermissionSet', name: 'Name', orgCompare: 'permissionSet' },
+  // Profiles own a hidden PermissionSet each; only real permission sets belong in the changed list.
+  '0PS': { label: 'Permission Set', sobject: 'PermissionSet', name: 'Name', orgCompare: 'permissionSet', changedWhere: 'IsOwnedByProfile = false' },
   '00X': { label: 'E-posta Şablonu', sobject: 'EmailTemplate', name: 'DeveloperName' },
   '00O': { label: 'Rapor', sobject: 'Report', name: 'DeveloperName' },
   '01Z': { label: 'Dashboard', sobject: 'Dashboard', name: 'DeveloperName' },
@@ -151,8 +153,9 @@ export async function changedBetween(client, { from, to, limit = 500 }) {
   const truncated = [];
   await pool(Object.entries(CS_TYPES).map(([prefix, t]) => async () => {
     const own = t.ns === false ? '' : ' AND NamespacePrefix = null';
+    const extra = t.changedWhere ? ` AND ${t.changedWhere}` : '';
     try {
-      let rows = await loadRecords(client, t, `${range}${own} ORDER BY LastModifiedDate DESC LIMIT ${limit + 1}`);
+      let rows = await loadRecords(client, t, `${range}${own}${extra} ORDER BY LastModifiedDate DESC LIMIT ${limit + 1}`);
       if (t.latest) {
         // A new flow version doesn't always touch the FlowDefinition; add definitions of changed versions.
         const versions = await client.toolingQuery(`SELECT DefinitionId FROM Flow WHERE ${range} LIMIT 2000`);

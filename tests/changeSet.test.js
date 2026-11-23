@@ -243,6 +243,7 @@ test('changedBetween queries every type in the range, skips managed components a
   const apex = soql.find((q) => /FROM ApexClass/.test(q));
   assert.match(apex, /LastModifiedDate >= 2026-11-01T00:00:00.000Z AND LastModifiedDate < 2026-11-15T00:00:00.000Z AND NamespacePrefix = null/);
   assert.doesNotMatch(soql.find((q) => /FROM Group/.test(q)), /NamespacePrefix/);
+  assert.match(soql.find((q) => /FROM PermissionSet/.test(q)), /AND IsOwnedByProfile = false ORDER BY/);
   assert.doesNotMatch(soql.find((q) => /FROM FlexiPage/.test(q)), /LastModifiedBy/);
   await assert.rejects(changedBetween(client, { from: "2026-11-01' OR", to: 'x' }), /Geçersiz/);
 });
