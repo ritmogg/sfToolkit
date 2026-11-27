@@ -159,6 +159,9 @@ export async function start() {
     handle.classList.toggle('hidden', state.open);
     fieldsBtn?.classList.toggle('hidden', state.open);
     if (state.open) {
+      // Lightning never reloads the page: re-read records so edits made meanwhile show up.
+      state.records.clear();
+      state.sobjects = null;
       loadOrg();
       render();
       setTimeout(() => input.focus(), 180);
@@ -295,6 +298,11 @@ export async function start() {
             h('button', { class: `btn${onThisPage ? ' primary' : ''}`, title: 'Tam ekran: düzenlenebilir tablo, dışa aktarma', onclick: () => openApp('record', { id: record.Id }) }, icon('record', 16), 'Tam ekran'),
             h('button', { class: 'btn', onclick: () => openApp('query', { q: `SELECT Id, ${describe.fields.find((f) => f.nameField)?.name ?? 'Id'} FROM ${sobject} ORDER BY LastModifiedDate DESC LIMIT 50` }) }, icon('query', 16), 'Sorgula'),
             h('button', { class: 'btn', title: 'Validation rule ve formül alanları', onclick: () => openApp('formulas', { obj: sobject }) }, icon('fx', 16), 'Formüller'),
+            h('button', { class: 'btn', title: 'Kaydı ve alan tanımlarını org\'dan yeniden al', onclick: async () => {
+              state.records.delete(recordId);
+              await api('clearCache').catch(() => null);
+              render();
+            } }, icon('history', 16), 'Yenile'),
             h('button', { class: 'btn icon-only corner', title: 'Object Manager\'da alanlar', onclick: (e) => go(urls.fields, e.metaKey || e.ctrlKey) }, icon('external', 16)))),
         onThisPage ? h('div', { class: 'switch-card' },
           switchRow('Alan API adları', 'Etiketlerin yanında rozet; tıklayınca kopyalanır', apiOn, () => { store.set(STORE.apiNames, apiOn ? '0' : '1'); syncApiNames(); render(); }),

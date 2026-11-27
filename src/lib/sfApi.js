@@ -3,6 +3,11 @@
 
 export const API_VERSION = 'v62.0';
 
+/** Cached responses are re-fetched after this long (Setup edits must show up). */
+export const CACHE_TTL_MS = 60 * 1000;
+/** Keys whose data cannot change: debug log bodies by Id, the org, the session user. */
+const PERMANENT_KEY = /^(log:.+|org|user)$/;
+
 const API_HOST_RE = /\.(my\.salesforce\.com|my\.salesforce\.mil|cloudforce\.com|salesforce\.com)$/;
 const NON_API_HOST_RE = /(\.(lightning\.force\.com|visualforce\.com|salesforce-setup\.com))$|^(login|test)\.salesforce\.com$/;
 
@@ -142,14 +147,24 @@ export class SalesforceClient {
     return this.cached(`log:${id}`, () => this.requestText(`/services/data/${API_VERSION}/sobjects/ApexLog/${id}/Body`));
   }
 
-  /** Memoised GET for data that does not change while the page is open. */
-  cached(key, fn) {
-    if (!this.cache.has(key)) {
-      const p = fn();
-      p.catch(() => this.cache.delete(key));
-      this.cache.set(key, p);
-    }
-    return this.cache.get(key);
+  /**
+   * Memoised GET. Entries expire after CACHE_TTL_MS so changes made in Setup (fields,
+   * picklists, flows…) show up without reloading; immutable data (PERMANENT_KEY) stays.
+   */
+  cached(key, fn, now = Date.now()) {
+    const hit = this.cache.get(key);
+    if (hit && (PERMANENT_KEY.test(key) || now - hit.at < CACHE_TTL_MS)) return hit.p;
+    const p = fn();
+    const entry = { p, at: now };
+    p.catch(() => { if (this.cache.get(key) === entry) this.cache.delete(key); });
+    this.cache.set(key, entry);
+    return p;
+  }
+
+  /** Drops every cached response (panel "Yenile"). Does not touch the org. */
+  clearCache() {
+    this.cache.clear();
+    return true;
   }
 
   async rest(path) {

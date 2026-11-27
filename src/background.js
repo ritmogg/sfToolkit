@@ -9,7 +9,7 @@ import { loadSource, SOURCE_NAMES } from './lib/quickSearch.js';
 import { SHORTCUT_SETTINGS_URL, SHORTCUTS } from './lib/shortcuts.js';
 
 // Read-only client methods the panel may call.
-const READ_METHODS = new Set(['query', 'describeGlobal', 'describe', 'orgInfo', 'currentUser', 'limits', 'getRecord', 'sobjectForId', 'pageStructure', 'flexiPageMetadata', 'recordLayout', 'toolingQuery', 'toolingRecord']);
+const READ_METHODS = new Set(['query', 'describeGlobal', 'describe', 'orgInfo', 'currentUser', 'limits', 'getRecord', 'sobjectForId', 'pageStructure', 'flexiPageMetadata', 'recordLayout', 'toolingQuery', 'toolingRecord', 'clearCache']);
 
 const clients = new Map();
 async function clientFor(host) {
