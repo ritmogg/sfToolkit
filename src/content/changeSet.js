@@ -1,7 +1,8 @@
 // Change set pages (Classic, shown in an iframe in Lightning Setup): adds API name,
 // last modified by/date and target-org state columns to the component table, plus
-// search, sorting, status filters and "select visible". Read-only — components are
-// still added or removed with Salesforce's own buttons.
+// search, sorting, status filters and "select visible". Read-only, except the add queue's
+// auto mode (CLAUDE.md exception 9): after one confirmation it presses Salesforce's own
+// "Add To Change Set" / "Add" buttons for the picked components. Nothing is removed.
 import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import * as cs from './changeSetData.js';
@@ -10,6 +11,10 @@ const STORE_TARGET = 'sf-toolkit:csTarget';
 // Last date range / modifier, shared by the change set pages so the add page opens with the same range.
 const STORE_RANGE = 'sf-toolkit:csRange';
 const COMPARE_BATCH = 150;
+// Components picked in the org scan, added type by type on the add page.
+const STORE_QUEUE = 'sf-toolkit:csQueue';
+// Last automatic type switch on the add page (loop guard).
+const SWITCH_KEY = 'sf-toolkit:csQueueSwitch';
 
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -198,7 +203,15 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     range: null, // { from, to, by } table filter
     scan: null, // org scan result for the range
     onlyMissing: kind === 'outbound',
+    pick: new Set(), // scan rows picked for the add queue (ids)
   };
+  // The add page's type picker is a POST form, so the URL may not carry the change set id any more.
+  const csId = cs.changeSetIdFrom(url, [
+    ...[...doc.forms].map((f) => f.getAttribute('action')),
+    ...[...doc.querySelectorAll('input[type="hidden"]')].map((i) => i.value),
+    ...[...doc.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')),
+  ]);
+  log('change set', csId ?? 'Id bulunamadı');
 
   // --- Table columns ---------------------------------------------------------
   // The detail page already has Salesforce's own Type column; the add page lists one type but doesn't say which.
@@ -266,6 +279,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   const msgEl = h('div', { class: 'msg' });
   const allEl = h('div', { class: 'all-folders' });
   const scanEl = h('div', { class: 'all-folders scan' });
+  const queueEl = h('div', { class: 'queue' });
 
   // --- Date range: table filter + org scan ---------------------------------------
   let saved = null;
@@ -331,6 +345,29 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     const listedLabel = kind === 'outbound' ? 'Change set\'te' : 'Bu listede';
     const { rows: list, total, missing } = cs.scanRows(res.items, { by: byIn.value, listed: rows.map((r) => r.id), onlyMissing: state.onlyMissing });
     const shown = list.slice(0, 300);
+    const canQueue = kind === 'outbound' || kind === 'add';
+    const pickable = (i) => !(kind === 'outbound' && i.listed);
+    for (const id of state.pick) if (!list.some((i) => i.id === id && pickable(i))) state.pick.delete(id);
+    const picked = state.pick.size;
+    const scrollTop = scanEl.querySelector('.all-list')?.scrollTop ?? 0;
+    const allPicked = () => list.filter(pickable).every((i) => state.pick.has(i.id));
+    // Ticking a row only updates these two buttons, so the list keeps its scroll position.
+    const toggleBtn = canQueue ? h('button', {
+      class: 'btn ghost', type: 'button', title: 'Listede görünen (eklenebilir) tüm bileşenleri seçer',
+      onclick: () => { const on = !allPicked(); list.filter(pickable).forEach((i) => (on ? state.pick.add(i.id) : state.pick.delete(i.id))); renderScan(); },
+    }, allPicked() && picked ? 'Seçimi kaldır' : 'Tümünü seç') : '';
+    const addBtn = canQueue ? h('button', {
+      class: 'btn primary', type: 'button', disabled: !picked,
+      title: 'Seçilenleri türlerine göre sıraya alır; Add sayfasında tür açılır ve satırlar işaretlenir, eklemeyi siz onaylarsınız',
+      onclick: queuePicked,
+    }) : '';
+    const updatePick = () => {
+      if (!canQueue) return;
+      addBtn.disabled = !state.pick.size;
+      addBtn.replaceChildren(icon('plus', 13), `Seçilenleri change set'e ekle${state.pick.size ? ` (${state.pick.size})` : ''}`);
+      toggleBtn.textContent = allPicked() && state.pick.size ? 'Seçimi kaldır' : 'Tümünü seç';
+    };
+    updatePick();
     const head = kind === 'outbound'
       ? `Org'da bu aralıkta ${total} bileşen değişmiş · ${missing} tanesi change set'te yok`
       : `Org'da bu aralıkta ${total} bileşen değişmiş`;
@@ -341,6 +378,8 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
           class: `chip warn${state.onlyMissing ? ' active' : ''}`, type: 'button',
           onclick: () => { state.onlyMissing = !state.onlyMissing; renderScan(); },
         }, 'Yalnızca eksikler', h('b', {}, String(missing))) : '',
+        toggleBtn,
+        addBtn,
         h('button', { class: 'btn ghost', type: 'button', onclick: () => navigator.clipboard.writeText(cs.scanText(list, listedLabel)).then(() => note(`${list.length} satır kopyalandı (tablo olarak yapıştırılabilir).`)) }, icon('copy', 13), 'Kopyala'),
         h('button', { class: 'btn ghost', type: 'button', title: 'Kapat', onclick: () => { state.scan = null; scanEl.replaceChildren(); } }, icon('close', 13))),
       res.errors.length || res.truncated.length
@@ -352,6 +391,11 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
       shown.length
         ? h('ul', { class: 'all-list' }, shown.map((i) => h('li', {},
           h('div', { class: 'all-main' },
+            canQueue ? h('input', {
+              type: 'checkbox', class: 'pick', 'aria-label': `${i.name} seç`,
+              checked: state.pick.has(i.id), disabled: !pickable(i),
+              onchange: (e) => { if (e.target.checked) state.pick.add(i.id); else state.pick.delete(i.id); updatePick(); },
+            }) : '',
             h('span', { class: 'sftk-type-tag' }, i.type),
             h('span', { class: 'all-name mono', title: 'Kopyalamak için tıkla', onclick: () => navigator.clipboard.writeText(i.name).then(() => note(`Kopyalandı: ${i.name}`)) }, i.name),
             h('span', { class: 'spacer' }),
@@ -359,8 +403,10 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
           h('div', { class: 'all-sub' }, `${fmtDate(i.modified)} · ${relative(i.modified)}${i.by ? ` · ${i.by}` : ''}`))))
         : h('div', { class: 'hint' }, state.onlyMissing && total ? 'Bu aralıkta değişen her şey change set\'te.' : 'Bu aralıkta değişen bileşen yok.'),
       list.length > shown.length ? h('div', { class: 'hint' }, `İlk ${shown.length} satır gösteriliyor; tamamı için "Kopyala".`) : '',
-      kind === 'outbound' && missing ? h('div', { class: 'hint' }, 'Eksikleri eklemek için "Add" sayfasında türü seçin: aynı tarih aralığı orada da tabloyu filtreler, "Görünenleri seç" ile hepsini seçebilirsiniz.') : '',
+      canQueue ? h('div', { class: 'hint' }, 'Seçip "Seçilenleri change set\'e ekle" deyin: tek onayla tüm türler otomatik eklenir ya da adım adım (tür açılır, satırlar işaretlenir, butona siz basarsınız) ilerlersiniz.') : '',
     );
+    const listEl = scanEl.querySelector('.all-list');
+    if (listEl) listEl.scrollTop = scrollTop;
   }
   const actionsEl = h('div', { class: 'actions' });
 
@@ -380,6 +426,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     h('div', { class: 'row' }, compareEl, chipsEl),
     msgEl,
     allEl,
+    queueEl,
     scanEl,
   );
 
@@ -474,6 +521,239 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
             t.modified ? ` · ${fmtDate(t.modified)}${t.by ? ` · ${t.by}` : ''}` : ''));
       })),
     );
+  }
+
+  // --- Add queue ----------------------------------------------------------------
+  // Picked scan rows wait in localStorage (per change set) and are added one type at a time:
+  // the add page lists one type, chosen with Salesforce's own type picker (a POST form).
+  // Step mode: the helper opens the type and ticks the rows, the user presses "Add To Change Set".
+  // Auto mode (confirmed once, CLAUDE.md exception): the helper presses Salesforce's own buttons
+  // (Add To Change Set, then Add on the detail page) until the queue is empty; it stops when a
+  // submit added nothing, a button or type can't be found, or after MAX_STEPS.
+  const MAX_STEPS = 60;
+  const readQueue = () => {
+    let q = null;
+    try { q = JSON.parse(store.get(STORE_QUEUE) ?? 'null'); } catch { /* ignore */ }
+    // A queue saved without a change set id ('*') is accepted anywhere; otherwise ids must match.
+    return q && q.items?.length && (q.cs === '*' || !csId || q.cs === csId) ? q : null;
+  };
+  const saveQueue = (q) => store.set(STORE_QUEUE, q?.items.length ? JSON.stringify(q) : 'null');
+  const session = {
+    get: (k) => { try { return JSON.parse(sessionStorage.getItem(k) ?? 'null'); } catch { return null; } },
+    set: (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } },
+  };
+  const clearBtn = () => h('button', { class: 'btn ghost', type: 'button', onclick: () => { saveQueue(null); queueEl.replaceChildren(); note('Ekleme sırası temizlendi.'); } }, 'Sırayı temizle');
+  const stopBtn = () => h('button', { class: 'btn danger', type: 'button', onclick: () => stopAuto('Otomatik ekleme durduruldu.') }, 'Durdur');
+  const typesText = (q) => cs.queueGroups(q).map((g) => `${g.type} ${g.items.length}`).join(' · ');
+
+  function stopAuto(message, tone = 'warn') {
+    const q = readQueue();
+    if (q) saveQueue({ ...q, auto: false, lastSubmit: null });
+    log('otomatik ekleme durdu', message);
+    if (kind === 'add') runQueue(); else renderQueueStatus();
+    queueEl.prepend(h('div', { class: `msg ${tone}` }, message));
+  }
+
+  /** Final report once the queue is empty: what was added and what had to be skipped. */
+  function renderSummary(q) {
+    saveQueue(null);
+    const skipped = q.skipped ?? [];
+    queueEl.replaceChildren(
+      h('div', { class: 'msg ok' }, `Ekleme tamamlandı${q.added ? `: ${q.added} bileşen change set'e eklendi` : ''}.`),
+      skipped.length ? h('div', { class: 'msg warn' }, `Eklenemeyen ${skipped.length}: ${skipped.map((s) => `${s.name} (${s.type} — ${s.reason})`).join(', ')}`) : '',
+    );
+  }
+
+  function queuePicked() {
+    const items = state.scan.items.filter((i) => state.pick.has(i.id));
+    let q = cs.makeQueue(csId ?? '*', items);
+    if (kind === 'outbound') q = { ...cs.reconcileQueue(q, rows.map((r) => r.id)).queue, added: 0 };
+    state.pick.clear();
+    renderScan();
+    if (!q.items.length) { note('Seçilenlerin hepsi zaten change set\'te.'); return; }
+    const start = (auto) => {
+      saveQueue({ ...q, auto, steps: 0 });
+      log('ekleme sırası', `${q.items.length} bileşen, ${auto ? 'otomatik' : 'adım adım'}`);
+      if (kind === 'outbound') goToAdd();
+      else if (state.pages?.loading) queueEl.replaceChildren(h('div', { class: 'hint' }, 'Liste yükleniyor, ardından başlayacak…'));
+      else runQueue();
+    };
+    // One confirmation for the whole run: it changes the change set in this org.
+    queueEl.replaceChildren(
+      h('div', { class: 'confirm' },
+        h('div', { class: 'all-head' }, icon('plus', 13), `${q.items.length} bileşen change set'e eklenecek`),
+        h('div', { class: 'all-sub' }, `Org: ${location.hostname} · ${typesText(q)}`),
+        h('div', { class: 'all-sub' }, `"Otomatik ekle": her tür için Salesforce'un "Add To Change Set" butonuna yardımcı basar (Salesforce'un kendi formu; istediğiniz an "Durdur"). "Adım adım": tür açılır, satırlar işaretlenir, butona siz basarsınız.`),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn primary', type: 'button', onclick: () => start(true) }, icon('check', 13), 'Otomatik ekle'),
+          h('button', { class: 'btn', type: 'button', onclick: () => start(false) }, 'Adım adım'),
+          h('button', { class: 'btn ghost', type: 'button', onclick: () => queueEl.replaceChildren() }, 'Vazgeç'))),
+    );
+  }
+
+  /** Opens the add page with Salesforce's own "Add" button (falls back to its URL). */
+  function goToAdd() {
+    const btn = [...doc.querySelectorAll('input[type="button"], input[type="submit"], button')]
+      .find((b) => !b.closest('#sftk-cs-root') && /^(add|ekle)$/i.test((b.value || b.textContent || '').trim()));
+    if (btn) { btn.click(); return; }
+    if (!csId) { stopAuto('Change set sayfasındaki "Add" butonu bulunamadı; ona siz basın, sıra Add sayfasında devam eder.', 'danger'); return; }
+    location.assign(new URL(`/p/mfpkg/AddToPackageFromChangeMgmtUi?id=${csId}`, url).toString());
+  }
+
+  /** The add page's component type picker: the select whose options name the most known types. */
+  function typePicker() {
+    let best = null;
+    for (const sel of doc.querySelectorAll('select')) {
+      if (sel.closest('#sftk-cs-root')) continue;
+      const n = [...sel.options].filter((o) => cs.prefixOfOption(o)).length;
+      if (n >= 2 && (!best || n > best.n)) best = { sel, n };
+    }
+    return best?.sel ?? null;
+  }
+
+  /** Type the page lists: the rows' own id prefix first (the picker may already show the next type). */
+  function currentPrefix(picker) {
+    const counts = {};
+    for (const r of rows) if (r.id) counts[r.id.slice(0, 3)] = (counts[r.id.slice(0, 3)] ?? 0) + 1;
+    const fromRows = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
+    return fromRows ?? (picker ? cs.prefixOfOption(picker.options[picker.selectedIndex]) : null);
+  }
+
+  // Set once a type switch was sent: the page is about to reload, so nothing else may run.
+  let switching = false;
+
+  function switchType(picker, prefix) {
+    const value = cs.entityOptionFor([...picker.options], prefix);
+    if (value == null) return false;
+    // Loop guard: don't switch again to a type that was just tried and didn't open.
+    const last = session.get(SWITCH_KEY);
+    if (last?.prefix === prefix && Date.now() - last.at < 20000) return false;
+    session.set(SWITCH_KEY, { prefix, at: Date.now() });
+    switching = true;
+    log('tür değiştiriliyor', prefix);
+    picker.value = value;
+    // Salesforce submits the type form on change; submit it ourselves if nothing navigated.
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+    setTimeout(() => picker.form?.submit(), 1200);
+    queueEl.replaceChildren(h('div', { class: 'hint' }, 'Tür açılıyor…'));
+    return true;
+  }
+
+  /** Salesforce's "Add To Change Set" button in the form of the ticked rows. */
+  function addSubmitButton(form) {
+    const buttons = [...(form ?? doc).querySelectorAll('input[type="submit"], input[type="button"], button')].filter((b) => !b.closest('#sftk-cs-root'));
+    return buttons[cs.addButtonIndex(buttons.map((b) => b.value || b.textContent || ''))] ?? null;
+  }
+
+  /**
+   * Add page: ticks the queued rows of the shown type, or opens the next queued type.
+   * early: before the info and the other pages are loaded (only opens the next type / ticks).
+   */
+  function runQueue({ early = false } = {}) {
+    if (switching) return;
+    let q = readQueue();
+    if (!q) { queueEl.replaceChildren(); return; }
+    const picker = typePicker();
+    const openable = (g) => picker && cs.entityOptionFor([...picker.options], g.prefix) != null;
+    const auto = q.auto && !early;
+    if (q.auto && !picker) { stopAuto('Bileşen türü listesi bulunamadı; türü elle seçin.', 'danger'); return; }
+    if (auto) {
+      // Types this page can't open are reported at the end instead of blocking the run.
+      const closed = cs.queueGroups(q).filter((g) => !openable(g)).flatMap((g) => g.items.map((i) => i.id));
+      if (closed.length) { q = cs.skipQueued(q, closed, 'tür listesinde yok'); saveQueue(q); }
+      if (!q.items.length) { renderSummary(q); return; }
+    }
+    const current = currentPrefix(picker);
+    const groups = cs.queueGroups(q);
+    const here = groups.find((g) => g.prefix === current);
+    const next = groups.find((g) => g.prefix !== current && openable(g));
+
+    let ticked = [];
+    let notFound = [];
+    if (here) {
+      const want = new Set(here.items.map((i) => i.id));
+      for (const r of rows) {
+        const id = r.id?.slice(0, 15);
+        if (!id || !want.has(id) || !r.box || r.box.disabled) continue;
+        if (!r.box.checked) { r.box.checked = true; r.box.dispatchEvent(new Event('change', { bubbles: true })); }
+        ticked.push({ id, r });
+      }
+      const found = new Set(ticked.map((t) => t.id));
+      notFound = here.items.filter((i) => !found.has(i.id));
+    }
+
+    if (auto && here) {
+      if (notFound.length) { q = cs.skipQueued(q, notFound.map((i) => i.id), 'Add listesinde yok, zaten change set\'te olabilir'); saveQueue(q); }
+      if (ticked.length) {
+        const btn = addSubmitButton(ticked[0].r.box.form);
+        if (!btn) { stopAuto('"Add To Change Set" butonu bulunamadı; işaretli satırlar için ona siz basın.', 'danger'); return; }
+        if ((q.steps ?? 0) >= MAX_STEPS) { stopAuto(`Güvenlik sınırı (${MAX_STEPS} adım) aşıldı.`, 'danger'); return; }
+        saveQueue({ ...q, steps: (q.steps ?? 0) + 1, lastSubmit: { prefix: here.prefix, ids: ticked.map((t) => t.id) } });
+        log('otomatik ekleme', `${here.type}: ${ticked.length}`);
+        queueEl.replaceChildren(h('div', { class: 'all-head' }, icon('plus', 13),
+          `Otomatik ekleniyor: ${ticked.length} ${here.type} · kalan ${q.items.length - ticked.length} bileşen`, h('span', { class: 'spacer' }), stopBtn()));
+        // A short pause so "Durdur" can still be pressed.
+        setTimeout(() => { if (readQueue()?.auto) btn.click(); }, 800);
+        return;
+      }
+      if (!q.items.length) { renderSummary(q); return; }
+    }
+    if ((auto || early) && !ticked.length) {
+      const target = cs.queueGroups(q).find((g) => g.prefix !== current && openable(g));
+      if (target && switchType(picker, target.prefix)) return;
+      if (auto && target) { stopAuto(`${target.type} türü açılamadı; türü elle seçin.`, 'danger'); return; }
+    }
+
+    const groupLine = (g) => {
+      const isHere = g.prefix === current;
+      return h('li', { class: isHere ? 'here' : '' },
+        h('span', { class: 'sftk-type-tag' }, g.type), h('b', {}, String(g.items.length)),
+        h('span', { class: 'names' }, g.items.slice(0, 4).map((i) => i.name).join(', ') + (g.items.length > 4 ? ` +${g.items.length - 4}` : '')),
+        h('span', { class: 'spacer' }),
+        isHere ? h('span', { class: 'tag ok' }, 'bu sayfada')
+          : openable(g) ? h('button', { class: 'btn ghost', type: 'button', onclick: () => { session.set(SWITCH_KEY, null); switchType(picker, g.prefix); } }, 'Bu türü aç')
+            : h('span', { class: 'tag', title: 'Tür listesinde bu tür bulunamadı; türü listeden elle seçin' }, 'elle seçin'));
+    };
+    const autoOn = q.auto;
+    queueEl.replaceChildren(
+      h('div', { class: 'all-head' }, icon('plus', 13), `${autoOn ? 'Otomatik ekleme' : 'Ekleme sırası'}: ${q.items.length} bileşen, ${groups.length} tür`,
+        h('span', { class: 'spacer' }),
+        autoOn ? stopBtn() : h('button', { class: 'btn', type: 'button', onclick: () => { saveQueue({ ...readQueue(), auto: true }); runQueue(); } }, 'Otomatik devam et'),
+        clearBtn()),
+      autoOn
+        ? h('div', { class: 'hint' }, 'Liste yükleniyor…')
+        : here
+          ? h('div', { class: `msg ${notFound.length ? 'warn' : 'ok'}` },
+            `${ticked.length} ${here.type} işaretlendi. Şimdi Salesforce'un "Add To Change Set" butonuna basın; change set sayfasından tekrar "Add"e geldiğinizde sıradaki tür açılır.`,
+            notFound.length ? ` Bu listede bulunamayan ${notFound.length}: ${notFound.slice(0, 6).map((i) => i.name).join(', ')}${notFound.length > 6 ? '…' : ''} (zaten change set'te olabilir).` : '')
+          : h('div', { class: 'msg warn' }, next ? 'Bu türde sırada bileşen yok. Aşağıdan sıradaki türü açın.' : 'Sıradaki türler bu sayfanın tür listesinde bulunamadı; türü Salesforce listesinden elle seçin.'),
+      h('ul', { class: 'all-list queue-list' }, groups.map(groupLine)),
+    );
+  }
+
+  /** Change set detail page: drops queued components that are now in the set and shows what is left. */
+  function renderQueueStatus() {
+    const q0 = readQueue();
+    if (!q0) { queueEl.replaceChildren(); return; }
+    let { queue, done, stalled } = cs.reconcileQueue(q0, rows.map((r) => r.id));
+    if (!queue.items.length) { renderSummary(queue); return; }
+    let warn = '';
+    if (stalled && queue.auto) {
+      queue = { ...queue, auto: false };
+      warn = `Salesforce son adımda (${q0.lastSubmit.ids.length} bileşen) hiçbir şey eklemedi; otomatik ekleme durduruldu. Add sayfasındaki hata mesajını kontrol edin veya "Tanı"yı iletin.`;
+    }
+    saveQueue(queue);
+    queueEl.replaceChildren(
+      warn ? h('div', { class: 'msg danger' }, warn) : '',
+      h('div', { class: 'all-head' }, icon('plus', 13),
+        `${queue.auto ? 'Otomatik ekleme sürüyor' : 'Ekleme sırası'}: ${queue.items.length} bileşen kaldı${queue.added ? ` (${queue.added} eklendi)` : ''} · ${typesText(queue)}`,
+        h('span', { class: 'spacer' }),
+        queue.auto ? stopBtn() : h('button', { class: 'btn primary', type: 'button', onclick: () => { saveQueue({ ...readQueue(), auto: true }); goToAdd(); } }, 'Otomatik devam et'),
+        queue.auto ? '' : h('button', { class: 'btn', type: 'button', onclick: goToAdd }, 'Adım adım devam et'),
+        clearBtn()),
+    );
+    if (queue.auto) setTimeout(() => { if (readQueue()?.auto) goToAdd(); }, 900);
+    else if (done) log('ekleme sırası', `${done} eklendi`);
   }
 
   // --- Filter, sort -----------------------------------------------------------
@@ -700,6 +980,8 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     apply();
   }
 
+  // Add queue: open the next queued type right away (no need to wait for the info and other pages).
+  if (kind === 'add') runQueue({ early: true });
   const [, orgs] = await Promise.allSettled([loadInfo(rows), send({ type: 'orgs' })]);
   state.loading = false;
   if (!ids.length && rows.length) state.errors.push({ type: 'Satırlar', message: 'bileşen ID\'si okunamadı; arama ve sıralama çalışır, API adı ve karşılaştırma çalışmaz' });
@@ -708,6 +990,8 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   renderMessage();
   apply();
   if (paging.next) await loadOtherPages();
+  if (kind === 'add') runQueue(); // tick rows from the other pages too
+  if (kind === 'outbound') renderQueueStatus();
   return { rows, state };
 }
 

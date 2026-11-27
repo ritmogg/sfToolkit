@@ -124,3 +124,17 @@ select {
 .mono { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); cursor: copy; font-weight: 500; }
 .sftk-type-tag { display: inline-block; padding: 1px 7px; border-radius: 4px; background: #eef1f5; color: #3e444b; font-size: 11px; white-space: nowrap; }
 .tag.ok { background: var(--ok-soft); color: var(--ok); }
+
+/* Add queue */
+.queue:empty { display: none; }
+.queue { border-top: 1px solid var(--border); padding-top: 8px; }
+.queue .all-head { flex-wrap: wrap; }
+.queue .msg { margin-bottom: 6px; }
+.msg.ok { color: var(--ok); background: var(--ok-soft); padding: 6px 10px; border-radius: 6px; }
+.queue-list li { display: flex; align-items: center; gap: 8px; }
+.queue-list li.here { background: var(--brand-soft); }
+.queue-list .names { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+input.pick { margin: 0; cursor: pointer; }
+.btn.danger { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
+.confirm { border: 1px solid var(--brand); background: var(--brand-soft); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; }
+.confirm .row { margin-top: 4px; }

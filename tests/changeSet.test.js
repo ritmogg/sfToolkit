@@ -282,3 +282,69 @@ test('scanRows marks components already in the list and filters by modifier', ()
   assert.equal(text.split('\n')[1], "Apex Sınıfı\tA\tAyşe Işık\t2026-11-10\tChange set'te");
   assert.equal(text.split('\n')[2].split('\t')[4], 'Yok');
 });
+
+test('entityOptionFor / prefixOfOption map id prefixes to the add page type picker', async () => {
+  const { entityOptionFor, prefixOfOption } = await import('../src/content/changeSetData.js');
+  const options = [
+    { value: 'ApexClass', text: 'Apex Class' }, { value: 'FlowDefinition', text: 'Flow Definition' },
+    { value: 'CustomField', text: 'Custom Field' }, { value: 'x1', text: 'Permission Set' },
+  ];
+  assert.equal(entityOptionFor(options, '01p'), 'ApexClass');
+  assert.equal(entityOptionFor(options, '300'), 'FlowDefinition');
+  assert.equal(entityOptionFor(options, '0PS'), 'x1');
+  assert.equal(entityOptionFor(options, '0CP'), null);
+  assert.equal(entityOptionFor(options, 'zzz'), null);
+  assert.equal(prefixOfOption({ value: 'CustomField', text: 'Özel Alan' }), '00N');
+  assert.equal(prefixOfOption({ value: 'x1', text: 'permission set' }), '0PS');
+  assert.equal(prefixOfOption({ value: '', text: '--None--' }), null);
+});
+
+test('add queue: change set id, grouping and reconciling with the change set', async () => {
+  const { changeSetIdOf, makeQueue, queueGroups, reconcileQueue } = await import('../src/content/changeSetData.js');
+  assert.equal(changeSetIdOf('https://x/p/mfpkg/AddToPackageFromChangeMgmtUi?id=0A2A00000000001AAA&isdtp=p1'), '0A2A00000000001');
+  assert.equal(changeSetIdOf('https://x/00X?id=00XA00000000001'), null);
+  assert.equal(changeSetIdOf('nope'), null);
+  const q = makeQueue('0A2A00000000001', [
+    { id: '01pA00000000001AAA', type: 'Apex Sınıfı', name: 'A' },
+    { id: '300A00000000001AAA', type: 'Flow', name: 'F' },
+    { id: '01pA00000000002', type: 'Apex Sınıfı', name: 'B' },
+    { id: '01pA00000000001', type: 'Apex Sınıfı', name: 'A again' },
+    { id: 'bad', name: 'x' },
+  ]);
+  assert.deepEqual(q.items.map((i) => i.id), ['01pA00000000001', '300A00000000001', '01pA00000000002']);
+  assert.deepEqual(queueGroups(q).map((g) => [g.prefix, g.items.length]), [['01p', 2], ['300', 1]]);
+  const r = reconcileQueue(q, ['01pA00000000001AAA', null]);
+  assert.equal(r.done, 1);
+  assert.deepEqual(r.queue.items.map((i) => i.name), ['F', 'B']);
+  assert.equal(r.queue.cs, '0A2A00000000001');
+});
+
+test('changeSetIdFrom falls back to form actions, hidden inputs and links', async () => {
+  const { changeSetIdFrom } = await import('../src/content/changeSetData.js');
+  const page = 'https://x/p/mfpkg/AddToPackageFromChangeMgmtUi';
+  assert.equal(changeSetIdFrom(`${page}?id=0A2A00000000001AAA`, []), '0A2A00000000001');
+  assert.equal(changeSetIdFrom(page, ['/p/mfpkg/AddToPackageFromChangeMgmtUi?id=0A2A00000000002', 'x']), '0A2A00000000002');
+  assert.equal(changeSetIdFrom(page, [null, '0A2A00000000003AAA']), '0A2A00000000003');
+  assert.equal(changeSetIdFrom(page, ['javascript:srcUp(%27%2Fchangemgmt%2FoutboundChangeSetDetailPage.apexp%3Fid%3D0A2A00000000004%27)']), '0A2A00000000004');
+  assert.equal(changeSetIdFrom(page, ['/01pA00000000001', 'X0A2A00000000005']), null);
+});
+
+test('auto add: stalled submits, skipped items and the add button', async () => {
+  const { makeQueue, reconcileQueue, skipQueued, addButtonIndex } = await import('../src/content/changeSetData.js');
+  let q = makeQueue('*', [{ id: '01pA00000000001', type: 'Apex', name: 'A' }, { id: '01pA00000000002', type: 'Apex', name: 'B' }, { id: '0CPA00000000001', type: 'CP', name: 'C' }]);
+  q = { ...q, lastSubmit: { prefix: '01p', ids: ['01pA00000000001'] } };
+  let r = reconcileQueue(q, ['01pA00000000001AAA']);
+  assert.equal(r.stalled, false);
+  assert.equal(r.queue.added, 1);
+  assert.equal(r.queue.lastSubmit, null);
+  r = reconcileQueue({ ...r.queue, lastSubmit: { prefix: '01p', ids: ['01pA00000000002'] } }, ['01pA00000000001']);
+  assert.equal(r.stalled, true);
+  assert.equal(r.done, 0);
+  const s = skipQueued(r.queue, ['0CPA00000000001'], 'tür listede yok');
+  assert.deepEqual(s.items.map((i) => i.name), ['B']);
+  assert.deepEqual(s.skipped, [{ type: 'CP', name: 'C', reason: 'tür listede yok' }]);
+  assert.equal(addButtonIndex(['Cancel', ' Add To Change Set ']), 1);
+  assert.equal(addButtonIndex(['İptal', "Change Set'e Ekle"]), 1);
+  assert.equal(addButtonIndex(['Cancel', 'Add']), 1);
+  assert.equal(addButtonIndex(['Cancel', 'Remove']), -1);
+});

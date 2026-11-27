@@ -268,3 +268,139 @@ export function orgLabel(org, orgs) {
   const prefix = org.apiHost.split('.')[0];
   return `${name}${twins ? ` (${prefix})` : ''}${org.isSandbox ? ' · sandbox' : ''}`;
 }
+
+// --- Add queue: scan results picked on a change set page, added type by type on the add page ---
+
+/**
+ * Id prefix → names the add page's component type picker (entityType) may use for that type,
+ * as option value or text. Matched after normalisation (case, spaces, accents ignored).
+ */
+export const ENTITY_TYPES = {
+  '01p': ['ApexClass', 'Apex Class'],
+  '01q': ['ApexTrigger', 'Apex Trigger'],
+  '066': ['ApexPage', 'Visualforce Page'],
+  '099': ['ApexComponent', 'Visualforce Component'],
+  '081': ['StaticResource', 'Static Resource'],
+  '300': ['FlowDefinition', 'Flow Definition', 'Flow'],
+  '03d': ['ValidationRule', 'Validation Rule'],
+  '0PS': ['PermissionSet', 'Permission Set'],
+  '00X': ['EmailTemplate', 'Email Template'],
+  '00O': ['Report'],
+  '01Z': ['Dashboard'],
+  '101': ['ExternalString', 'CustomLabel', 'Custom Label'],
+  '0Rb': ['LightningComponentBundle', 'Lightning Web Component Bundle', 'Lightning Web Component'],
+  '0Ad': ['AuraDefinitionBundle', 'Aura Component Bundle', 'Lightning Component Bundle', 'Aura Component'],
+  '0M0': ['FlexiPage', 'Lightning Page'],
+  '01I': ['CustomObject', 'CustomEntityDefinition', 'Custom Object'],
+  '00N': ['CustomField', 'Custom Field', 'CustomFieldDefinition'],
+  '00h': ['Layout', 'Page Layout'],
+  '012': ['RecordType', 'Record Type'],
+  '00G': ['Group', 'Queue'],
+  '0PG': ['PermissionSetGroup', 'Permission Set Group'],
+  '0CP': ['CustomPermission', 'Custom Permission'],
+  '02u': ['CustomApplication', 'TabSet', 'App', 'Application', 'Custom Application'],
+  '0Nt': ['GlobalValueSet', 'GlobalPicklist', 'Global Value Set', 'Global Picklist'],
+  '01r': ['CustomTab', 'Tab', 'Custom Tab'],
+};
+
+const norm = (s) => fold(s).normalize('NFD').replace(/[^a-z0-9]/g, '');
+
+/** Value of the type picker option for a prefix ({value, text}[]), or null when the list doesn't offer it. */
+export function entityOptionFor(options, prefix) {
+  const want = (ENTITY_TYPES[prefix] ?? []).map(norm);
+  // Earlier candidates win (ApexClass before a loose "Flow"), value before text.
+  for (const w of want) {
+    const hit = options.find((o) => norm(o.value) === w) ?? options.find((o) => norm(o.text) === w);
+    if (hit) return hit.value;
+  }
+  return null;
+}
+
+/** Prefix of the type a picker option stands for, or null. */
+export function prefixOfOption(option) {
+  if (!option) return null;
+  const v = norm(option.value);
+  const t = norm(option.text);
+  for (const [prefix, names] of Object.entries(ENTITY_TYPES)) {
+    if (names.some((n) => norm(n) === v)) return prefix;
+  }
+  for (const [prefix, names] of Object.entries(ENTITY_TYPES)) {
+    if (names.some((n) => norm(n) === t)) return prefix;
+  }
+  return null;
+}
+
+/** 15-char change set id (0A2…) from a change set page URL, or null. */
+export function changeSetIdOf(url) {
+  let id = null;
+  try { id = new URL(url).searchParams.get('id'); } catch { return null; }
+  return id && /^0A2[a-zA-Z0-9]{12}(?:[a-zA-Z0-9]{3})?$/.test(id) ? id.slice(0, 15) : null;
+}
+
+/**
+ * Change set id from the page URL or, when the URL lost it (the add page's type picker is a
+ * POST form), from form actions, hidden inputs and links on the page. Null when none is found.
+ */
+export function changeSetIdFrom(url, candidates = []) {
+  const direct = changeSetIdOf(url);
+  if (direct) return direct;
+  for (const c of candidates) {
+    const text = String(c ?? '');
+    let decoded = text;
+    try { decoded = decodeURIComponent(text); } catch { /* keep raw */ }
+    const m = decoded.match(/(?:^|[^a-zA-Z0-9])(0A2[a-zA-Z0-9]{12})(?:[a-zA-Z0-9]{3})?(?![a-zA-Z0-9])/);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+/** Queue of picked components for one change set; only what the add page needs is kept. */
+export function makeQueue(csId, items) {
+  const seen = new Set();
+  const list = [];
+  for (const i of items) {
+    const id = String(i.id ?? '').slice(0, 15);
+    if (!ID_RE.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    list.push({ id, prefix: id.slice(0, 3), type: i.type ?? id.slice(0, 3), name: i.name ?? id });
+  }
+  return { cs: csId, items: list };
+}
+
+/** Queue items grouped by type, in the order they were picked. */
+export function queueGroups(queue) {
+  const groups = new Map();
+  for (const i of queue?.items ?? []) {
+    if (!groups.has(i.prefix)) groups.set(i.prefix, { prefix: i.prefix, type: i.type, items: [] });
+    groups.get(i.prefix).items.push(i);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * Drops queue items already in the change set (ids listed on its detail page) and counts them.
+ * stalled: the last automatic "Add To Change Set" added none of the rows it submitted.
+ */
+export function reconcileQueue(queue, listedIds) {
+  const here = new Set(listedIds.filter(Boolean).map((id) => String(id).slice(0, 15)));
+  const items = (queue?.items ?? []).filter((i) => !here.has(i.id));
+  const done = (queue?.items.length ?? 0) - items.length;
+  const sent = queue?.lastSubmit?.ids ?? [];
+  const stalled = sent.length > 0 && !sent.some((id) => here.has(id));
+  return { queue: { ...queue, items, added: (queue?.added ?? 0) + done, lastSubmit: null }, done, stalled };
+}
+
+/** Moves queue items out of the way (not on the add page, type not offered) and remembers why. */
+export function skipQueued(queue, ids, reason) {
+  const out = new Set(ids);
+  const skipped = (queue.items ?? []).filter((i) => out.has(i.id)).map((i) => ({ type: i.type, name: i.name, reason }));
+  return { ...queue, items: queue.items.filter((i) => !out.has(i.id)), skipped: [...(queue.skipped ?? []), ...skipped] };
+}
+
+/** The add page's own "Add To Change Set" submit button among the given {label} buttons (index), or -1. */
+export function addButtonIndex(labels) {
+  const norm2 = (s) => fold(s).replace(/\s+/g, ' ').trim();
+  const list = labels.map(norm2);
+  const exact = list.findIndex((l) => /add to (the )?change set|change set'?e ekle|değişiklik kümesine ekle/.test(l));
+  return exact >= 0 ? exact : list.findIndex((l) => /^(add|ekle)$/.test(l));
+}
