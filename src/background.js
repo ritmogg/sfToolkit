@@ -2,6 +2,8 @@
 // (content scripts can't call the Salesforce API with the session themselves).
 import { SalesforceClient, getSession, listSessions } from './lib/sfApi.js';
 import { openLoginAs } from './lib/loginAs.js';
+import { dataWrite } from './lib/toolingWrite.js';
+import { checkUpdate, updateBody, resultError } from './lib/recordEdit.js';
 import { componentInfo, compareComponents, changedBetween } from './lib/changeSet.js';
 import { classicTemplates } from './lib/emailTemplates.js';
 import { flowEmailAlerts } from './lib/flowEmailAlerts.js';
@@ -9,7 +11,7 @@ import { loadSource, SOURCE_NAMES } from './lib/quickSearch.js';
 import { SHORTCUT_SETTINGS_URL, SHORTCUTS } from './lib/shortcuts.js';
 
 // Read-only client methods the panel may call.
-const READ_METHODS = new Set(['query', 'describeGlobal', 'describe', 'orgInfo', 'currentUser', 'limits', 'getRecord', 'sobjectForId', 'pageStructure', 'flexiPageMetadata', 'recordLayout', 'toolingQuery', 'toolingRecord', 'clearCache']);
+const READ_METHODS = new Set(['query', 'describeGlobal', 'describe', 'orgInfo', 'currentUser', 'limits', 'getRecord', 'sobjectForId', 'pageStructure', 'flexiPageMetadata', 'recordLayout', 'toolingQuery', 'toolingRecord', 'clearCache', 'picklistValues']);
 
 const clients = new Map();
 async function clientFor(host) {
@@ -73,6 +75,22 @@ async function handle(msg, host, tab) {
     case 'flowEmailAlerts':
       // Read-only: the open flow's email alert actions and their templates (Flow Builder button).
       return flowEmailAlerts(await clientFor(host), String(msg.flowId ?? ''));
+    case 'recordUpdate': {
+      // İstisna 10: one record's changed fields, confirmed in the panel (diff + org). Re-checked
+      // here against a fresh describe and the record's current SystemModstamp before the PATCH.
+      const client = await clientFor(host);
+      client.clearCache();
+      const req = { sobject: String(msg.sobject ?? ''), id: String(msg.id ?? ''), values: msg.values ?? {}, loadedStamp: msg.loadedStamp };
+      const [describe, current] = await Promise.all([
+        client.describe(req.sobject).catch(() => null),
+        client.getRecord(req.sobject, req.id).catch(() => null),
+      ]);
+      const problem = checkUpdate(req, describe, current);
+      if (problem) throw new Error(problem);
+      const err = resultError(await dataWrite(client, 'PATCH', 'composite/sobjects', updateBody(req.sobject, req.id, req.values)));
+      if (err) throw new Error(err);
+      return true;
+    }
     case 'loginAs':
       // Confirmed in the panel (org, user, prod warning) before this message is sent.
       await openLoginAs(await getSession(host), msg.userId, { incognito: msg.incognito });

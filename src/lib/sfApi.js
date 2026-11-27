@@ -220,6 +220,12 @@ export class SalesforceClient {
     return this.rest(`/sobjects/${sobject}/${id}`);
   }
 
+  /** Picklist values (with dependencies) for one record type, as Lightning shows them. */
+  picklistValues(sobject, recordTypeId) {
+    if (!/^\w+$/.test(sobject) || !/^012[a-zA-Z0-9]{12}(?:[a-zA-Z0-9]{3})?$/.test(recordTypeId)) return Promise.reject(new Error('Geçersiz nesne ya da kayıt tipi.'));
+    return this.cached(`picklists:${sobject}:${recordTypeId}`, () => this.rest(`/ui-api/object-info/${sobject}/picklist-values/${recordTypeId}`));
+  }
+
   limits() {
     return this.rest('/limits/');
   }

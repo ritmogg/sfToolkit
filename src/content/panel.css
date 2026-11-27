@@ -456,3 +456,41 @@ mark { background: #ffe58a; color: #16181b; border-radius: 2px; padding: 0 1px; 
 .lf-tag { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
 .lf-tag.exact { color: var(--ok, #2e844a); }
 .lf-value { font-size: 12.5px; overflow-wrap: anywhere; }
+
+/* Record edit (İstisna 10) */
+.field-tools { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; max-width: 72%; }
+.field-tools .api { max-width: none; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.field-head:has(.field-tools) .field-label { min-width: 0; }
+.field .edit-btn { opacity: .35; color: var(--muted); }
+.field:hover .edit-btn, .field .edit-btn:focus-visible { opacity: 1; }
+.field.editing { background: var(--surface); }
+.field.editing.changed { box-shadow: inset 3px 0 0 var(--brand); }
+.field.editing.invalid { box-shadow: inset 3px 0 0 var(--danger); }
+.field .req { color: var(--danger); }
+.edit-input { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
+.edit-input:focus { outline: none; border-color: var(--brand); }
+textarea.edit-input { resize: vertical; }
+.edit-check { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 13px; cursor: pointer; }
+.edit-msg { font-size: 11.5px; color: var(--danger); white-space: pre-wrap; }
+.edit-msg:empty { display: none; }
+.edit-bar { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; padding: 10px 12px; border: 1px solid var(--brand); border-radius: 12px; background: var(--bg); box-shadow: 0 -6px 18px rgba(0, 0, 0, .18); }
+.edit-bar.hidden { display: none; }
+.edit-count { flex: 1; font-weight: 600; font-size: 12.5px; }
+.edit-err { color: var(--danger); }
+.edit-confirm { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.edit-org { display: flex; align-items: center; gap: 6px; font-size: 12.5px; flex-wrap: wrap; }
+.edit-warn { display: flex; gap: 6px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; background: var(--danger-soft); color: var(--danger); font-size: 12px; font-weight: 600; }
+.edit-diff { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.edit-diff li { display: flex; flex-direction: column; gap: 1px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.edit-change { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.edit-change .arrow { color: var(--muted); }
+.edit-diff .from { color: var(--muted); text-decoration: line-through; word-break: break-word; }
+.edit-diff .to { font-weight: 600; word-break: break-word; }
+.edit-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.edit-reload { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; padding: 8px 10px; border-radius: 10px; background: var(--surface); font-size: 12.5px; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.edit-note { font-size: 11.5px; }
+.edit-multi { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; max-height: 180px; overflow: auto; padding: 4px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+.edit-multi label { display: flex; align-items: center; gap: 6px; padding: 3px 2px; font-size: 13px; cursor: pointer; border-radius: 4px; }
+.edit-multi label:hover { background: var(--surface); }
+.edit-bar-err { width: 100%; }

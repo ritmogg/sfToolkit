@@ -15,6 +15,7 @@ import * as fav from './faviconData.js';
 import { drawIcon, getSetting, saveSetting } from './favicon.js';
 import { userQuery, canLoginAs, profileSetupUrl, roleSetupUrl } from '../lib/users.js';
 import { toApiHost } from '../lib/sfApi.js';
+import * as edit from '../lib/recordEdit.js';
 import { createPalette } from '../ui/commandPalette.js';
 import { objectPageUrl, setupUrl } from '../lib/quickSearch.js';
 import { detectPlatform, shortcutFor, comboLabel, isTypingTarget, deepActiveElement, SHORTCUTS } from '../lib/shortcuts.js';
@@ -93,6 +94,9 @@ export async function start() {
     me: null,
     sobjects: null,
     records: new Map(), // recordId -> Promise<{describe, record}>
+    edit: null, // {recordId, inputs, open:Set, stamp} while fields are being edited
+    savedHint: null,
+    picklistUi: new Map(), // `${sobject}:${recordTypeId}` → UI API picklistFieldValues (or null) // record Id just saved from the panel (offer a page reload)
     expanded: null,
     automation: null,
     confirm: null,
@@ -162,6 +166,7 @@ export async function start() {
       // Lightning never reloads the page: re-read records so edits made meanwhile show up.
       state.records.clear();
       state.sobjects = null;
+      state.savedHint = null;
       loadOrg();
       render();
       setTimeout(() => input.focus(), 180);
@@ -286,9 +291,12 @@ export async function start() {
       const urls = data.objectUrls(sobject);
       const apiOn = store.get(STORE.apiNames) === '1';
       const onThisPage = !inspected;
+      if (state.edit && state.edit.recordId !== record.Id) state.edit = null;
+      const ec = editContext(sobject, describe, record);
       const setMode = (m) => { state.fieldMode = m; store.set(STORE.fieldMode, m); render(); };
       return [
         nav,
+        onThisPage && state.savedHint === record.Id ? reloadHint() : '',
         h('div', { class: 'hero' },
           h('div', { class: 'hero-kicker' }, describe.label, ' · ', h('code', { onclick: () => copy(sobject) }, sobject)),
           h('div', { class: 'hero-title' }, data.recordTitle(describe, record)),
@@ -315,7 +323,8 @@ export async function start() {
               h('button', { class: state.fieldMode === m ? 'active' : '', onclick: () => setMode(m) }, label, h('span', {}, counts[m])))),
             state.q.trim() && !data.looksLikeId(state.q.trim()) ? h('span', { class: 'match-count' }, `${rows.length} eşleşme`) : '',
             h('button', { class: 'icon-btn', title: 'Tüm alanları JSON olarak kopyala', onclick: () => copy(JSON.stringify(record, null, 2), 'kaydın JSON\'u') }, icon('copy', 15))),
-          h('div', { class: 'fields' }, rows.length ? rows.map((r) => fieldRow(r)) : h('div', { class: 'muted pad' }, 'Eşleşen alan yok.'))),
+          h('div', { class: 'fields' }, rows.length ? rows.map((r) => fieldRow(r, ec)) : h('div', { class: 'muted pad' }, 'Eşleşen alan yok.')),
+          ec.bar),
       ];
     });
   }
@@ -471,7 +480,9 @@ export async function start() {
   }
   if (overlayState.marking) setMarking(true);
 
-  function fieldRow(r) {
+  function fieldRow(r, ec) {
+    const field = ec?.fields.get(r.name);
+    if (field && ec.editing(r.name)) return editRow(r, field, ec);
     let value;
     if (r.ref) {
       value = h('div', { class: 'field-value ref' },
@@ -483,12 +494,194 @@ export async function start() {
       value = h('div', { class: `field-value${r.value ? ' copyable' : ' none'}`, title: r.value ? `${r.value}\n\nKopyalamak için tıklayın` : '',
         onclick: () => r.value && copy(r.value, r.label) }, r.value ? hl(r.value) : '—');
     }
-    return h('div', { class: 'field' },
+    const why = field ? edit.notEditableReason(field) : 'x';
+    const row = h('div', { class: 'field' },
       h('div', { class: 'field-head' },
         h('span', { class: 'field-label', title: r.type }, hl(r.label), r.custom ? h('span', { class: 'dot', title: 'Custom alan' }) : ''),
-        h('code', { class: 'api', title: `${r.type} · API adını kopyala`, onclick: () => copy(r.name) }, hl(r.name))),
+        h('span', { class: 'field-tools' },
+          why ? '' : h('button', { class: 'icon-btn tiny edit-btn', title: 'Bu alanı düzenle', 'aria-label': `${r.label} alanını düzenle`,
+            onclick: async () => {
+              if (edit.isPicklist(field)) await ec.loadPicklists();
+              ec.start(r.name);
+              const next = fieldRow(r, ec);
+              row.replaceWith(next);
+              next.querySelector('input:not([type=checkbox]), textarea, select, input')?.focus();
+            } }, icon('edit', 13)),
+          h('code', { class: 'api', title: `${r.type} · API adını kopyala`, onclick: () => copy(r.name) }, hl(r.name)))),
       value);
+    return row;
   }
+
+  // --- Record edit (İstisna 10): pencil → input, changes collect in a save bar, confirm, one PATCH.
+  function editContext(sobject, describe, record) {
+    const uiKey = `${sobject}:${record.RecordTypeId || ''}`;
+    const fields = new Map(describe.fields.map((f) => [f.name, f]));
+    const ed = () => (state.edit ??= { recordId: record.Id, inputs: {}, open: new Set(), stamp: edit.recordStamp(record) });
+    const bar = h('div', { class: 'edit-bar hidden' });
+    const ec = {
+      fields, record, bar,
+      editing: (name) => Boolean(state.edit?.open.has(name)),
+      input: (name) => state.edit?.inputs[name],
+      start(name) { const e = ed(); e.open.add(name); if (!(name in e.inputs)) e.inputs[name] = edit.toInput(fields.get(name), record[name]); updateBar(); },
+      set(name, value) { ed().inputs[name] = value; updateBar(); refreshDependents(name); },
+      cancel(name) { if (!state.edit) return; state.edit.open.delete(name); delete state.edit.inputs[name]; if (!state.edit.open.size) state.edit = null; updateBar(); refreshDependents(name); },
+      changes: () => edit.buildChanges(describe.fields, record, state.edit?.inputs, allowed()),
+      refresh: () => updateBar(),
+      rows: new Map(), // field name → { r, el } of open edit rows (to redraw dependent picklists)
+      /** UI API picklist values for this record's record type (null = use describe). */
+      ui: state.picklistUi.get(uiKey) ?? null,
+      async loadPicklists() {
+        if (!state.picklistUi.has(uiKey)) {
+          const res = await api('picklistValues', sobject, record.RecordTypeId || edit.MASTER_RECORD_TYPE).catch(() => null);
+          state.picklistUi.set(uiKey, res?.picklistFieldValues ?? null);
+        }
+        ec.ui = state.picklistUi.get(uiKey);
+      },
+      /** Current value of a field: the edited input if open, else the record's. */
+      valueOf(name) {
+        const f = fields.get(name);
+        if (!f || !(name in (state.edit?.inputs ?? {}))) return record[name] ?? null;
+        const parsed = edit.parseInput(f, state.edit.inputs[name]);
+        return parsed.error ? null : parsed.value;
+      },
+      optionsFor: (f) => edit.picklistOptions(f, ec.ui?.[f.name], f.controllerName ? ec.valueOf(f.controllerName) : null),
+    };
+    function allowed() {
+      const out = {};
+      const edited = state.edit?.inputs ?? {};
+      for (const f of describe.fields) {
+        // Open picklists, and dependents of a field being edited (their value may stop fitting).
+        if (!edit.isPicklist(f) || !(f.name in edited || (f.controllerName && f.controllerName in edited))) continue;
+        out[f.name] = ec.optionsFor(f).options.map((o) => o.value);
+      }
+      return out;
+    }
+    function refreshDependents(name) {
+      for (const [dep, { r, el }] of ec.rows) {
+        if (fields.get(dep)?.controllerName !== name || !el.isConnected) continue;
+        const next = fieldRow(r, ec);
+        el.replaceWith(next);
+      }
+    }
+    function updateBar() {
+      if (!state.edit?.open.size) { bar.classList.add('hidden'); return bar.replaceChildren(); }
+      const { changes, errors } = ec.changes();
+      bar.classList.remove('hidden');
+      bar.replaceChildren(
+        h('span', { class: 'edit-count' }, changes.length ? `${changes.length} değişiklik` : 'Değişiklik yok', errors.length ? h('span', { class: 'edit-err' }, ` · ${errors.length} hatalı`) : ''),
+        h('button', { class: 'btn ghost', onclick: () => { state.edit = null; render(); } }, 'Vazgeç'),
+        h('button', { class: 'btn primary', disabled: !changes.length || errors.length > 0, onclick: () => confirmSave(sobject, record, ec) }, icon('check', 15), 'Kaydet'),
+        // Errors of fields that aren't open (e.g. a dependent picklist) have no row to show them.
+        ...errors.filter((e) => !state.edit.open.has(e.name)).map((e) => h('div', { class: 'edit-msg edit-bar-err' }, `${e.label}: ${e.error}`)));
+    }
+    updateBar();
+    return ec;
+  }
+
+  function editRow(r, field, ec) {
+    const err = h('div', { class: 'edit-msg' });
+    const check = (value) => {
+      const changed = value !== edit.toInput(field, ec.record[r.name]);
+      const res = { error: ec.changes().errors.find((e) => e.name === r.name)?.error };
+      err.textContent = res.error ?? '';
+      row.classList.toggle('changed', changed && !res.error);
+      row.classList.toggle('invalid', Boolean(res.error));
+    };
+    const onValue = (value) => { ec.set(r.name, value); check(value); };
+    const keys = (e) => { if (e.key === 'Escape') { e.stopPropagation(); cancel(); } };
+    const current = ec.input(r.name);
+    const kind = edit.EDIT_TYPES[field.type];
+    let control;
+    if (kind === 'checkbox') {
+      control = h('label', { class: 'edit-check' }, h('input', { type: 'checkbox', checked: current === true, onchange: (e) => onValue(e.target.checked), onkeydown: keys }), current === true ? 'Evet' : 'Hayır');
+      control.querySelector('input').addEventListener('change', (e) => { control.lastChild.textContent = e.target.checked ? 'Evet' : 'Hayır'; });
+    } else if (edit.isPicklist(field)) {
+      const { options, waitingFor } = ec.optionsFor(field);
+      const optText = (v) => (v.label && v.label !== v.value ? `${v.label} (${v.value})` : v.value);
+      const ctrl = field.controllerName ? ec.fields.get(field.controllerName) : null;
+      const note = waitingFor ? `Önce "${ctrl?.label ?? waitingFor}" alanına değer verin.`
+        : ctrl ? `"${ctrl.label}" değerine göre süzüldü.` : '';
+      if (field.type === 'picklist') {
+        const known = options.some((v) => v.value === current);
+        control = h('select', { class: 'edit-input', disabled: Boolean(waitingFor) && !current, onchange: (e) => onValue(e.target.value), onkeydown: keys },
+          h('option', { value: '' }, '— boş —'),
+          current && !known ? h('option', { value: current }, `${current} (geçerli değil)`) : '',
+          options.map((v) => h('option', { value: v.value }, optText(v))));
+        control.value = current ?? '';
+      } else {
+        const picked = new Set(String(current ?? '').split(';').filter(Boolean));
+        const extra = [...picked].filter((v) => !options.some((o) => o.value === v)).map((v) => ({ value: v, label: `${v} (geçerli değil)` }));
+        const all = [...options, ...extra];
+        const sync = () => onValue(all.filter((o) => picked.has(o.value)).map((o) => o.value).join(';'));
+        control = h('div', { class: 'edit-multi', onkeydown: keys }, all.length ? all.map((o) => h('label', {},
+          h('input', { type: 'checkbox', checked: picked.has(o.value), onchange: (e) => { e.target.checked ? picked.add(o.value) : picked.delete(o.value); sync(); } }),
+          h('span', {}, optText(o)))) : h('span', { class: 'muted' }, 'Seçilebilecek değer yok.'));
+      }
+      if (note) control = h('div', {}, control, h('div', { class: 'muted edit-note' }, note));
+    } else if (kind === 'textarea') {
+      control = h('textarea', { class: 'edit-input', rows: 3, oninput: (e) => onValue(e.target.value), onkeydown: keys });
+      control.value = current ?? '';
+    } else {
+      const type = kind === 'date' || kind === 'datetime-local' ? kind : 'text';
+      const hint = { number: field.type === 'int' ? 'Tam sayı' : 'Sayı (1234,56)', reference: '15/18 karakter ID' }[kind === 'number' ? 'number' : field.type]
+        ?? '';
+      control = h('input', { class: 'edit-input', type, placeholder: hint, inputmode: kind === 'number' ? 'decimal' : undefined, oninput: (e) => onValue(e.target.value), onkeydown: keys });
+      control.value = current ?? '';
+    }
+    const cancel = () => { ec.cancel(r.name); row.replaceWith(fieldRow(r, ec)); };
+    const row = h('div', { class: 'field editing' },
+      h('div', { class: 'field-head' },
+        h('span', { class: 'field-label', title: r.type }, r.label, field.nillable === false && field.type !== 'boolean' ? h('span', { class: 'req', title: 'Zorunlu' }, ' *') : ''),
+        h('span', { class: 'field-tools' },
+          h('button', { class: 'icon-btn tiny', title: 'Bu alandaki değişikliği geri al (Esc)', onclick: cancel }, icon('close', 13)),
+          h('code', { class: 'api' }, r.name))),
+      control, err);
+    check(current);
+    ec.rows.set(r.name, { r, el: row });
+    return row;
+  }
+
+  async function confirmSave(sobject, record, ec) {
+    const { changes, errors, values } = ec.changes();
+    if (errors.length || !changes.length) return;
+    await loadOrg();
+    const env = data.envOf(state.org);
+    const orgLabel = state.org?.Name ?? location.hostname;
+    const strict = env === 'prod' || env === 'unknown';
+    const shown = (c, v) => (v === null || v === '' ? '—' : data.formatValue(v, ec.fields.get(c.name)?.type));
+    const msg = h('div', { class: 'edit-msg' });
+    const typed = strict ? h('input', { class: 'edit-input', placeholder: orgLabel, oninput: () => { saveBtn.disabled = typed.value.trim() !== orgLabel; } }) : '';
+    const saveBtn = h('button', { class: `btn ${strict ? 'danger' : 'primary'}`, disabled: strict, onclick: async () => {
+      saveBtn.disabled = true;
+      msg.textContent = 'Kaydediliyor…';
+      try {
+        await send({ type: 'recordUpdate', sobject, id: record.Id, values, loadedStamp: state.edit?.stamp });
+        state.edit = null;
+        state.records.delete(record.Id);
+        toast(`Kaydedildi: ${changes.length} alan`);
+        state.savedHint = record.Id;
+        render();
+      } catch (err) {
+        msg.textContent = err.message;
+        saveBtn.disabled = strict && typed.value.trim() !== orgLabel;
+      }
+    } }, icon('check', 15), `${changes.length} alanı kaydet`);
+    ec.bar.replaceChildren(h('div', { class: 'edit-confirm' },
+      h('div', { class: 'edit-org' }, h('span', { class: `env ${env}` }, data.ENV_LABELS[env]), h('strong', {}, orgLabel), ' · ', h('code', {}, record.Id)),
+      strict ? h('div', { class: 'edit-warn' }, icon('alert', 14), env === 'prod' ? 'PRODUCTION org: kayıt gerçekten değişecek. Onaylamak için org adını yazın.' : 'Org türü bilinmiyor. Onaylamak için org adını yazın.') : '',
+      h('ul', { class: 'edit-diff' }, changes.map((c) => h('li', {},
+        h('span', { class: 'field-label' }, c.label),
+        h('span', { class: 'edit-change' }, h('span', { class: 'from' }, shown(c, c.from)), h('span', { class: 'arrow' }, '→'), h('span', { class: 'to' }, shown(c, c.to)))))),
+      h('div', { class: 'muted edit-note' }, 'Validation rule, trigger ve flow\'lar normal kayıttaki gibi çalışır.'),
+      typed,
+      msg,
+      h('div', { class: 'edit-actions' }, h('button', { class: 'btn ghost', onclick: () => ec.refresh() }, 'Geri dön'), saveBtn)));
+    typed && typed.focus();
+  }
+
+  /** Lightning keeps showing the old values until the record page reloads. */
+  const reloadHint = () => h('div', { class: 'edit-reload' }, h('span', {}, 'Kaydedildi. Sayfa eski değerleri gösteriyor olabilir.'),
+    h('button', { class: 'btn', onclick: () => location.reload() }, icon('history', 15), 'Sayfayı yenile'));
 
   function renderObjects() {
     body.replaceChildren(loading('Nesneler alınıyor…'));

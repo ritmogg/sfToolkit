@@ -43,6 +43,7 @@ const PATHS = {
   fx: 'M14 4h-2a2 2 0 0 0-2 2v12a2 2 0 0 1-2 2H6M7 10h7M15 12l5 6M20 12l-5 6',
   bug: 'M9 7a3 3 0 0 1 6 0v1H9zM7 9h10v5a5 5 0 0 1-10 0zM12 11v8M3 13h4M17 13h4M4 8l3 2M20 8l-3 2M4 19l3-2M20 19l-3-2',
   columns: 'M3 4h18v16H3zM9 4v16M15 4v16',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
 };
 
 export function icon(name, size = 18) {
