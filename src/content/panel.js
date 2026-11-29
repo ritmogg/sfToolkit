@@ -11,6 +11,9 @@ import * as data from './panelData.js';
 import * as apiNames from './apiNames.js';
 import * as pageInfo from './pageInfo.js';
 import { ruleView } from './ruleView.js';
+import { fieldWritersView } from './fieldWritersView.js';
+import { pageWeightCard } from './pageWeightView.js';
+import { userLensView } from './userLensView.js';
 import * as fav from './faviconData.js';
 import { drawIcon, getSetting, saveSetting } from './favicon.js';
 import { userQuery, canLoginAs, profileSetupUrl, roleSetupUrl } from '../lib/users.js';
@@ -102,7 +105,7 @@ export async function start() {
     confirm: null,
     inspect: [], // record ids opened from the panel (pasted id, lookup drill-down); last one is shown
     fieldMode: ['all', 'filled', 'custom'].includes(store.get(STORE.fieldMode)) ? store.get(STORE.fieldMode) : 'all',
-    pageView: store.get(STORE.pageView) === 'structure' ? 'structure' : 'fields',
+    pageView: ['structure', 'user'].includes(store.get(STORE.pageView)) ? store.get(STORE.pageView) : 'fields',
     seq: 0,
     selection: '', // last text the user selected on the page (for the label finder)
     labelText: '',
@@ -315,9 +318,10 @@ export async function start() {
         onThisPage ? h('div', { class: 'switch-card' },
           switchRow('Alan API adları', 'Etiketlerin yanında rozet; tıklayınca kopyalanır', apiOn, () => { store.set(STORE.apiNames, apiOn ? '0' : '1'); syncApiNames(); render(); }),
           switchRow('Bileşenleri işaretle', 'Sayfadaki her Lightning bileşenini çerçeve ve adıyla göster', overlayState.marking, () => { setMarking(!overlayState.marking); render(); })) : '',
-        h('div', { class: 'view-switch' }, [['fields', `Alanlar · ${counts.all}`], ['structure', 'Sayfa yapısı']].map(([v, label]) =>
+        h('div', { class: 'view-switch' }, [['fields', `Alanlar · ${counts.all}`], ['structure', 'Sayfa yapısı'], ['user', 'Kullanıcı gözüyle']].map(([v, label]) =>
           h('button', { class: state.pageView === v ? 'active' : '', onclick: () => { state.pageView = v; store.set(STORE.pageView, v); render(); } }, label))),
-        state.pageView === 'structure' ? structureView(sobject, record, onThisPage) : h('div', { class: 'section' },
+        state.pageView === 'structure' ? structureView(sobject, record, onThisPage)
+          : state.pageView === 'user' ? userLensView({ api, openApp, sobject, describe, record, root, go }) : h('div', { class: 'section' },
           h('div', { class: 'fields-bar' },
             h('div', { class: 'seg' }, [['all', 'Tümü'], ['filled', 'Dolu'], ['custom', 'Custom']].map(([m, label]) =>
               h('button', { class: state.fieldMode === m ? 'active' : '', onclick: () => setMode(m) }, label, h('span', {}, counts[m])))),
@@ -414,6 +418,7 @@ export async function start() {
 
       host.replaceChildren(
         h('div', { class: 'info-grid' }, pageCard, layoutCard),
+        pageWeightCard({ api, tree, layoutId: info.layout?.Id ?? null, recordId: record.Id, onThisPage, root }),
         h('div', { class: 'section-title' }, `Bileşenler · ${nodes.length || extra.length}`, onScreen.size ? ` · ${onScreen.size} ekranda` : ''),
         rows.length ? h('div', { class: 'comps' }, rows) : h('div', { class: 'muted pad' }, 'Bileşen bulunamadı.'),
         onThisPage ? h('small', { class: 'muted hint' }, 'Yeşil nokta: şu an ekranda. Üzerine gelince sayfada vurgulanır.') : '');
@@ -495,10 +500,20 @@ export async function start() {
         onclick: () => r.value && copy(r.value, r.label) }, r.value ? hl(r.value) : '—');
     }
     const why = field ? edit.notEditableReason(field) : 'x';
+    // "Bu alanı ne değiştiriyor?": flows, workflow, triggers and this record's history of the field.
+    const writers = h('div', { class: 'fw-host', hidden: true });
+    const writersBtn = field && !field.calculated && !field.autoNumber ? h('button', { class: 'icon-btn tiny edit-btn', title: 'Bu alanı ne değiştiriyor?', 'aria-label': `${r.label} alanını ne değiştiriyor?`, 'aria-expanded': 'false',
+      onclick: () => {
+        writers.hidden = !writers.hidden;
+        writersBtn.setAttribute('aria-expanded', String(!writers.hidden));
+        writersBtn.classList.toggle('on', !writers.hidden);
+        if (!writers.hidden && !writers.firstChild) fieldWritersView(writers, { api, sobject: ec.sobject, field, recordId: ec.record.Id, describe: ec.describe });
+      } }, icon('bolt', 13)) : '';
     const row = h('div', { class: 'field' },
       h('div', { class: 'field-head' },
         h('span', { class: 'field-label', title: r.type }, hl(r.label), r.custom ? h('span', { class: 'dot', title: 'Custom alan' }) : ''),
         h('span', { class: 'field-tools' },
+          writersBtn,
           why ? '' : h('button', { class: 'icon-btn tiny edit-btn', title: 'Bu alanı düzenle', 'aria-label': `${r.label} alanını düzenle`,
             onclick: async () => {
               if (edit.isPicklist(field)) await ec.loadPicklists();
@@ -508,7 +523,7 @@ export async function start() {
               next.querySelector('input:not([type=checkbox]), textarea, select, input')?.focus();
             } }, icon('edit', 13)),
           h('code', { class: 'api', title: `${r.type} · API adını kopyala`, onclick: () => copy(r.name) }, hl(r.name)))),
-      value);
+      value, writers);
     return row;
   }
 
@@ -519,7 +534,7 @@ export async function start() {
     const ed = () => (state.edit ??= { recordId: record.Id, inputs: {}, open: new Set(), stamp: edit.recordStamp(record) });
     const bar = h('div', { class: 'edit-bar hidden' });
     const ec = {
-      fields, record, bar,
+      sobject, describe, fields, record, bar,
       editing: (name) => Boolean(state.edit?.open.has(name)),
       input: (name) => state.edit?.inputs[name],
       start(name) { const e = ed(); e.open.add(name); if (!(name in e.inputs)) e.inputs[name] = edit.toInput(fields.get(name), record[name]); updateBar(); },
