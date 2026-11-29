@@ -79,6 +79,7 @@ export default {
             h('span', { class: 'spacer' }),
             button('Id kopyala', { iconName: 'copy', onClick: () => copyText(rec.Id) }),
             h('a', { class: 'btn2', href: `#/recordCompare?a=${encodeURIComponent(`${ctx.session.apiHost}|${rec.Id}`)}`, title: 'Bu kaydı başka bir kayıtla (aynı ya da başka org) karşılaştır' }, icon('compare', 16), 'Karşılaştır'),
+            h('a', { class: 'btn2', href: `#/similar?id=${rec.Id}`, title: 'Bu kaydın olası kopyalarını bul' }, icon('search', 16), 'Benzer kayıtlar'),
             h('a', { class: 'btn2', href: ctx.client.orgUrl(`/${rec.Id}`), target: '_blank', rel: 'noopener' }, icon('external', 16), 'Salesforce\'ta aç')),
           h('div', { class: 'stats' },
             h('div', { class: 'mini-stat' }, h('strong', {}, describe.fields.length), h('span', { class: 'muted' }, 'alan')),

@@ -1,0 +1,27 @@
+/* E-posta Şablonu Önizleme */
+.ep { min-width: 0; }
+.ep-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ep-field .combo { width: 100%; }
+.ep-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ep-id { width: 100%; font-size: 12px; }
+.ep-tinfo { flex-wrap: wrap; gap: 6px; min-height: 22px; }
+.ep-picker .search { min-width: 220px; }
+.ep-results { display: flex; flex-wrap: wrap; gap: 6px; }
+.ep-rec { display: flex; align-items: center; text-align: left; max-width: 280px; padding: 6px 10px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; }
+.ep-rec:hover { border-color: var(--brand); background: var(--hover); }
+.ep-rec .cell-2 { min-width: 0; }
+.ep-rec strong, .ep-rec small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.ep-subject { display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid var(--border); word-break: break-word; }
+.ep-frame { width: 100%; height: 560px; border: 1px solid var(--border); border-radius: 8px; background: #fff; resize: vertical; display: block; }
+.ep-text { white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.55; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.ep-raw { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12px; margin: 0; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); max-height: 560px; overflow: auto; }
+.ep mark.ep-miss { background: var(--del-bg); color: var(--del); outline: 1px dashed var(--del); border-radius: 2px; padding: 0 2px; }
+.ep mark.ep-empty { background: var(--mod-bg); color: var(--mod); outline: 1px dashed var(--mod); border-radius: 2px; padding: 0 2px; }
+.ep .ep-val { background: var(--add-bg); border-radius: 2px; }
+.ep-all summary { cursor: pointer; font-weight: 600; }
+.ep-all .table-wrap { margin-top: 10px; }
+@media (max-width: 800px) { .ep-grid { grid-template-columns: minmax(0, 1fr); } }
+.ep > *, .ep .stack > *, .ep .card { min-width: 0; }
