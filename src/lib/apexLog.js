@@ -102,6 +102,7 @@ export function parseLog(text) {
   const errors = [];
   const limits = new Map();
   let depth = 0;
+  let orphanEnds = 0; // END events whose BEGIN is not in the log (cut off at the start)
 
   for (let i = 0; i < events.length; i++) {
     const ev = events[i];
@@ -119,13 +120,18 @@ export function parseLog(text) {
       const begin = END_TO_BEGIN[ev.type];
       const at = stack.findLastIndex((n) => n.type === begin);
       if (at > 0) {
-        while (stack.length > at + 1) stack.pop().end ??= ev.ns; // close anything left open inside
+        while (stack.length > at + 1) { // close anything left open inside
+          const open = stack.pop();
+          if (open.end == null) { open.end = ev.ns; open.unclosed = true; }
+        }
         const node = stack.pop();
         node.end = ev.ns;
         if (node.kind === 'soql') {
           const q = soql.findLast((s) => s.node === node);
           q.rows = Number(ev.parts.find((p) => p.startsWith('Rows:'))?.slice(5) ?? NaN);
         }
+      } else {
+        orphanEnds++;
       }
     }
     ev.depth = stack.length - 1;
@@ -145,7 +151,10 @@ export function parseLog(text) {
     }
   }
   // Unclosed nodes end with the log.
-  const closeAll = (n) => { n.end ??= root.end; n.children.forEach(closeAll); };
+  const closeAll = (n) => {
+    if (n.end == null) { n.end = root.end; n.unclosed = true; }
+    n.children.forEach(closeAll);
+  };
   closeAll(root);
   const countUp = (n) => {
     for (const c of n.children) {
@@ -172,6 +181,9 @@ export function parseLog(text) {
     limits: [...limits].map(([ns, items]) => ({ ns, items })),
     duration: root.end - root.start,
     maxDepth: depth,
+    orphanEnds,
+    // Salesforce cuts logs over the size limit; unclosed units are the other tell-tale.
+    truncated: /MAXIMUM DEBUG LOG SIZE REACHED|\*\*\* Skipped \d+ bytes of detailed log/.test(text ?? '') || stack.length > 1,
   };
 }
 

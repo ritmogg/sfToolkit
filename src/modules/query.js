@@ -3,6 +3,7 @@ import { icon } from '../ui/icons.js';
 import { button, segmented, toggle, searchInput, errorBox, emptyState, loading, pill, copyText, downloadText, iconButton, toast } from '../ui/components.js';
 import { dataTable } from '../ui/table.js';
 import { toTable, toDelimited, cellText, looksLikeId } from '../lib/records.js';
+import { formatPlans, planSummary, planNotes, PLAN_HELP } from '../lib/queryPlan.js';
 import { soqlContext, rank, fold, fieldCandidates, keywordCandidates, valueCandidates, resolvePath, childObject } from '../lib/soqlComplete.js';
 
 const HISTORY_KEY = 'sft.queryHistory';
@@ -421,6 +422,7 @@ export default {
     });
     let modeCtl = mode();
     const runBtn = button('Çalıştır', { kind: 'primary', iconName: 'play', onClick: () => run() });
+    const planBtn = button('Plan', { iconName: 'gauge', title: 'Sorgu planı: Salesforce sorguyu nasıl çalıştırır (index / tablo taraması). Sorgu çalıştırılmaz.', onClick: () => explainPlan() });
 
     // Schema helper
     const objSearch = h('input', { class: 'input', type: 'search', placeholder: 'Nesne ara…', 'aria-label': 'Nesne ara' });
@@ -444,7 +446,7 @@ export default {
             h('span', { class: 'muted kbd-hint', title: 'Mac\'te Control + Boşluk (⌘ + Boşluk Spotlight\'tır)' }, h('kbd', {}, 'Ctrl'), h('kbd', {}, 'Space'), ' öneriler'),
             h('span', { class: 'spacer' }),
             h('div', { class: 'popover-anchor saved-anchor' }, savedBtn, savedMenu),
-            h('div', { class: 'popover-anchor' }, historyBtn, historyMenu), runBtn)),
+            h('div', { class: 'popover-anchor' }, historyBtn, historyMenu), planBtn, runBtn)),
         h('div', { class: 'card results-card' },
           h('div', { class: 'card-head' }, h('div', { class: 'row' }, h('h3', {}, 'Sonuçlar'), meta), exportBar),
           results)),
@@ -571,6 +573,52 @@ export default {
       }
     }
 
+    // Query plan (GET ?explain=): data API only, the query itself is not run.
+    async function explainPlan() {
+      const soql = textarea.value.trim();
+      if (!soql) return;
+      if (state.tooling) {
+        toast('Sorgu planı yalnızca SOQL (veri) sorgularında kullanılabilir', 'error');
+        return;
+      }
+      planBtn.disabled = true;
+      state.table = null;
+      exportBar.hidden = true;
+      meta.replaceChildren();
+      results.replaceChildren(loading('Sorgu planı alınıyor…'));
+      try {
+        const rows = formatPlans(await ctx.client.explain(soql));
+        const sum = planSummary(rows);
+        const notes = planNotes(rows);
+        meta.replaceChildren(pill('Sorgu planı', 'info'), h('span', { class: 'muted' }, `${rows.length} plan`));
+        results.replaceChildren(h('div', { class: 'qp' },
+          h('div', { class: `qp-summary ${sum.tone}` }, icon(sum.tone === 'ok' ? 'check' : 'alert', 18),
+            h('div', {}, h('strong', {}, sum.title), h('p', {}, sum.text))),
+          rows.length ? dataTable({
+            rows, pageSize: 50,
+            rowClass: (r) => (r.chosen ? 'qp-chosen' : ''),
+            columns: [
+              { key: 'operation', label: 'Önde gelen işlem', value: (r) => r.operationLabel, render: (r) => h('div', { class: 'cell-2' },
+                h('span', {}, r.operationLabel, r.chosen ? h('small', { class: 'qp-used' }, ' · kullanılan') : ''), h('small', { class: 'mono muted' }, r.operation)) },
+              { key: 'cost', label: 'Göreli maliyet', num: true, render: (r) => h('span', { class: `qp-cost ${r.verdict.tone}` }, r.costText) },
+              { key: 'verdict', label: 'Değerlendirme', value: (r) => r.verdict.label, render: (r) => pill(r.verdict.label, r.verdict.tone) },
+              { key: 'cardinality', label: 'Kardinalite', num: true, render: (r) => (Number.isFinite(r.cardinality) ? r.cardinality.toLocaleString('tr-TR') : '—') },
+              { key: 'sObjectCardinality', label: 'sObject kardinalitesi', num: true, render: (r) => (Number.isFinite(r.sObjectCardinality) ? r.sObjectCardinality.toLocaleString('tr-TR') : '—') },
+              { key: 'sobject', label: 'Nesne', render: (r) => h('span', { class: 'mono' }, r.sobject) },
+              { key: 'fields', label: 'Index alanları', value: (r) => r.fields.join(', '), render: (r) => (r.fields.length ? h('span', { class: 'mono' }, r.fields.join(', ')) : '') },
+            ],
+          }) : '',
+          notes.length ? h('div', { class: 'qp-notes' }, h('h4', {}, 'Salesforce notları'),
+            h('ul', {}, notes.map((n) => h('li', {}, h('span', {}, n.description),
+              n.fields.length || n.table ? h('small', { class: 'mono muted' }, ` — ${[n.table, n.fields.join(', ')].filter(Boolean).join(': ')}`) : '')))) : '',
+          h('ul', { class: 'qp-help muted small' }, PLAN_HELP.map((t) => h('li', {}, t)))));
+      } catch (err) {
+        results.replaceChildren(h('div', { class: 'card-pad' }, errorBox(err)));
+      } finally {
+        planBtn.disabled = false;
+      }
+    }
+
     function filteredRows() {
       const { rows, columns } = state.table;
       if (!state.filter) return rows;
@@ -613,7 +661,8 @@ export default {
     }
 
     loadObjects();
-    if (ctx.params.get('q')) run();
+    if (ctx.params.get('q') && ctx.params.get('plan') === '1') explainPlan();
+    else if (ctx.params.get('q')) run();
     return () => document.removeEventListener('click', closeMenu);
   },
 };

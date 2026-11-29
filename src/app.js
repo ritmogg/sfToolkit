@@ -36,14 +36,15 @@ import changes from './modules/changes.js';
 import recordCompare from './modules/recordCompare.js';
 import picklists from './modules/picklists.js';
 import errorFinder from './modules/errorFinder.js';
+import coverage from './modules/coverage.js';
 
-const MODULES = Object.fromEntries([home, query, record, recordCompare, dataImport, seed, flows, flowDiff, flowCleanup, flowErrors, formulas, picklists, labels, automation, whereUsed, unused, access, sharing, perms, orgCompare, changes, limits, users, permAssign, auditTrail, health, jobs, logs, errorFinder, api].map((m) => [m.id, m]));
+const MODULES = Object.fromEntries([home, query, record, recordCompare, dataImport, seed, flows, flowDiff, flowCleanup, flowErrors, formulas, picklists, labels, automation, whereUsed, unused, access, sharing, perms, orgCompare, changes, limits, users, permAssign, auditTrail, health, jobs, logs, coverage, errorFinder, api].map((m) => [m.id, m]));
 const NAV = [
   { title: null, items: ['home'] },
   { title: 'Veri', items: ['query', 'record', 'recordCompare', 'dataImport', 'seed'] },
   { title: 'Metadata', items: ['flows', 'flowCleanup', 'flowErrors', 'formulas', 'picklists', 'labels', 'automation', 'whereUsed', 'unused'] },
   { title: 'Karşılaştırma', items: ['perms', 'orgCompare', 'changes'] },
-  { title: 'Geliştirici', items: ['logs', 'errorFinder', 'api'] },
+  { title: 'Geliştirici', items: ['logs', 'coverage', 'errorFinder', 'api'] },
   { title: 'Org', items: ['users', 'permAssign', 'access', 'sharing', 'auditTrail', 'health', 'jobs', 'limits'] },
 ];
 

@@ -36,3 +36,22 @@
 .card-foot:has(.saved-anchor) { position: relative; }
 .popover-anchor.saved-anchor { position: static; }
 .saved-pop { right: 16px; width: min(600px, calc(100% - 32px)); }
+
+.export-bar[hidden] { display: none; }
+
+/* Sorgu planı */
+.qp { display: grid; gap: 14px; padding: 14px 16px 16px; }
+.qp-summary { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); }
+.qp-summary p { margin: 2px 0 0; font-size: 13px; color: var(--text); }
+.qp-summary.ok { background: var(--add-bg); border-color: transparent; color: var(--add); }
+.qp-summary.warn { background: var(--mod-bg); border-color: transparent; color: var(--mod); }
+.qp-summary.danger { background: var(--del-bg); border-color: transparent; color: var(--del); }
+.qp-summary .icon { flex: none; margin-top: 2px; }
+tr.qp-chosen > td:first-child { box-shadow: inset 3px 0 0 var(--brand); }
+.qp-used { color: var(--brand); font-weight: 600; }
+.qp-cost { font-weight: 700; }
+.qp-cost.ok { color: var(--add); }
+.qp-cost.warn { color: var(--mod); }
+.qp-cost.danger { color: var(--del); }
+.qp-notes h4 { margin: 0 0 6px; font-size: 13px; }
+.qp-notes ul, .qp-help { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 12.5px; }

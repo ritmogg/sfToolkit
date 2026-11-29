@@ -181,6 +181,7 @@ export const TOOLKIT_MODULES = [
   ['jobs', 'Zamanlanmış İşler', 'calendar', 'scheduled jobs|batch|cron'],
   ['logs', 'Debug Loglar', 'bug', 'debug log|apex log|trace flag'],
   ['errorFinder', 'Hata Çözücü', 'search', 'error message|hata mesajı|validation hatası|nereden geliyor|exception'],
+  ['coverage', 'Test Kapsamı', 'check', 'code coverage|test coverage|kod kapsamı|apex test'],
   ['api', 'REST Explorer', 'code', 'rest api|explorer'],
 ];
 
