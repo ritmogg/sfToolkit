@@ -1105,7 +1105,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     const added = [];
     try {
       for (let offset = 0, n = 0; n < 60; offset += step, n++) {
-        const res = await fetch(cs.pageAt(paging.next.base, offset), { credentials: 'include' });
+        const res = await fetch(cs.pageAt(paging.next.base, offset), { credentials: 'include', cache: 'no-store' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const page = new DOMParser().parseFromString(await res.text(), 'text/html');
         const pageTable = findTable(page);

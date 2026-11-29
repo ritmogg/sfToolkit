@@ -88,7 +88,10 @@ export class SalesforceClient {
 
   async request(path) {
     const url = /^https?:/.test(path) ? path : this.base + path;
+    // Salesforce answers browser requests with `Cache-Control: private`, so Chrome's HTTP cache
+    // would serve stale records/metadata after an edit; caching is done by `cached()` instead.
     const res = await fetch(url, {
+      cache: 'no-store',
       headers: { Authorization: `Bearer ${this.sid}`, Accept: 'application/json' },
     });
     if (res.status === 401) throw new Error('Oturum süresi dolmuş. Bu org\'un Salesforce sekmesini yenileyip tekrar deneyin.');
@@ -104,7 +107,7 @@ export class SalesforceClient {
 
   /** GET returning text (e.g. ApexLog bodies). */
   async requestText(path) {
-    const res = await fetch(this.base + path, { headers: { Authorization: `Bearer ${this.sid}` } });
+    const res = await fetch(this.base + path, { cache: 'no-store', headers: { Authorization: `Bearer ${this.sid}` } });
     if (res.status === 401) throw new Error('Oturum süresi dolmuş. Bu org\'un Salesforce sekmesini yenileyip tekrar deneyin.');
     if (!res.ok) throw new Error(`Salesforce API hatası (${res.status})`);
     return res.text();
