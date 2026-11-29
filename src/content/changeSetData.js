@@ -404,3 +404,30 @@ export function addButtonIndex(labels) {
   const exact = list.findIndex((l) => /add to (the )?change set|change set'?e ekle|değişiklik kümesine ekle/.test(l));
   return exact >= 0 ? exact : list.findIndex((l) => /^(add|ekle)$/.test(l));
 }
+
+// --- Missing dependencies (outbound change set) ---
+
+/** "Kullanan" line: who references a missing component. */
+export function refsText(refs, max = 3) {
+  const shown = refs.slice(0, max).map((r) => `${r.name} (${r.label})`).join(', ');
+  return refs.length > max ? `${shown} +${refs.length - max}` : shown;
+}
+
+/**
+ * Missing items grouped by change set type, components already in the target org last.
+ * compare: Map id15 → compare status (missing | same | different | exists | error).
+ */
+export function dependencyGroups(items, compare = new Map()) {
+  const rank = (i) => {
+    const s = compare.get(String(i.id).slice(0, 15));
+    return s === 'missing' ? 0 : !s || s === 'error' || s === 'pending' ? 1 : 2;
+  };
+  const groups = new Map();
+  for (const i of items) {
+    if (!groups.has(i.prefix)) groups.set(i.prefix, { prefix: i.prefix, type: i.type, items: [] });
+    groups.get(i.prefix).items.push(i);
+  }
+  return [...groups.values()]
+    .map((g) => ({ ...g, items: g.items.sort((a, b) => rank(a) - rank(b) || String(a.name).localeCompare(String(b.name), 'tr')) }))
+    .sort((a, b) => b.items.length - a.items.length || String(a.type).localeCompare(String(b.type), 'tr'));
+}

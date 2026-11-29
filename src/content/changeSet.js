@@ -204,6 +204,10 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     scan: null, // org scan result for the range
     onlyMissing: kind === 'outbound',
     pick: new Set(), // scan rows picked for the add queue (ids)
+    deps: null, // missing dependencies of the outbound change set's components
+    depPick: new Set(), // missing dependencies picked for the add queue (ids)
+    depCompare: new Map(), // id15 → compare status of a missing dependency in the target org
+    depChecking: false,
   };
   // The add page's type picker is a POST form, so the URL may not carry the change set id any more.
   const csId = cs.changeSetIdFrom(url, [
@@ -279,6 +283,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   const msgEl = h('div', { class: 'msg' });
   const allEl = h('div', { class: 'all-folders' });
   const scanEl = h('div', { class: 'all-folders scan' });
+  const depsEl = h('div', { class: 'all-folders scan deps' });
   const queueEl = h('div', { class: 'queue' });
 
   // --- Date range: table filter + org scan ---------------------------------------
@@ -408,6 +413,152 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     const listEl = scanEl.querySelector('.all-list');
     if (listEl) listEl.scrollTop = scrollTop;
   }
+
+  // --- Missing dependencies (outbound) ---------------------------------------------
+  // What the set's components reference (Tooling MetadataComponentDependency, read-only)
+  // that is not in the set; picked items go to the add queue like the scan rows.
+  const depsBtn = kind === 'outbound' ? h('button', {
+    class: 'btn', type: 'button', onclick: findDeps,
+    title: 'Change set\'teki bileşenlerin kullandığı ama change set\'te olmayan özel bileşenleri bulur (salt-okunur)',
+  }, icon('link', 14), 'Eksikleri bul') : '';
+
+  async function findDeps() {
+    const ids = rows.map((r) => r.id).filter(Boolean);
+    if (!ids.length) { note(whyNoInfo(), 'danger'); return; }
+    depsBtn.disabled = true;
+    depsEl.replaceChildren(h('div', { class: 'hint' }, `Bağımlılıklar aranıyor… (${ids.length} bileşen)`));
+    try {
+      state.deps = await send({ type: 'changeSet', action: 'dependencies', ids });
+      state.depPick.clear();
+      state.depCompare = new Map();
+      log('eksik bağımlılıklar', `${state.deps.items.length} eksik, ${state.deps.manual.length} elle${state.deps.errors.length ? `, hatalar: ${state.deps.errors.map((e) => e.type).join(',')}` : ''}`);
+      renderDeps();
+    } catch (err) {
+      depsEl.replaceChildren(h('div', { class: 'msg danger' }, `Bağımlılıklar okunamadı: ${err.message}`));
+    } finally {
+      depsBtn.disabled = false;
+    }
+  }
+
+  /** Whether each missing dependency already exists in the target org (same compare as the table). */
+  async function checkDepsInTarget() {
+    const list = state.deps.items.filter((i) => i.key && i.localName);
+    state.depChecking = true;
+    list.forEach((i) => state.depCompare.set(i.id.slice(0, 15), 'pending'));
+    renderDeps();
+    try {
+      for (let n = 0; n < list.length; n += COMPARE_BATCH) {
+        const part = list.slice(n, n + COMPARE_BATCH).map((i) => ({ id: i.id, prefix: i.prefix, key: i.key, localName: i.localName }));
+        const result = await send({ type: 'changeSet', action: 'compare', target: state.target, items: part });
+        for (const c of result) state.depCompare.set(String(c.id).slice(0, 15), c.status);
+      }
+    } catch (err) {
+      list.forEach((i) => { if (state.depCompare.get(i.id.slice(0, 15)) === 'pending') state.depCompare.set(i.id.slice(0, 15), 'error'); });
+      note(`Hedef org kontrol edilemedi: ${err.message}`, 'danger');
+    }
+    state.depChecking = false;
+    renderDeps();
+  }
+
+  function renderDeps() {
+    const res = state.deps;
+    if (!res) { depsEl.replaceChildren(); return; }
+    const scrollTop = depsEl.querySelector('.all-list')?.scrollTop ?? 0;
+    const status = (i) => state.depCompare.get(i.id.slice(0, 15));
+    const inTarget = (i) => ['same', 'different', 'exists'].includes(status(i));
+    const groups = cs.dependencyGroups(res.items, state.depCompare);
+    const allPicked = () => res.items.length > 0 && res.items.every((i) => state.depPick.has(i.id));
+    const toggleBtn = h('button', {
+      class: 'btn ghost', type: 'button',
+      onclick: () => { const on = !allPicked(); res.items.forEach((i) => (on ? state.depPick.add(i.id) : state.depPick.delete(i.id))); renderDeps(); },
+    });
+    const addBtn = h('button', {
+      class: 'btn primary', type: 'button',
+      title: 'Seçilenleri türlerine göre ekleme sırasına alır; otomatik ya da adım adım eklenir',
+      onclick: () => {
+        const items = res.items.filter((i) => state.depPick.has(i.id));
+        state.depPick.clear();
+        renderDeps();
+        queueItems(items);
+      },
+    });
+    const updatePick = () => {
+      addBtn.disabled = !state.depPick.size;
+      addBtn.replaceChildren(icon('plus', 13), `Seçilenleri change set'e ekle${state.depPick.size ? ` (${state.depPick.size})` : ''}`);
+      toggleBtn.textContent = allPicked() ? 'Seçimi kaldır' : 'Tümünü seç';
+    };
+    updatePick();
+    const others = state.orgs.filter((o) => !o.current);
+    const targetOrg = others.find((o) => o.apiHost === state.target);
+    const checked = res.items.some((i) => status(i) && status(i) !== 'pending');
+    const lowCount = res.items.filter(inTarget).length;
+    const targetBtn = res.items.length && targetOrg ? h('button', {
+      class: 'btn', type: 'button', disabled: state.depChecking,
+      title: 'Eksiklerin seçili hedef org\'da olup olmadığına bakar (salt-okunur); hedefte olanlar düşük öncelikli olarak sona alınır',
+      onclick: checkDepsInTarget,
+    }, icon('compare', 13), state.depChecking ? 'Kontrol ediliyor…' : `Hedefte kontrol et (${cs.orgLabel(targetOrg, state.orgs)})`) : '';
+    const pickMissingBtn = checked && lowCount ? h('button', {
+      class: 'btn ghost', type: 'button', title: 'Yalnızca hedef org\'da bulunmayanları seçer',
+      onclick: () => { state.depPick.clear(); res.items.filter((i) => status(i) === 'missing').forEach((i) => state.depPick.add(i.id)); renderDeps(); },
+    }, 'Hedefte olmayanları seç') : '';
+    const skippedText = [
+      res.skipped.standard ? `${res.skipped.standard} standart bileşen` : '',
+      res.skipped.managed ? `${res.skipped.managed} yönetilen paket bileşeni` : '',
+      res.skipped.other ? `${res.skipped.other} change set dışı tür (profil, kullanıcı…)` : '',
+    ].filter(Boolean).join(', ');
+    const pill = (i) => {
+      const s = status(i);
+      if (!s) return '';
+      if (s === 'pending') return h('span', { class: 'tag muted' }, 'kontrol ediliyor…');
+      if (s === 'missing') return h('span', { class: 'tag new', title: 'Hedef org\'da yok: change set\'e eklenmezse deploy hata verebilir' }, 'Hedefte yok');
+      if (s === 'error') return h('span', { class: 'tag', title: 'Hedef org kontrol edilemedi' }, 'Hata');
+      return h('span', { class: 'tag info', title: 'Hedef org\'da zaten var; eklemek gerekmeyebilir' }, 'Hedefte var · düşük öncelik');
+    };
+    const itemLine = (i) => h('li', { class: inTarget(i) ? 'low' : '' },
+      h('div', { class: 'all-main' },
+        h('input', {
+          type: 'checkbox', class: 'pick', 'aria-label': `${i.name} seç`, checked: state.depPick.has(i.id),
+          onchange: (e) => { if (e.target.checked) state.depPick.add(i.id); else state.depPick.delete(i.id); updatePick(); },
+        }),
+        h('span', { class: 'all-name mono', title: 'Kopyalamak için tıkla', onclick: () => navigator.clipboard.writeText(i.name).then(() => note(`Kopyalandı: ${i.name}`)) }, i.name),
+        h('span', { class: 'spacer' }),
+        pill(i)),
+      h('div', { class: 'all-sub', title: i.refs.map((r) => `${r.name} (${r.label})`).join('\n') },
+        i.refs.length === 1 ? `${i.refs[0].name} (${i.refs[0].label}) bunu kullanıyor` : `Kullananlar: ${cs.refsText(i.refs)}`,
+        i.modified ? ` · ${fmtDate(i.modified)}${i.by ? ` · ${i.by}` : ''}` : ''));
+    const total = res.items.length + res.manual.length;
+    depsEl.replaceChildren(
+      h('div', { class: 'all-head' }, icon('link', 13),
+        total ? `Change set'teki bileşenlerin kullandığı ${total} bileşen change set'te yok` : 'Eksik bağımlılık bulunamadı',
+        h('span', { class: 'spacer' }),
+        h('button', { class: 'btn ghost', type: 'button', title: 'Kapat', onclick: () => { state.deps = null; depsEl.replaceChildren(); } }, icon('close', 13))),
+      res.items.length ? h('div', { class: 'row dep-actions' }, addBtn, toggleBtn, pickMissingBtn, h('span', { class: 'spacer' }), targetBtn) : '',
+      res.errors.length || res.truncated
+        ? h('div', { class: 'msg warn' }, [
+          res.errors.length ? `Okunamayanlar: ${res.errors.map((e) => `${e.type} (${e.message})`).join(', ')}` : '',
+          res.truncated ? 'Bir sorgu 2000 satır sınırına ulaştı; liste eksik olabilir.' : '',
+        ].filter(Boolean).join(' · '))
+        : '',
+      groups.length
+        ? h('ul', { class: 'all-list dep-list' }, groups.flatMap((g) => [
+          h('li', { class: 'grp' }, h('span', { class: 'sftk-type-tag' }, g.type), h('b', {}, String(g.items.length))),
+          ...g.items.map(itemLine),
+        ]))
+        : '',
+      res.manual.length
+        ? h('div', { class: 'manual' },
+          h('div', { class: 'all-sub' }, 'Yardımcının ekleyemediği türler — Salesforce listesinden elle ekleyin:'),
+          h('ul', { class: 'all-list dep-list' }, res.manual.map((m) => h('li', {},
+            h('div', { class: 'all-main' }, h('span', { class: 'sftk-type-tag' }, m.label), h('span', { class: 'all-name mono' }, m.name)),
+            h('div', { class: 'all-sub' }, `Kullananlar: ${cs.refsText(m.refs)}`)))))
+        : '',
+      h('div', { class: 'msg warn' }, 'Referans bulunmaması tam güvence değildir: MetadataComponentDependency (beta) her bağımlılığı göstermez (ör. dinamik Apex referansları, sayfa düzenlerindeki bazı alanlar, rapor/e-posta şablonu içerikleri). Yalnızca doğrudan bağımlılıklar listelenir; eklediklerinizin bağımlılıkları için yeniden "Eksikleri bul" deyin.'),
+      skippedText ? h('div', { class: 'hint' }, `Atlananlar: ${skippedText}.`) : '',
+    );
+    const listEl = depsEl.querySelector('.all-list');
+    if (listEl) listEl.scrollTop = scrollTop;
+  }
+
   const actionsEl = h('div', { class: 'actions' });
 
   const noun = kind === 'emailTemplates' ? 'şablon' : 'bileşen';
@@ -427,9 +578,11 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     msgEl,
     allEl,
     queueEl,
+    depsEl,
     scanEl,
   );
 
+  if (kind === 'outbound') actionsEl.append(depsBtn);
   if (kind === 'add') {
     actionsEl.append(
       h('button', { class: 'btn', type: 'button', onclick: () => select(true) }, icon('check', 14), 'Görünenleri seç'),
@@ -566,10 +719,15 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
 
   function queuePicked() {
     const items = state.scan.items.filter((i) => state.pick.has(i.id));
-    let q = cs.makeQueue(csId ?? '*', items);
-    if (kind === 'outbound') q = { ...cs.reconcileQueue(q, rows.map((r) => r.id)).queue, added: 0 };
     state.pick.clear();
     renderScan();
+    queueItems(items);
+  }
+
+  /** Asks once (auto or step mode) and starts adding the given components ({id, type, name}). */
+  function queueItems(items) {
+    let q = cs.makeQueue(csId ?? '*', items);
+    if (kind === 'outbound') q = { ...cs.reconcileQueue(q, rows.map((r) => r.id)).queue, added: 0 };
     if (!q.items.length) { note('Seçilenlerin hepsi zaten change set\'te.'); return; }
     const start = (auto) => {
       saveQueue({ ...q, auto, steps: 0 });
@@ -845,9 +1003,10 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
       return;
     }
     if (!others.some((o) => o.apiHost === state.target)) state.target = others[0].apiHost;
-    const sel = h('select', { 'aria-label': 'Hedef org', onchange: () => { state.target = sel.value; store.set(STORE_TARGET, sel.value); } },
+    const sel = h('select', { 'aria-label': 'Hedef org', onchange: () => { state.target = sel.value; store.set(STORE_TARGET, sel.value); if (state.deps) { state.depCompare = new Map(); renderDeps(); } } },
       others.map((o) => h('option', { value: o.apiHost, selected: o.apiHost === state.target }, cs.orgLabel(o, state.orgs))));
     const busy = Boolean(state.comparing);
+    if (state.deps && !state.depChecking) renderDeps();
     compareEl.replaceChildren(
       h('span', { class: 'label' }, icon('compare', 14), 'Hedef org'),
       sel,

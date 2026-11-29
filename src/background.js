@@ -5,6 +5,7 @@ import { openLoginAs } from './lib/loginAs.js';
 import { dataWrite } from './lib/toolingWrite.js';
 import { checkUpdate, updateBody, resultError } from './lib/recordEdit.js';
 import { componentInfo, compareComponents, changedBetween } from './lib/changeSet.js';
+import { missingDependencies } from './lib/csDependencies.js';
 import { classicTemplates } from './lib/emailTemplates.js';
 import { flowEmailAlerts } from './lib/flowEmailAlerts.js';
 import { loadSource, SOURCE_NAMES } from './lib/quickSearch.js';
@@ -51,6 +52,7 @@ async function handle(msg, host, tab) {
       if (msg.action === 'info') return componentInfo(source, msg.ids);
       if (msg.action === 'emailTemplates') return classicTemplates(source);
       if (msg.action === 'changed') return changedBetween(source, { from: msg.from, to: msg.to });
+      if (msg.action === 'dependencies') return missingDependencies(source, (msg.ids ?? []).map(String));
       if (msg.action === 'compare') {
         const target = (await listSessions()).find((s) => s.apiHost === msg.target);
         if (!target) throw new Error('Hedef org oturumu bulunamadı. O org\'a bu tarayıcıda giriş yapın.');
