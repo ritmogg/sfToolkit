@@ -33,6 +33,7 @@ import labels from './modules/labels.js';
 import seed from './modules/seed.js';
 import sharing from './modules/sharing.js';
 import changes from './modules/changes.js';
+import deployCheck from './modules/deployCheck.js';
 import recordCompare from './modules/recordCompare.js';
 import picklists from './modules/picklists.js';
 import errorFinder from './modules/errorFinder.js';
@@ -42,12 +43,12 @@ import refreshCheck from './modules/refreshCheck.js';
 import emailPreview from './modules/emailPreview.js';
 import similar from './modules/similar.js';
 
-const MODULES = Object.fromEntries([home, query, record, recordCompare, similar, emailPreview, dataImport, seed, flows, flowDiff, flowCleanup, flowErrors, formulas, picklists, labels, automation, whereUsed, unused, access, sharing, perms, orgCompare, changes, snapshots, limits, users, permAssign, auditTrail, health, refreshCheck, jobs, logs, coverage, errorFinder, api].map((m) => [m.id, m]));
+const MODULES = Object.fromEntries([home, query, record, recordCompare, similar, emailPreview, dataImport, seed, flows, flowDiff, flowCleanup, flowErrors, formulas, picklists, labels, automation, whereUsed, unused, access, sharing, perms, orgCompare, changes, deployCheck, snapshots, limits, users, permAssign, auditTrail, health, refreshCheck, jobs, logs, coverage, errorFinder, api].map((m) => [m.id, m]));
 const NAV = [
   { title: null, items: ['home'] },
   { title: 'Veri', items: ['query', 'record', 'recordCompare', 'similar', 'dataImport', 'seed'] },
   { title: 'Metadata', items: ['flows', 'flowCleanup', 'flowErrors', 'formulas', 'picklists', 'labels', 'emailPreview', 'automation', 'whereUsed', 'unused'] },
-  { title: 'Karşılaştırma', items: ['perms', 'orgCompare', 'changes', 'snapshots'] },
+  { title: 'Karşılaştırma', items: ['perms', 'orgCompare', 'changes', 'deployCheck', 'snapshots'] },
   { title: 'Geliştirici', items: ['logs', 'coverage', 'errorFinder', 'api'] },
   { title: 'Org', items: ['users', 'permAssign', 'access', 'sharing', 'auditTrail', 'health', 'refreshCheck', 'jobs', 'limits'] },
 ];

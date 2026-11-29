@@ -175,6 +175,7 @@ export const TOOLKIT_MODULES = [
   ['access', 'Erişim Analizi', 'shield', 'access|neden göremiyor|sharing'],
   ['perms', 'Yetki Karşılaştırma', 'shield', 'permission compare|profil karşılaştır'],
   ['orgCompare', 'Org Karşılaştırma', 'compare', 'org compare|fark'],
+  ['deployCheck', 'Deploy Öncesi Kontrol', 'shield', 'deploy check|change set kontrol|validate|eksik bağımlılık|package.xml|taşıma'],
   ['snapshots', 'Org Fotoğrafı', 'camera', 'snapshot|metadata fotoğrafı|sandbox sapması|drift'],
   ['limits', 'Org Limitleri', 'gauge', 'limits|limit'],
   ['users', 'Kullanıcılar (SF Toolkit)', 'user', 'login as|kullanıcı olarak giriş'],

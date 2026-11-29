@@ -582,7 +582,16 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     scanEl,
   );
 
-  if (kind === 'outbound') actionsEl.append(depsBtn);
+  if (kind === 'outbound') {
+    actionsEl.append(depsBtn, h('button', {
+      class: 'btn', type: 'button', title: 'Deploy Öncesi Kontrol: bağımlılık, hedefte üzerine yazma, test kapsamı, flow ve FLS (salt-okunur, uygulamada açılır)',
+      onclick: () => {
+        const ids = rows.map((r) => r.id).filter(Boolean);
+        if (!ids.length) { note(whyNoInfo(), 'danger'); return; }
+        send({ type: 'open', route: 'deployCheck', params: { ids: ids.join(','), ...(state.target ? { target: state.target } : {}) } }).catch((err) => note(err.message, 'danger'));
+      },
+    }, icon('shield', 14), 'Deploy kontrolü'));
+  }
   if (kind === 'add') {
     actionsEl.append(
       h('button', { class: 'btn', type: 'button', onclick: () => select(true) }, icon('check', 14), 'Görünenleri seç'),
