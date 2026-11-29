@@ -34,6 +34,7 @@ Kişisel kullanım için, Salesforce Inspector benzeri bir Chrome eklentisi (Man
 | **Yetki Karşılaştırma** | 2–4 profil veya permission set yan yana (farklı org'lardan olabilir): sistem, nesne (R/C/E/D/VA/MA), alan, Apex, VF, uygulama, sekme |
 | **Org Karşılaştırma** | İki org arasında Flow, Apex, trigger, validation rule, permission set ve profil farkları; Apex için satır bazlı diff |
 | **Değişiklik Özeti** | Seçilen tarih aralığında org'da ne değişti: metadata + Setup Audit Trail tek raporda; CSV, Markdown, `package.xml` |
+| **Deploy Öncesi Kontrol** | Bileşen listesi, package.xml ya da Değişiklik Özeti'nden: eksik bağımlılıklar, hedefte üzerine yazılacak (hedefte daha yeni) bileşenler, test kapsamı, flow sürümleri, FLS uyarısı, hedef org türü; Markdown kontrol listesi. Change set sayfasından da açılır |
 | **Org Fotoğrafı** | Org metadata'sının o anki halini tarayıcıya kaydeder; iki fotoğrafı, fotoğrafla canlı org'u ya da iki farklı org'u (sandbox sapması) karşılaştırır; CSV, Markdown |
 
 ### Geliştirici
@@ -50,6 +51,7 @@ Kişisel kullanım için, Salesforce Inspector benzeri bir Chrome eklentisi (Man
 | **Kullanıcılar** | Kullanıcı arama; profil ve role tıklayınca Setup'ta açılır; **Login As** (gizli pencerede); "Yetkiler" ile yetki atamaya geçiş |
 | **Yetki Atama** | Kullanıcılara permission set / permission set group atama ve kaldırma; kullanıcı × yetki önizleme matrisi |
 | **Erişim Analizi** | "Bu kullanıcı bu kaydı neden görüyor/göremiyor?" adım adım: nesne yetkisi, OWD, sahiplik, rol hiyerarşisi, grup ve kural paylaşımları, ekipler. Alan bazında FLS matrisi |
+| **Yetki Riski** | Modify All Data, View All Data, Author Apex gibi güçlü yetkiler kimde ve hangi profil / permission set / gruptan geliyor; risk puanı, hiç giriş yapmamış yetkili kullanıcılar gibi bulgular; CSV |
 | **Paylaşım Kuralları** | Nesne bazında OWD; **sharing rule tanımları** (kriter, kimin kayıtları, kime, erişim) ve oluşturdukları paylaşım satırlarının kayıt sayıları; rol hiyerarşisi; gruplar ve kuyruklar |
 | **Audit Trail** | Setup Audit Trail: tarih, kullanıcı, bölüm filtreleri; Login As ve delegated user satırları işaretli |
 | **Sandbox Refresh Kontrolü** | Refresh sonrası riskler: prod'u gösteren entegrasyon adresleri, çalışacak zamanlanmış işler, gerçek e-postalı kullanıcılar, maskelenmemiş kişisel veri |
@@ -94,6 +96,7 @@ Kişisel kullanım için, Salesforce Inspector benzeri bir Chrome eklentisi (Man
   - **Hedef org ile karşılaştırma:** Hedefte yok / Farklı / Aynı ve Farkı gör.
   - **Seçip ekleme:** taramada bulunanları seçip change set'e ekleme; **otomatik** (yardımcı her tür için Salesforce'un kendi Add butonuna basar, "Durdur" ile kesilebilir) ya da adım adım.
   - **Eksikleri bul:** change set'teki bileşenlerin kullandığı ama set'te olmayan özel bileşenler; seçilenler ekleme sırasına girer.
+  - **Deploy kontrolü:** change set'in bileşenleriyle Deploy Öncesi Kontrol modülünü açar.
 - **Alan API adları:** kayıt sayfasında etiketlerin yanında API adı rozetleri (tıklayınca kopyalanır).
 - **Renkli sekme ikonu:** prod kırmızı, sandbox turuncu (sandbox adından 1–2 harf), developer yeşil; org başına renk/etiket panelin Org sekmesinden seçilir.
 
