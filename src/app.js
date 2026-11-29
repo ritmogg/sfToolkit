@@ -37,15 +37,17 @@ import recordCompare from './modules/recordCompare.js';
 import picklists from './modules/picklists.js';
 import errorFinder from './modules/errorFinder.js';
 import coverage from './modules/coverage.js';
+import snapshots from './modules/snapshots.js';
+import refreshCheck from './modules/refreshCheck.js';
 
-const MODULES = Object.fromEntries([home, query, record, recordCompare, dataImport, seed, flows, flowDiff, flowCleanup, flowErrors, formulas, picklists, labels, automation, whereUsed, unused, access, sharing, perms, orgCompare, changes, limits, users, permAssign, auditTrail, health, jobs, logs, coverage, errorFinder, api].map((m) => [m.id, m]));
+const MODULES = Object.fromEntries([home, query, record, recordCompare, dataImport, seed, flows, flowDiff, flowCleanup, flowErrors, formulas, picklists, labels, automation, whereUsed, unused, access, sharing, perms, orgCompare, changes, snapshots, limits, users, permAssign, auditTrail, health, refreshCheck, jobs, logs, coverage, errorFinder, api].map((m) => [m.id, m]));
 const NAV = [
   { title: null, items: ['home'] },
   { title: 'Veri', items: ['query', 'record', 'recordCompare', 'dataImport', 'seed'] },
   { title: 'Metadata', items: ['flows', 'flowCleanup', 'flowErrors', 'formulas', 'picklists', 'labels', 'automation', 'whereUsed', 'unused'] },
-  { title: 'Karşılaştırma', items: ['perms', 'orgCompare', 'changes'] },
+  { title: 'Karşılaştırma', items: ['perms', 'orgCompare', 'changes', 'snapshots'] },
   { title: 'Geliştirici', items: ['logs', 'coverage', 'errorFinder', 'api'] },
-  { title: 'Org', items: ['users', 'permAssign', 'access', 'sharing', 'auditTrail', 'health', 'jobs', 'limits'] },
+  { title: 'Org', items: ['users', 'permAssign', 'access', 'sharing', 'auditTrail', 'health', 'refreshCheck', 'jobs', 'limits'] },
 ];
 
 const search = new URLSearchParams(location.search);
