@@ -7,9 +7,10 @@ Kişisel kullanım için, Salesforce Inspector benzeri bir Chrome eklentisi (Man
 ### Veri
 | Modül | Ne yapar |
 |---|---|
-| **Veri Sorgula** | SOQL / Tooling sorguları; **otomatik tamamlama** (nesne, alan, `Owner.` zinciri, picklist değerleri, alt sorgu; Ctrl+Space), org başına **kayıtlı sorgular** (JSON dışa/içe aktarma), silinmiş kayıtlar, CSV/Excel'e kopyalama, sorgu geçmişi |
-| **Kayıt Detayı** | Kaydın tüm alanları (etiket, API adı, tip, değer), referanslardan ilgili kayda geçiş, **Alan geçmişi** sekmesi (izlenen alanlar, lookup değişiklikleri birleştirilmiş), **Karşılaştır** butonu |
+| **Veri Sorgula** | SOQL / Tooling sorguları; **otomatik tamamlama** (nesne, alan, `Owner.` zinciri, picklist değerleri, alt sorgu; Ctrl+Space), org başına **kayıtlı sorgular** (JSON dışa/içe aktarma), silinmiş kayıtlar, CSV/Excel'e kopyalama, sorgu geçmişi, **sorgu planı** (index kullanımı, tablo taraması riski) |
+| **Kayıt Detayı** | Kaydın tüm alanları (etiket, API adı, tip, değer), referanslardan ilgili kayda geçiş, **Alan geçmişi** sekmesi (izlenen alanlar, lookup değişiklikleri birleştirilmiş), **Karşılaştır** ve **Benzer kayıtlar** butonları |
 | **Kayıt Karşılaştırma** | 2–4 kaydı (aynı ya da farklı org'larda) alan alan yan yana; yalnızca farklar, CSV |
+| **Benzer Kayıtlar** | Bir kayda benzeyen olası kopyalar (ad, e-posta, telefon, alan adı; Türkçe ve şirket eki duyarlı puanlama) ya da bir nesnenin tamamında kopya kümeleri; "Karşılaştır" ile yan yana |
 | **Veri Yükle** | CSV/Excel yapıştır → insert, update, upsert (External ID), delete. Otomatik alan eşleme, Türkçe sayı/tarih biçimleri; ≤2000 satır REST, üstü Bulk API 2.0; sonuç CSV'si |
 | **Sandbox Seed** | Kaynak org'dan (ör. prod) seçilen kayıtları **alt ve üst ilişkileriyle** sandbox/Developer Edition'a kopyalar: en fazla 3 seviye alt kayıt, kullanıcı/record type/kuyruk eşleme, kişisel verilerde **maskeleme**, önce kuru çalıştırma (plan + hedefte çalışacak otomasyonlar), **Geri al**, kayıtlı tarifler |
 
@@ -21,6 +22,7 @@ Kişisel kullanım için, Salesforce Inspector benzeri bir Chrome eklentisi (Man
 | **Flow Hataları** | Hata veren flow interview'ları ve interview logları |
 | **Formüller** | Validation rule ve formül alanları: renkli editör, biçimlendirme, parantez eşleştirme, farkı görüp onaylayarak kaydetme |
 | **Picklist Yöneticisi** | Değerler, record type dağılımı, bağımlı picklist matrisi, değer başına kayıt sayısı, kullanılmayan değerler, global/standard value set'ler |
+| **E-posta Şablonu Önizleme** | Classic ve Lightning şablonu gerçek bir kaydın verisiyle doldurulmuş olarak gösterir (HTML güvenli çerçevede); boş kalan birleştirme alanlarını nedeniyle listeler |
 | **Custom Label'lar** | Arama ve detay, **çeviri matrisi**, nerede kullanıldığı, kalite kontrolleri, iki org karşılaştırma, `package.xml`; **toplu oluştur/güncelle** ve **çeviri yükle** (CSV/Excel) |
 | **Neler Çalışır?** | Bir nesnede insert/update/delete'te çalışan her şey **Order of Execution** sırasıyla: trigger'lar, before/after flow'lar, validation, duplicate/assignment/auto-response kuralları, workflow, Process Builder |
 | **Nerede Kullanılıyor** | Alan, flow, Apex, label… için bağımlılıklar (`MetadataComponentDependency`) |
@@ -32,11 +34,14 @@ Kişisel kullanım için, Salesforce Inspector benzeri bir Chrome eklentisi (Man
 | **Yetki Karşılaştırma** | 2–4 profil veya permission set yan yana (farklı org'lardan olabilir): sistem, nesne (R/C/E/D/VA/MA), alan, Apex, VF, uygulama, sekme |
 | **Org Karşılaştırma** | İki org arasında Flow, Apex, trigger, validation rule, permission set ve profil farkları; Apex için satır bazlı diff |
 | **Değişiklik Özeti** | Seçilen tarih aralığında org'da ne değişti: metadata + Setup Audit Trail tek raporda; CSV, Markdown, `package.xml` |
+| **Org Fotoğrafı** | Org metadata'sının o anki halini tarayıcıya kaydeder; iki fotoğrafı, fotoğrafla canlı org'u ya da iki farklı org'u (sandbox sapması) karşılaştırır; CSV, Markdown |
 
 ### Geliştirici
 | Modül | Ne yapar |
 |---|---|
-| **Debug Loglar** | Log kaydını kendin/başkası için başlat (30 dk–4 sa), canlı izle; governor limitleri, hatalar, USER_DEBUG, SOQL (N+1 tespiti), DML, zaman çizelgesi, filtrelenebilir ham log |
+| **Debug Loglar** | Log kaydını kendin/başkası için başlat (30 dk–4 sa), canlı izle; governor limitleri, hatalar, USER_DEBUG, SOQL (N+1 tespiti), DML, filtrelenebilir ham log; **zaman çizelgesi** (trigger/flow/SOQL/DML süreleri, yakınlaştırma) ve **Sorunlar** (döngüde SOQL/DML, en yavaş adımlar, limit yüzdeleri) |
+| **Test Kapsamı** | Sınıf ve trigger'ların test kapsamı, %75 altı ve deploy engeli olan trigger'lar, kapsanmayan satırlar kodun üzerinde; CSV |
+| **Hata Çözücü** | Kullanıcının gördüğü hata mesajını yapıştırın: validation rule, custom label (çeviriler dahil), flow hata mesajları ve Apex metinlerinde arayıp kaynağını bulur |
 | **REST Explorer** | REST uç noktalarını gezinme (yalnızca GET) |
 
 ### Org
@@ -47,16 +52,22 @@ Kişisel kullanım için, Salesforce Inspector benzeri bir Chrome eklentisi (Man
 | **Erişim Analizi** | "Bu kullanıcı bu kaydı neden görüyor/göremiyor?" adım adım: nesne yetkisi, OWD, sahiplik, rol hiyerarşisi, grup ve kural paylaşımları, ekipler. Alan bazında FLS matrisi |
 | **Paylaşım Kuralları** | Nesne bazında OWD; **sharing rule tanımları** (kriter, kimin kayıtları, kime, erişim) ve oluşturdukları paylaşım satırlarının kayıt sayıları; rol hiyerarşisi; gruplar ve kuyruklar |
 | **Audit Trail** | Setup Audit Trail: tarih, kullanıcı, bölüm filtreleri; Login As ve delegated user satırları işaretli |
+| **Sandbox Refresh Kontrolü** | Refresh sonrası riskler: prod'u gösteren entegrasyon adresleri, çalışacak zamanlanmış işler, gerçek e-postalı kullanıcılar, maskelenmemiş kişisel veri |
 | **Org Sağlığı** | Limitler, kayıt sayıları, lisanslar, süresi dolan sertifikalar, başarısız girişler, dondurulmuş kullanıcılar, API kullanım eğilimi |
 | **Zamanlanmış İşler** | Zamanlanmış Apex/flow işleri (cron ifadesi Türkçe açıklamalı) ve async Apex işleri |
 | **Org Limitleri** | API, depolama ve diğer limitlerin kullanımı |
 
 ## Sayfa içi araçlar
 - **Yan panel** (her Salesforce sayfasında sağ kenar ya da **Alt/⌥+Shift+S**):
-  - **Sayfa:** kayıt alanları ve API adları, alan arama, kullanılan Lightning sayfası (FlexiPage), page layout, bileşen ağacı.
+  - **Sayfa:** kayıt alanları ve API adları, alan arama, kullanılan Lightning sayfası (FlexiPage), page layout, bileşen ağacı. Ayrıca:
+    - **Alan düzenleme:** kalem ikonuyla alan değeri değiştirip kaydetme. Picklist'ler kayıt tipine ve bağımlı picklist'e göre süzülür, çoklu seçim onay kutularıyla yapılır.
+    - **Bu alanı ne değiştiriyor?** (şimşek ikonu): alan geçmişi, alana yazan flow'lar, workflow alan güncellemeleri ve trigger'lar.
+    - **Sayfa ağırlığı:** bileşen, related list ve alan sayısı, yaklaşık yüklenme süresi.
+    - **Kullanıcı gözüyle:** seçilen kullanıcının bu kaydı ve alanlarını görüp düzenleyebildiği, hangi layout'u aldığı.
+    - Panel açılınca ve "Yenile" ile veriler org'dan yeniden okunur.
   - **Nesneler:** nesne arama, "Veri yükle" ve **"Neler çalışır?"**.
   - **Kullanıcılar:** profil/rol linkleri ve Login As.
-  - **Org:** **Custom label bul**, sekme ikonu ayarı, limitler, Setup kısayolları.
+  - **Org:** **Custom label bul**, **Hata mesajı çöz**, sekme ikonu ayarı, limitler, Setup kısayolları.
   - Panelin arama kutusuna bir ID yapıştırıp Enter'a basınca o kayda gidilir.
 - **Custom label bul:** sayfada gördüğünüz bir metni seçin; panel o metni üreten custom label'ı bulur. `{0}` gibi parametreli değerleri ve çevirileri de eşler. Bulunan label'ın Apex, LWC, Aura ve formül kullanımları tek tıkla kopyalanır.
 - **Hızlı arama** (**⌘K** Mac'te, **Ctrl+K** Windows/Linux'ta). Uygulamada ve panelde çalışır. Şunlarda arar:
@@ -81,6 +92,8 @@ Kişisel kullanım için, Salesforce Inspector benzeri bir Chrome eklentisi (Man
   - Tarih aralığı filtresi.
   - **Org'da değişenleri listele:** change set'e eklenmemiş değişiklikleri bulur.
   - **Hedef org ile karşılaştırma:** Hedefte yok / Farklı / Aynı ve Farkı gör.
+  - **Seçip ekleme:** taramada bulunanları seçip change set'e ekleme; **otomatik** (yardımcı her tür için Salesforce'un kendi Add butonuna basar, "Durdur" ile kesilebilir) ya da adım adım.
+  - **Eksikleri bul:** change set'teki bileşenlerin kullandığı ama set'te olmayan özel bileşenler; seçilenler ekleme sırasına girer.
 - **Alan API adları:** kayıt sayfasında etiketlerin yanında API adı rozetleri (tıklayınca kopyalanır).
 - **Renkli sekme ikonu:** prod kırmızı, sandbox turuncu (sandbox adından 1–2 harf), developer yeşil; org başına renk/etiket panelin Org sekmesinden seçilir.
 
@@ -99,6 +112,8 @@ Bunların dışında eklenti org'a hiçbir şey yazmaz. Tüm yazmalar `src/lib/t
 | Yetki Atama | Yalnızca permission set atamaları |
 | Custom Label'lar | Label ve çeviri oluşturma/güncelleme (silme yok) |
 | Sandbox Seed | Yalnızca sandbox / Developer Edition hedefe kayıt ekleme ve kendi eklediklerini geri alma; prod hedef reddedilir |
+| Change set otomatik ekleme | API ile yazmaz; tek onaydan sonra Salesforce'un kendi change set Add formunu kullanır. Yalnızca ekler, çıkarmaz |
+| Panelden alan düzenleme | Tek kaydın değişen alanları (tek PATCH); yazmadan hemen önce kayıt yeniden okunur, arada değişmişse reddedilir |
 
 **Okuma istisnası:** Paylaşım Kuralları, kural tanımlarını Metadata API `readMetadata` ile okur. Bu API yalnızca POST kabul ettiği için ayrı bir geçitten gider ([metadataRead.js](src/lib/metadataRead.js)). Geçit yalnızca bu işlemi ve `SharingRules` tipini kabul eder; org'da hiçbir şey değiştirmez.
 
@@ -114,7 +129,7 @@ node scripts/dev-proxy.mjs devOrg1 dev-hub2  # sf CLI oturumlarıyla yerel geli�
 # → http://127.0.0.1:8765/src/app.html?dev=1   (Chrome'a yüklemeden gerçek org verisiyle UI)
 npm run package                            # dist/sf-toolkit.zip
 ```
-`dev-proxy` erişim token'larını yalnızca bellekte tutar ve sadece GET isteklerini iletir. Bu yüzden yazan özellikler ve sharing rule tanımları `?dev=1` modunda çalışmaz, eklentide çalışır.
+`dev-proxy` erişim token'larını yalnızca bellekte tutar ve sadece GET isteklerini iletir. sf CLI maskeli token verirse istekleri `sf api request rest` ile iletir. Bu yüzden yazan özellikler ve sharing rule tanımları `?dev=1` modunda çalışmaz, eklentide çalışır.
 
 ## Gizli pencere
 Login As için gizli pencere açılmazsa `chrome://extensions` → SF Toolkit → Ayrıntılar → **Gizli modda izin ver** seçeneğini açın. Tarayıcıda gizli mod politika ile kapalıysa "Yeni sekmede" seçeneğini kullanın.
