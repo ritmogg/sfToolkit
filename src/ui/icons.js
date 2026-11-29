@@ -44,6 +44,7 @@ const PATHS = {
   bug: 'M9 7a3 3 0 0 1 6 0v1H9zM7 9h10v5a5 5 0 0 1-10 0zM12 11v8M3 13h4M17 13h4M4 8l3 2M20 8l-3 2M4 19l3-2M20 19l-3-2',
   columns: 'M3 4h18v16H3zM9 4v16M15 4v16',
   edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
+  camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
 };
 
 export function icon(name, size = 18) {
