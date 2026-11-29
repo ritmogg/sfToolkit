@@ -180,6 +180,7 @@ export const TOOLKIT_MODULES = [
   ['health', 'Org Sağlığı', 'heart', 'health|depolama|sertifika'],
   ['jobs', 'Zamanlanmış İşler', 'calendar', 'scheduled jobs|batch|cron'],
   ['logs', 'Debug Loglar', 'bug', 'debug log|apex log|trace flag'],
+  ['coverage', 'Test Kapsamı', 'check', 'code coverage|test coverage|kod kapsamı|apex test'],
   ['api', 'REST Explorer', 'code', 'rest api|explorer'],
 ];
 

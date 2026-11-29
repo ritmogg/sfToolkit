@@ -1,0 +1,81 @@
+62.0 APEX_CODE,FINE;APEX_PROFILING,INFO;CALLOUT,INFO;DB,INFO;NBA,INFO;SYSTEM,DEBUG;VALIDATION,INFO;VISUALFORCE,INFO;WAVE,INFO;WORKFLOW,INFO
+14:02:11.000 (312000)|USER_INFO|[EXTERNAL]|0055g00000AbCdE|dev@example.com|(GMT+03:00) Türkiye Saati (Europe/Istanbul)|GMT+03:00
+14:02:11.000 (400000)|EXECUTION_STARTED
+14:02:11.000 (450000)|CODE_UNIT_STARTED|[EXTERNAL]|01q5g000000AbCd|OpportunityTrigger on Opportunity trigger event BeforeUpdate|__sfdc_trigger/OpportunityTrigger
+14:02:11.001 (1000000)|METHOD_ENTRY|[1]|01p5g000000Hndl|OpportunityTriggerHandler.OpportunityTriggerHandler()
+14:02:11.001 (1200000)|METHOD_EXIT|[1]|OpportunityTriggerHandler
+14:02:11.002 (2000000)|METHOD_ENTRY|[5]|01p5g000000Hndl|OpportunityTriggerHandler.beforeUpdate(List<Opportunity>, Map<Id,Opportunity>)
+14:02:11.003 (3000000)|SOQL_EXECUTE_BEGIN|[42]|Aggregations:0|SELECT Id, Name, Industry FROM Account WHERE Id = :tmpVar1 LIMIT 1
+14:02:11.004 (4500000)|SOQL_EXECUTE_END|[42]|Rows:1
+14:02:11.004 (4600000)|USER_DEBUG|[44]|DEBUG|Account loaded: 001xx000000000
+14:02:11.005 (5000000)|SOQL_EXECUTE_BEGIN|[42]|Aggregations:0|SELECT Id, Name, Industry FROM Account WHERE Id = :tmpVar1 LIMIT 1
+14:02:11.006 (6500000)|SOQL_EXECUTE_END|[42]|Rows:1
+14:02:11.006 (6600000)|USER_DEBUG|[44]|DEBUG|Account loaded: 001xx000000001
+14:02:11.007 (7000000)|SOQL_EXECUTE_BEGIN|[42]|Aggregations:0|SELECT Id, Name, Industry FROM Account WHERE Id = :tmpVar1 LIMIT 1
+14:02:11.008 (8500000)|SOQL_EXECUTE_END|[42]|Rows:1
+14:02:11.008 (8600000)|USER_DEBUG|[44]|DEBUG|Account loaded: 001xx000000002
+14:02:11.009 (9000000)|SOQL_EXECUTE_BEGIN|[42]|Aggregations:0|SELECT Id, Name, Industry FROM Account WHERE Id = :tmpVar1 LIMIT 1
+14:02:11.010 (10500000)|SOQL_EXECUTE_END|[42]|Rows:1
+14:02:11.010 (10600000)|USER_DEBUG|[44]|DEBUG|Account loaded: 001xx000000003
+14:02:11.011 (11000000)|SOQL_EXECUTE_BEGIN|[42]|Aggregations:0|SELECT Id, Name, Industry FROM Account WHERE Id = :tmpVar1 LIMIT 1
+14:02:11.012 (12500000)|SOQL_EXECUTE_END|[42]|Rows:1
+14:02:11.012 (12600000)|USER_DEBUG|[44]|DEBUG|Account loaded: 001xx000000004
+14:02:11.013 (13000000)|SOQL_EXECUTE_BEGIN|[42]|Aggregations:0|SELECT Id, Name, Industry FROM Account WHERE Id = :tmpVar1 LIMIT 1
+14:02:11.014 (14500000)|SOQL_EXECUTE_END|[42]|Rows:1
+14:02:11.014 (14600000)|USER_DEBUG|[44]|DEBUG|Account loaded: 001xx000000005
+14:02:11.015 (15000000)|METHOD_ENTRY|[48]|01p5g000000Hndl|OpportunityTriggerHandler.recalculateScores(List<Opportunity>)
+14:02:11.053 (53000000)|METHOD_EXIT|[48]|OpportunityTriggerHandler.recalculateScores(List<Opportunity>)
+14:02:11.054 (54000000)|METHOD_EXIT|[5]|OpportunityTriggerHandler.beforeUpdate(List<Opportunity>, Map<Id,Opportunity>)
+14:02:11.054 (54500000)|CODE_UNIT_FINISHED|OpportunityTrigger on Opportunity trigger event BeforeUpdate|__sfdc_trigger/OpportunityTrigger
+14:02:11.056 (56000000)|CODE_UNIT_STARTED|[EXTERNAL]|Validation:Opportunity:0065g00000XyZaB
+14:02:11.056 (56100000)|VALIDATION_RULE|03d5g000000Vr01|Close_Date_Required
+14:02:11.056 (56150000)|VALIDATION_FORMULA|AND(ISPICKVAL(StageName, "Closed Won"), ISBLANK(CloseDate))|StageName=Closed Won , CloseDate=2026-11-20 00:00:00
+14:02:11.056 (56200000)|VALIDATION_PASS
+14:02:11.056 (56300000)|CODE_UNIT_FINISHED|Validation:Opportunity:0065g00000XyZaB
+14:02:11.058 (58000000)|CODE_UNIT_STARTED|[EXTERNAL]|01q5g000000AbCd|OpportunityTrigger on Opportunity trigger event AfterUpdate|__sfdc_trigger/OpportunityTrigger
+14:02:11.058 (58100000)|METHOD_ENTRY|[9]|01p5g000000Hndl|OpportunityTriggerHandler.afterUpdate(List<Opportunity>)
+14:02:11.059 (59000000)|DML_BEGIN|[71]|Op:Insert|Type:Task|Rows:1
+14:02:11.061 (61000000)|DML_END|[71]
+14:02:11.062 (62000000)|DML_BEGIN|[71]|Op:Insert|Type:Task|Rows:1
+14:02:11.064 (64000000)|DML_END|[71]
+14:02:11.065 (65000000)|DML_BEGIN|[71]|Op:Insert|Type:Task|Rows:1
+14:02:11.067 (67000000)|DML_END|[71]
+14:02:11.068 (68000000)|DML_BEGIN|[71]|Op:Insert|Type:Task|Rows:1
+14:02:11.070 (70000000)|DML_END|[71]
+14:02:11.071 (71000000)|DML_BEGIN|[71]|Op:Insert|Type:Task|Rows:1
+14:02:11.073 (73000000)|DML_END|[71]
+14:02:11.074 (74000000)|CALLOUT_REQUEST|[88]|System.HttpRequest[Endpoint=https://api.example.com/score, Method=POST]
+14:02:11.194 (194000000)|CALLOUT_RESPONSE|[88]|System.HttpResponse[Status=OK, StatusCode=200]
+14:02:11.195 (195000000)|METHOD_EXIT|[9]|OpportunityTriggerHandler.afterUpdate(List<Opportunity>)
+14:02:11.195 (195200000)|CODE_UNIT_FINISHED|OpportunityTrigger on Opportunity trigger event AfterUpdate|__sfdc_trigger/OpportunityTrigger
+14:02:11.197 (197000000)|CODE_UNIT_STARTED|[EXTERNAL]|Flow:Opportunity
+14:02:11.197 (197100000)|FLOW_START_INTERVIEWS_BEGIN|1
+14:02:11.197 (197200000)|FLOW_START_INTERVIEW_BEGIN|3005g000000Flw1|Opportunity_After_Save
+14:02:11.198 (198000000)|FLOW_ELEMENT_BEGIN|3005g000000Flw1|FlowDecision|Is_Big_Deal
+14:02:11.198 (198500000)|FLOW_ELEMENT_END|3005g000000Flw1|FlowDecision|Is_Big_Deal
+14:02:11.199 (199000000)|FLOW_ELEMENT_BEGIN|3005g000000Flw1|FlowRecordUpdate|Update_Account
+14:02:11.199 (199100000)|DML_BEGIN|[EXTERNAL]|Op:Update|Type:Account|Rows:1
+14:02:11.206 (206000000)|DML_END|[EXTERNAL]
+14:02:11.206 (206500000)|FLOW_ELEMENT_END|3005g000000Flw1|FlowRecordUpdate|Update_Account
+14:02:11.207 (207000000)|FLOW_START_INTERVIEW_END|3005g000000Flw1|Opportunity_After_Save
+14:02:11.207 (207100000)|FLOW_START_INTERVIEWS_END|1
+14:02:11.207 (207200000)|CODE_UNIT_FINISHED|Flow:Opportunity
+14:02:11.209 (209000000)|CUMULATIVE_LIMIT_USAGE
+14:02:11.209 (209000000)|LIMIT_USAGE_FOR_NS|(default)|
+  Number of SOQL queries: 6 out of 100
+  Number of query rows: 6 out of 50000
+  Number of SOSL queries: 0 out of 20
+  Number of DML statements: 6 out of 150
+  Number of Publish Immediate DML: 0 out of 150
+  Number of DML rows: 6 out of 10000
+  Maximum CPU time: 9200 out of 10000
+  Maximum heap size: 4500000 out of 6000000
+  Number of callouts: 1 out of 100
+  Number of Email Invocations: 0 out of 10
+  Number of future calls: 0 out of 50
+  Number of queueable jobs added to the queue: 0 out of 50
+  Number of Mobile Apex push calls: 0 out of 10
+
+14:02:11.209 (209100000)|CUMULATIVE_LIMIT_USAGE_END
+
+14:02:11.210 (210000000)|EXECUTION_FINISHED

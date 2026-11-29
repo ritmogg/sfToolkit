@@ -1,0 +1,36 @@
+/* Test Kapsamı */
+.cv-page > * { min-width: 0; }
+.cv-page > :empty { display: none; }
+.cv-top p { margin: 0; display: flex; gap: 6px; align-items: flex-start; }
+.cv-stats { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.cv-page > div:has(> .callout) { display: grid; gap: 8px; }
+.cv-callout { display: flex; gap: 10px; align-items: flex-start; }
+.cv-filters { justify-content: space-between; flex-wrap: wrap; }
+.cv-filters .search { min-width: 220px; max-width: 320px; }
+.cv-name { font-size: 12.5px; }
+.cv-bar-cell { display: grid; grid-template-columns: minmax(80px, 140px) 56px; gap: 10px; align-items: center; justify-content: end; }
+.cv-pct { font-weight: 700; font-variant-numeric: tabular-nums; }
+.cv-pct.danger { color: var(--del); }
+.cv-pct.warn { color: var(--mod); }
+.cv-pct.ok { color: var(--add); }
+.cv-unc { color: var(--del); font-weight: 600; }
+tr.cv-zero > td:first-child, tr.cv-nodata > td:first-child { box-shadow: inset 3px 0 0 var(--del); }
+tr.cv-low > td:first-child { box-shadow: inset 3px 0 0 var(--mod); }
+tr.cv-blocker > td { background: var(--del-bg); }
+
+.cv-detail { display: grid; gap: 12px; }
+.cv-detail-head { flex-wrap: wrap; position: sticky; top: -20px; z-index: 1; background: var(--bg); padding: 8px 0; margin-top: -8px; }
+.cv-legend { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.cv-legend.covered { background: var(--add-bg); color: var(--add); }
+.cv-legend.uncovered { background: var(--del-bg); color: var(--del); }
+.cv-code { border: 1px solid var(--border); border-radius: 10px; overflow: auto; font: 12px/1.55 var(--mono); background: var(--surface); }
+.cv-line { display: grid; grid-template-columns: 52px 18px minmax(0, 1fr); min-width: max-content; }
+.cv-ln { color: var(--muted); text-align: right; padding-right: 8px; user-select: none; background: var(--surface-2); border-right: 1px solid var(--border); }
+.cv-mark { text-align: center; font-weight: 700; user-select: none; }
+.cv-src { white-space: pre; padding-right: 16px; }
+.cv-line.covered { background: color-mix(in srgb, var(--add) 10%, transparent); }
+.cv-line.covered .cv-mark { color: var(--add); }
+.cv-line.uncovered { background: color-mix(in srgb, var(--del) 16%, transparent); }
+.cv-line.uncovered .cv-mark { color: var(--del); }
+.cv-line.uncovered .cv-ln { color: var(--del); font-weight: 700; }
+.cv-code.only-unc .cv-line:not(.uncovered) { display: none; }

@@ -2,6 +2,7 @@ import { h, formatDate } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { searchInput, segmented, errorBox, loading, button, pill, toggle, toast, copyText, downloadText, emptyState, combobox, envOf } from '../ui/components.js';
 import { parseLog, groupQueries, selfTime, formatNs, formatBytes } from '../lib/apexLog.js';
+import { flameLayout, timeTicks, analyzeLog, KIND_LABELS, LOOP_THRESHOLD } from '../lib/logTimeline.js';
 import { listTraceFlags, minutesLeft, flagFor, startLogging, stopLogging, deleteLogs } from '../lib/traceFlags.js';
 
 const POLL_MS = 5000;
@@ -210,12 +211,16 @@ export default {
       let tab = 'summary';
       const tabHost = h('div', { class: 'log-tab' });
       const repeated = groupQueries(log.soql).filter((g) => g.count > 1);
+      const issues = analyzeLog(log);
+      let focus = null; // node the timeline zooms to when opened from "Sorunlar"
       const tabs = [
         { value: 'summary', label: 'Özet' },
         { value: 'debug', label: 'Debug', count: log.debug.length },
         { value: 'soql', label: 'SOQL', count: log.soql.length },
         { value: 'dml', label: 'DML', count: log.dml.length },
-        { value: 'tree', label: 'Zaman çizelgesi' },
+        { value: 'timeline', label: 'Zaman çizelgesi' },
+        { value: 'issues', label: 'Sorunlar', count: issues.count },
+        { value: 'tree', label: 'Çağrı ağacı' },
         { value: 'raw', label: 'Ham log', count: log.events.length },
       ];
       let rawJump = null;
@@ -229,6 +234,8 @@ export default {
         if (tab === 'soql') tabHost.replaceChildren(soqlTab());
         if (tab === 'dml') tabHost.replaceChildren(dmlTab());
         if (tab === 'tree') tabHost.replaceChildren(treeTab());
+        if (tab === 'timeline') tabHost.replaceChildren(timelineTab());
+        if (tab === 'issues') tabHost.replaceChildren(issuesTab());
         if (tab === 'raw') tabHost.replaceChildren(rawTab(rawJump));
       };
       const lineLink = (line) => h('button', { class: 'log-line-link mono', title: 'Ham logda göster', onclick: () => jumpTo(line) }, `#${line}`);
@@ -340,6 +347,135 @@ export default {
           h('div', { class: 'row' }, h('span', { class: 'muted small' }, 'Metot filtresi:'),
             segmented([{ value: 0, label: 'Tümü' }, { value: 1, label: '≥ 1 ms' }, { value: 10, label: '≥ 10 ms' }], minMs, (v) => { minMs = v; paint(); })),
           host);
+      }
+
+      const kindLabel = (k) => KIND_LABELS[k] ?? k;
+      const truncNotice = () => (log.truncated || log.orphanEnds ? h('div', { class: 'callout warn' }, icon('alert', 16),
+        h('div', {}, h('strong', {}, log.truncated ? 'Log eksik ya da kesilmiş' : 'Log başı eksik'),
+          log.truncated ? ' — Salesforce log boyut sınırını aşan kısmı atmış ya da log yarıda bitmiş. Kapanmayan adımlar logun sonuna kadar sürmüş gibi gösterilir (kesikli kenar).' : '',
+          log.orphanEnds ? ` ${log.orphanEnds} bitiş olayının başlangıcı logda yok; bunlar atlandı.` : '')) : '');
+
+      function timelineTab() {
+        const ROW = 22;
+        const full = { from: log.tree.start, to: log.tree.end };
+        const zoomStack = [];
+        let win = full;
+        let selected = null;
+        const chart = h('div', { class: 'fl-chart' });
+        const axis = h('div', { class: 'fl-axis' });
+        const tip = h('div', { class: 'fl-tip', hidden: true });
+        const scroller = h('div', { class: 'fl-scroll', onscroll: () => { tip.hidden = true; } }, axis, chart);
+        const info = h('span', { class: 'muted small' });
+        const detail = h('div', { class: 'fl-detail' });
+        const backBtn = button('Geri', { iconName: 'back', title: 'Önceki yakınlaştırma', onClick: () => { win = zoomStack.pop() ?? full; paint(); } });
+        const resetBtn = button('Tümü', { title: 'Tüm logu göster', onClick: () => { zoomStack.length = 0; win = full; paint(); } });
+        const rel = (ns) => formatNs(ns - log.tree.start);
+        const zoomTo = (node) => {
+          const end = node.end ?? node.start;
+          if (end - node.start <= 0) return paint();
+          const pad = (end - node.start) * 0.02;
+          zoomStack.push(win);
+          win = { from: Math.max(full.from, node.start - pad), to: Math.min(full.to, end + pad) };
+          paint();
+        };
+        const showDetail = (n) => {
+          selected = n;
+          detail.replaceChildren(h('div', { class: `fl-detail-card k-${n.kind}` },
+            h('span', { class: 'fl-swatch' }),
+            h('div', { class: 'fl-detail-main' },
+              h('div', { class: 'row nowrap' }, h('strong', {}, kindLabel(n.kind)), n.unclosed ? pill('kapanmadı', 'warn') : ''),
+              h('code', { class: 'log-query' }, n.name)),
+            h('div', { class: 'fl-detail-meta' },
+              h('span', {}, `Süre ${formatNs(n.end - n.start)}`), h('span', {}, `Kendi ${formatNs(selfTime(n))}`),
+              h('span', {}, `Başlangıç +${rel(n.start)}`), n.src ? h('span', {}, `kod satırı ${n.src}`) : '',
+              n.soql ? h('span', {}, `${n.soql} SOQL`) : '', n.dml ? h('span', {}, `${n.dml} DML`) : '',
+              lineLink(n.line))));
+        };
+        const moveTip = (e, b) => {
+          const n = b.node;
+          tip.replaceChildren(
+            h('strong', {}, n.name),
+            h('div', { class: 'fl-tip-meta' }, h('span', { class: `fl-kind k-${n.kind}` }, kindLabel(n.kind)),
+              h('span', {}, `Süre ${formatNs(b.duration)}`), h('span', {}, `Kendi ${formatNs(selfTime(n))}`)),
+            h('div', { class: 'muted' }, `+${rel(n.start)} · log satırı ${n.line}${n.src ? ` · kod satırı ${n.src}` : ''}${n.unclosed ? ' · kapanmadı (log kesik)' : ''}`));
+          tip.hidden = false;
+          // Fixed to the viewport so the scroll box never clips it.
+          const left = Math.max(8, Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8));
+          const below = e.clientY + 18;
+          tip.style.left = `${left}px`;
+          tip.style.top = `${below + tip.offsetHeight > window.innerHeight - 8 ? e.clientY - tip.offsetHeight - 10 : below}px`;
+        };
+        const paint = () => {
+          let layout = flameLayout(log.tree, win);
+          // Keep the DOM light on huge logs: hide more of the tiniest bars.
+          for (let f = 0.006; layout.bars.length > 4000 && f < 0.1; f *= 2) layout = flameLayout(log.tree, { ...win, minFraction: f });
+          const base = log.tree.start;
+          axis.replaceChildren(...timeTicks(win.from - base, win.to - base).map((t) => h('span', { class: `fl-tick${t.x > 0.9 ? ' end' : ''}`, style: `left:${t.x * 100}%` }, t.at ? `+${formatNs(t.at)}` : '0')));
+          chart.style.height = `${Math.max(1, layout.depth) * ROW + 4}px`;
+          tip.hidden = true;
+          chart.replaceChildren(...(layout.bars.length ? layout.bars.map((b) => h('div', {
+            class: `fl-bar k-${b.kind}${b.unclosed ? ' unclosed' : ''}${b.node === selected ? ' sel' : ''}`,
+            style: `left:${b.x * 100}%;width:${b.w * 100}%;top:${b.depth * ROW}px`,
+            onclick: () => { showDetail(b.node); zoomTo(b.node); },
+            onmousemove: (e) => moveTip(e, b),
+            onmouseleave: () => { tip.hidden = true; },
+          }, b.w > 0.025 ? h('span', {}, b.name) : '')) : [h('p', { class: 'muted pad' }, 'Bu aralıkta zamanlı olay yok.')]));
+          info.textContent = `Görünen aralık: +${rel(win.from)} – +${rel(win.to)} (${formatNs(win.to - win.from)})${layout.hidden ? ` · ${layout.hidden.toLocaleString('tr-TR')} kısa adım gizli, yakınlaştırınca görünür` : ''}`;
+          backBtn.disabled = !zoomStack.length;
+          resetBtn.disabled = win === full;
+        };
+        if (!log.tree.children.length) return h('div', { class: 'stack' }, truncNotice(), h('p', { class: 'muted pad' }, 'Zaman çizelgesi için zamanlı olay yok (log seviyesi düşük olabilir).'));
+        const kinds = [...new Set(flameLayout(log.tree, { minFraction: 0 }).bars.map((b) => b.kind))];
+        if (focus) {
+          const node = focus;
+          focus = null;
+          showDetail(node);
+          zoomTo(node);
+        } else paint();
+        return h('div', { class: 'stack' },
+          truncNotice(),
+          h('div', { class: 'fl-legend' }, kinds.map((k) => h('span', { class: `fl-kind k-${k}` }, kindLabel(k)))),
+          h('div', { class: 'row-between fl-toolbar' }, info, h('div', { class: 'row nowrap' }, backBtn, resetBtn)),
+          scroller,
+          tip,
+          h('p', { class: 'muted small' }, 'Bir çubuğa tıklayınca o adıma yakınlaşır. Genişlik süreyi, alt sıralar iç içe çağrıları gösterir.'),
+          detail);
+      }
+
+      function issuesTab() {
+        const showNode = (node) => { focus = node; show('timeline'); };
+        const loops = issues.loops.length
+          ? h('div', { class: 'li-loops' }, issues.loops.map((g) => h('div', { class: 'li-loop' },
+            h('div', { class: 'row' }, pill(g.kind === 'soql' ? 'SOQL' : 'DML', g.kind === 'soql' ? 'info' : 'warn'),
+              h('strong', {}, `${g.count}× aynı ${g.kind === 'soql' ? 'sorgu' : 'DML'}`),
+              h('span', { class: 'muted small' }, `${g.unit} · toplam ${formatNs(g.duration)}${g.srcLines.length ? ` · kod satırı ${g.srcLines.join(', ')}` : ''}`)),
+            h('code', { class: 'log-query' }, g.signature),
+            h('div', { class: 'row' }, h('span', { class: 'muted small' }, 'Log satırları:'), g.lines.slice(0, 10).map(lineLink), g.lines.length > 10 ? '…' : ''))))
+          : h('p', { class: 'muted small' }, `Döngü şüphesi yok: hiçbir sorgu ya da DML bir code unit içinde ${LOOP_THRESHOLD}+ kez tekrarlanmadı.`);
+        const slow = issues.slowest.length
+          ? table(['#', 'Tür', 'Adım', 'Kendi süresi', 'Toplam', ''], issues.slowest.map((s, i) => [i + 1,
+            h('span', { class: `fl-kind k-${s.kind}` }, kindLabel(s.kind)),
+            h('code', { class: 'log-query' }, s.name),
+            formatNs(s.self), formatNs(s.duration),
+            h('div', { class: 'row nowrap' }, h('button', { class: 'linkish small', type: 'button', onclick: () => showNode(s.node) }, 'Çizelgede göster'), lineLink(s.line))]))
+          : h('p', { class: 'muted small' }, 'Zamanlı adım yok.');
+        const limits = issues.limits.length
+          ? issues.limits.map((l) => h('div', { class: 'log-limits' },
+            issues.limits.length > 1 || l.ns !== '(default)' ? h('h5', {}, l.ns === '(default)' ? 'Varsayılan namespace' : `Namespace: ${l.ns}`) : '',
+            l.rows.map((r) => h('div', { class: 'li-limit' },
+              h('span', { title: r.name }, r.label),
+              h('div', { class: `progress ${r.tone}` }, h('i', { style: `width:${Math.max(1, Math.min(100, r.pct * 100))}%` })),
+              h('span', { class: `mono small li-pct ${r.tone}` }, `%${Math.round(r.pct * 100)}`),
+              h('span', { class: 'mono small' }, `${r.used.toLocaleString('tr-TR')} / ${r.max.toLocaleString('tr-TR')}`)))))
+          : h('p', { class: 'muted small' }, 'Logda limit özeti (CUMULATIVE_LIMIT_USAGE) yok: log kesilmiş ya da APEX_PROFILING seviyesi düşük olabilir.');
+        return h('div', { class: 'stack li-page' },
+          truncNotice(),
+          log.errors.length ? h('div', { class: 'callout danger' }, icon('alert', 16), h('div', {}, h('strong', {}, `${log.errors.length} hata`), ' — ayrıntılar Özet sekmesinde. ',
+            h('button', { class: 'linkish', type: 'button', onclick: () => show('summary') }, 'Özete git'))) : '',
+          h('section', { class: 'li-section' }, h('h4', {}, `Döngüde SOQL / DML (aynı code unit içinde ${LOOP_THRESHOLD}+ kez)`), loops),
+          h('section', { class: 'li-section' }, h('h4', {}, 'En yavaş 10 adım (kendi süresine göre)'), slow),
+          h('section', { class: 'li-section' }, h('h4', {}, 'Limit kullanımı'), limits,
+            issues.hotLimits.length ? h('p', { class: 'small li-hot' }, `%70 üzerindeki limitler: ${issues.hotLimits.map((r) => `${r.label} %${Math.round(r.pct * 100)}`).join(', ')}`) : ''));
       }
 
       function rawTab(jump) {

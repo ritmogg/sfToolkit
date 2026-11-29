@@ -189,6 +189,11 @@ export class SalesforceClient {
     return this.query(soql, { tooling: true });
   }
 
+  /** Query plan (GET ?explain=): how Salesforce would run the SOQL; nothing is executed. */
+  explain(soql) {
+    return this.rest(`/query/?explain=${encodeURIComponent(soql)}`);
+  }
+
   orgInfo() {
     return this.cached('org', async () => {
       const [org] = await this.query('SELECT Id, Name, IsSandbox, OrganizationType, InstanceName FROM Organization');
