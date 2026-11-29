@@ -463,6 +463,7 @@ mark { background: #ffe58a; color: #16181b; border-radius: 2px; padding: 0 1px; 
 .field-head:has(.field-tools) .field-label { min-width: 0; }
 .field .edit-btn { opacity: .35; color: var(--muted); }
 .field:hover .edit-btn, .field .edit-btn:focus-visible { opacity: 1; }
+.field .edit-btn.on { opacity: 1; color: var(--brand); background: var(--brand-soft); }
 .field.editing { background: var(--surface); }
 .field.editing.changed { box-shadow: inset 3px 0 0 var(--brand); }
 .field.editing.invalid { box-shadow: inset 3px 0 0 var(--danger); }
