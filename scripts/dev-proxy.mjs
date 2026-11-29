@@ -43,12 +43,15 @@ function viaCli(alias, pathAndQuery) {
   return new Promise((resolve, reject) => {
     execFile('sf', ['api', 'request', 'rest', pathAndQuery, '-o', alias, '--include'], { encoding: 'buffer', maxBuffer: 256 * 1024 * 1024 }, (err, stdout) => {
       if (err && !stdout?.length) return reject(err);
-      const text = stdout.toString('utf8');
-      const split = text.search(/\r?\n\r?\n/);
-      const head = split === -1 ? text : text.slice(0, split);
-      const status = Number(head.match(/^HTTP\/[\d.]+ (\d{3})/)?.[1] ?? 502);
+      // Status line, then `Name: value` header lines; the body starts at the first other line
+      // (some sf versions print no blank line between headers and body).
+      const lines = stdout.toString('utf8').split(/\r?\n/);
+      const status = Number(lines[0]?.match(/^HTTP\/[\d.]+ (\d{3})/)?.[1] ?? 502);
+      let i = 1;
+      while (i < lines.length && /^[A-Za-z0-9-]+:\s/.test(lines[i])) i++;
+      const head = lines.slice(1, i).join('\n');
       const type = head.match(/^content-type:\s*(.+)$/im)?.[1]?.trim() ?? 'application/json';
-      const body = split === -1 ? '' : text.slice(split).replace(/^\r?\n\r?\n/, '');
+      const body = lines.slice(i).join('\n').replace(/^\s*\n/, '');
       resolve({ status, type, body });
     });
   });
