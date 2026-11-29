@@ -9,7 +9,7 @@
 
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -38,6 +38,22 @@ const sessions = () => [...orgs.values()].map((o) => ({
   base: `http://127.0.0.1:${PORT}/proxy/${o.alias}`,
 }));
 
+/** GET through the sf CLI's own auth (`sf api request rest --include`): status, type, body. */
+function viaCli(alias, pathAndQuery) {
+  return new Promise((resolve, reject) => {
+    execFile('sf', ['api', 'request', 'rest', pathAndQuery, '-o', alias, '--include'], { encoding: 'buffer', maxBuffer: 256 * 1024 * 1024 }, (err, stdout) => {
+      if (err && !stdout?.length) return reject(err);
+      const text = stdout.toString('utf8');
+      const split = text.search(/\r?\n\r?\n/);
+      const head = split === -1 ? text : text.slice(0, split);
+      const status = Number(head.match(/^HTTP\/[\d.]+ (\d{3})/)?.[1] ?? 502);
+      const type = head.match(/^content-type:\s*(.+)$/im)?.[1]?.trim() ?? 'application/json';
+      const body = split === -1 ? '' : text.slice(split).replace(/^\r?\n\r?\n/, '');
+      resolve({ status, type, body });
+    });
+  });
+}
+
 http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
@@ -53,11 +69,21 @@ http.createServer(async (req, res) => {
     if (m) {
       const org = orgs.get(m[1]);
       if (!org) return res.writeHead(404).end();
-      const upstream = await fetch(org.instanceUrl + m[2] + url.search, {
-        headers: { Authorization: `Bearer ${org.token}`, Accept: 'application/json' },
-      });
-      res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json' });
-      res.end(Buffer.from(await upstream.arrayBuffer()));
+      if (!org.viaCli) {
+        const upstream = await fetch(org.instanceUrl + m[2] + url.search, {
+          headers: { Authorization: `Bearer ${org.token}`, Accept: 'application/json' },
+        });
+        // Newer sf CLI versions print a masked access token: switch this org to `sf api request rest`.
+        if (upstream.status !== 401) {
+          res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json' });
+          res.end(Buffer.from(await upstream.arrayBuffer()));
+          return;
+        }
+        org.viaCli = true;
+        console.log(`↻ ${org.alias}: erişim anahtarı geçersiz, istekler sf CLI üzerinden gidecek`);
+      }
+      const { status, type, body } = await viaCli(org.alias, m[2] + url.search);
+      res.writeHead(status, { 'Content-Type': type }).end(body);
       return;
     }
     const file = path.join(ROOT, decodeURIComponent(url.pathname));
