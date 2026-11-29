@@ -1,0 +1,23 @@
+/* Benzer Kayıtlar */
+.sim { min-width: 0; }
+.sim-id { flex: 1; min-width: 220px; font-size: 12px; }
+.sim-obj { flex: 1; min-width: 260px; max-width: 460px; }
+.sim-title { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sim-score { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.sim-bar { display: inline-block; width: 56px; height: 6px; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.sim-bar > span { display: block; height: 100%; background: var(--muted); }
+.sim-score.warn .sim-bar > span { background: var(--mod); }
+.sim-score.danger .sim-bar > span { background: var(--del); }
+.sim-score.danger strong { color: var(--del); }
+.sim-score.warn strong { color: var(--mod); }
+.sim-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.sim-act { flex-wrap: nowrap; gap: 6px; }
+.sim-act .btn2, .sim-cluster .btn2 { padding: 4px 8px; font-size: 12px; text-decoration: none; }
+.sim-clusters { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.sim-cluster { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sim-ctable { width: 100%; }
+.sim-ctable td { vertical-align: middle; }
+.sim-q pre { white-space: pre-wrap; word-break: break-all; margin: 8px 0 0; }
+.sim-q summary { cursor: pointer; }
+.sim-date { white-space: nowrap; }
+.sim > *, .sim .stack > *, .sim .card { min-width: 0; }

@@ -35,12 +35,14 @@ import sharing from './modules/sharing.js';
 import changes from './modules/changes.js';
 import recordCompare from './modules/recordCompare.js';
 import picklists from './modules/picklists.js';
+import emailPreview from './modules/emailPreview.js';
+import similar from './modules/similar.js';
 
-const MODULES = Object.fromEntries([home, query, record, recordCompare, dataImport, seed, flows, flowDiff, flowCleanup, flowErrors, formulas, picklists, labels, automation, whereUsed, unused, access, sharing, perms, orgCompare, changes, limits, users, permAssign, auditTrail, health, jobs, logs, api].map((m) => [m.id, m]));
+const MODULES = Object.fromEntries([home, query, record, recordCompare, similar, emailPreview, dataImport, seed, flows, flowDiff, flowCleanup, flowErrors, formulas, picklists, labels, automation, whereUsed, unused, access, sharing, perms, orgCompare, changes, limits, users, permAssign, auditTrail, health, jobs, logs, api].map((m) => [m.id, m]));
 const NAV = [
   { title: null, items: ['home'] },
-  { title: 'Veri', items: ['query', 'record', 'recordCompare', 'dataImport', 'seed'] },
-  { title: 'Metadata', items: ['flows', 'flowCleanup', 'flowErrors', 'formulas', 'picklists', 'labels', 'automation', 'whereUsed', 'unused'] },
+  { title: 'Veri', items: ['query', 'record', 'recordCompare', 'similar', 'dataImport', 'seed'] },
+  { title: 'Metadata', items: ['flows', 'flowCleanup', 'flowErrors', 'formulas', 'picklists', 'labels', 'emailPreview', 'automation', 'whereUsed', 'unused'] },
   { title: 'Karşılaştırma', items: ['perms', 'orgCompare', 'changes'] },
   { title: 'Geliştirici', items: ['logs', 'api'] },
   { title: 'Org', items: ['users', 'permAssign', 'access', 'sharing', 'auditTrail', 'health', 'jobs', 'limits'] },

@@ -162,6 +162,8 @@ export const OBJECT_PAGES = [
 export const TOOLKIT_MODULES = [
   ['query', 'Veri Sorgula', 'query', 'soql|sorgu|query|tooling'],
   ['record', 'Kayıt Detayı', 'record', 'kayıt|record|alanlar'],
+  ['similar', 'Benzer Kayıtlar', 'copy', 'duplicate|kopya|mükerrer|dedupe|benzer'],
+  ['emailPreview', 'E-posta Şablonu Önizleme', 'mail', 'email template|merge field|şablon önizle|birleştirme alanı'],
   ['dataImport', 'Veri Yükle', 'upload', 'import|csv|excel|insert|update|upsert|delete'],
   ['flows', 'Flow\'lar', 'flow', 'flow listesi'],
   ['flowCleanup', 'Flow Bakımı', 'broom', 'eski versiyon sil|aktif pasif'],
