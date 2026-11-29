@@ -1,0 +1,39 @@
+/* Hata Çözücü */
+.ef-page > * { min-width: 0; }
+.ef-page > :empty { display: none; }
+.ef-form { gap: 10px; }
+.ef-form p { margin: 0; }
+textarea.ef-input { width: 100%; min-height: 120px; max-height: 360px; height: auto; padding: 10px 12px; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; resize: vertical; }
+.ef-examples { gap: 6px; flex-wrap: wrap; min-width: 0; flex: 1; }
+.ef-examples code { color: var(--muted); background: var(--surface-2); padding: 1px 6px; border-radius: 6px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ef-parsed-card { gap: 10px; }
+.ef-parsed-card .row { gap: 6px; flex-wrap: wrap; }
+.ef-chip { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--brand-soft); color: var(--brand); text-decoration: none; }
+a.ef-chip:hover { text-decoration: underline; }
+.ef-msgs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ef-msgs code { background: var(--surface-2); padding: 1px 6px; border-radius: 6px; max-width: 100%; overflow-wrap: anywhere; }
+.ef-hint { display: flex; gap: 10px; align-items: flex-start; background: var(--info-bg); border-color: transparent; color: var(--text); }
+.ef-hint svg { color: var(--info); flex: none; margin-top: 1px; }
+.ef-group .card-head h3 { gap: 6px; }
+.ef-count { font-weight: 500; }
+.ef-list { display: grid; }
+.ef-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.ef-row:first-child { border-top: none; }
+.ef-score { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 28px; border-radius: 8px; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; background: var(--surface-2); color: var(--muted); }
+.ef-score.ok { background: var(--add-bg); color: var(--add); }
+.ef-score.info { background: var(--info-bg); color: var(--info); }
+.ef-main { display: grid; gap: 6px; min-width: 0; }
+.ef-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.ef-head strong { overflow-wrap: anywhere; }
+.ef-meta { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ef-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; padding: 6px 10px; border-left: 3px solid var(--border); background: var(--surface-2); border-radius: 0 6px 6px 0; }
+.ef-text mark { background: color-mix(in srgb, var(--mod) 28%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.ef-sub { display: grid; gap: 4px; }
+.ef-snippet { margin: 0; font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ef-actions { gap: 6px; flex-wrap: wrap; }
+.ef-actions .btn2 { height: 28px; padding: 0 10px; font-size: 12px; }
+.ef-empty, .ef-note { margin: 0; }
+.ef-uses { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip-link { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text); text-decoration: none; }
+a.chip-link:hover { border-color: var(--brand); color: var(--brand); }
+.ef-body .loading { padding: 16px; }

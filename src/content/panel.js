@@ -794,6 +794,7 @@ export async function start() {
           kv('Instance', org?.InstanceName),
           state.me ? kv('Ben', state.me.preferred_username) : ''),
         section('Custom label bul', labelFinderCard(org)),
+        section('Hata mesajı', h('div', { class: 'actions' }, h('button', { class: 'btn', title: 'Sayfada seçili metni Hata Çözücü\'de ara (validation rule, label, flow, Apex)', onclick: () => openApp('errorFinder', state.selection ? { q: state.selection } : {}) }, icon('search', 16), 'Hata mesajı çöz'))),
         org?.Id ? section('Sekme ikonu', faviconCard(org)) : '',
         limits ? section('Limitler', h('div', { class: 'limits' }, data.keyLimits(limits).map((l) => h('div', { class: 'limit' },
           h('div', { class: 'limit-head' }, h('span', {}, l.label), h('strong', {}, `%${Math.round(l.pct * 100)}`)),
