@@ -173,6 +173,7 @@ export const TOOLKIT_MODULES = [
   ['whereUsed', 'Nerede Kullanılıyor', 'link', 'where used|bağımlılık|dependency'],
   ['unused', 'Kullanılmayan Metadata', 'filter', 'unused|kullanılmayan alan'],
   ['access', 'Erişim Analizi', 'shield', 'access|neden göremiyor|sharing'],
+  ['permRisk', 'Yetki Riski', 'shield', 'modify all data|view all data|riskli yetki|admin yetkisi|permission risk'],
   ['perms', 'Yetki Karşılaştırma', 'shield', 'permission compare|profil karşılaştır'],
   ['orgCompare', 'Org Karşılaştırma', 'compare', 'org compare|fark'],
   ['snapshots', 'Org Fotoğrafı', 'camera', 'snapshot|metadata fotoğrafı|sandbox sapması|drift'],
