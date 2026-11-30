@@ -2,6 +2,7 @@
 // message the user saw. Pure logic (no chrome.*, no I/O), tested in Node. Read-only queries only.
 import { fold } from '../content/panelData.js';
 import { setupPath } from './dependencies.js';
+import { tk } from '../i18n/index.js';
 
 // --- Queries ---------------------------------------------------------------------------------
 
@@ -127,12 +128,12 @@ function mergeRanges(ranges) {
 const wordMatch = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)));
 
 export const MATCH_KINDS = {
-  exact: { label: 'birebir', tone: 'ok' },
-  pattern: { label: 'parametreli', tone: 'ok' },
-  inMessage: { label: 'mesajın içinde', tone: 'info' },
-  partial: { label: 'kısmi', tone: 'info' },
-  tokens: { label: 'benzer kelimeler', tone: '' },
-  label: { label: 'label üzerinden', tone: 'info' },
+  exact: { label: tk('birebir'), tone: 'ok' },
+  pattern: { label: tk('parametreli'), tone: 'ok' },
+  inMessage: { label: tk('mesajın içinde'), tone: 'info' },
+  partial: { label: tk('kısmi'), tone: 'info' },
+  tokens: { label: tk('benzer kelimeler'), tone: '' },
+  label: { label: tk('label üzerinden'), tone: 'info' },
 };
 
 export const MIN_SCORE = 35;
@@ -212,32 +213,32 @@ export function highlightSegments(text, ranges = []) {
 
 /** Short explanations for common Salesforce error codes. */
 export const CODE_HINTS = {
-  FIELD_CUSTOM_VALIDATION_EXCEPTION: 'Validation rule ya da Apex addError() / flow "Custom Error" mesajı.',
-  REQUIRED_FIELD_MISSING: 'Zorunlu alan boş: alan tanımında "Required" ya da API ile zorunlu alan (sayfa düzeni zorunluluğu değil).',
-  DUPLICATES_DETECTED: 'Duplicate rule engelledi. Uyarı metni yalnızca Metadata API\'de; aşağıda aktif duplicate rule\'lar listelenir.',
-  DUPLICATE_VALUE: 'Benzersiz (Unique) alan ya da External ID tekrarı.',
-  CANNOT_EXECUTE_FLOW_TRIGGER: 'Kayıt tetiklemeli bir flow / process hata verdi; flow adı mesajda geçer, Flow Hataları modülüne bakın.',
-  FIELD_FILTER_VALIDATION_EXCEPTION: 'Lookup filtresi: mesaj lookup alanının filtre ayarındadır (burada aranmaz).',
-  INSUFFICIENT_ACCESS_OR_READONLY: 'Kayda erişim yok ya da salt-okunur; Erişim Analizi modülüne bakın.',
-  INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY: 'İlişkili kayda (lookup / sahip) erişim yok; Erişim Analizi modülüne bakın.',
-  ENTITY_IS_LOCKED: 'Kayıt kilitli (genelde onay süreci).',
-  UNABLE_TO_LOCK_ROW: 'Kayıt kilidi alınamadı: aynı kayda eş zamanlı güncelleme (batch, entegrasyon).',
-  STRING_TOO_LONG: 'Metin alan uzunluğunu aşıyor.',
-  INVALID_CROSS_REFERENCE_KEY: 'Geçersiz Id (silinmiş ya da başka nesneye ait kayıt).',
-  FIELD_INTEGRITY_EXCEPTION: 'Alan değeri geçersiz (ör. kısıtlı picklist, para birimi, ilişki).',
-  INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: 'Kısıtlı picklist\'te olmayan değer; Picklist Yöneticisi\'ne bakın.',
-  CIRCULAR_DEPENDENCY: 'Hiyerarşi alanında döngü (kayıt kendi üstünü gösteriyor).',
-  STORAGE_LIMIT_EXCEEDED: 'Org veri depolama limiti doldu; Org Sağlığı modülüne bakın.',
-  LIMIT_EXCEEDED: 'Bir platform limiti aşıldı.',
+  FIELD_CUSTOM_VALIDATION_EXCEPTION: tk('Validation rule ya da Apex addError() / flow "Custom Error" mesajı.'),
+  REQUIRED_FIELD_MISSING: tk('Zorunlu alan boş: alan tanımında "Required" ya da API ile zorunlu alan (sayfa düzeni zorunluluğu değil).'),
+  DUPLICATES_DETECTED: tk('Duplicate rule engelledi. Uyarı metni yalnızca Metadata API\'de; aşağıda aktif duplicate rule\'lar listelenir.'),
+  DUPLICATE_VALUE: tk('Benzersiz (Unique) alan ya da External ID tekrarı.'),
+  CANNOT_EXECUTE_FLOW_TRIGGER: tk('Kayıt tetiklemeli bir flow / process hata verdi; flow adı mesajda geçer, Flow Hataları modülüne bakın.'),
+  FIELD_FILTER_VALIDATION_EXCEPTION: tk('Lookup filtresi: mesaj lookup alanının filtre ayarındadır (burada aranmaz).'),
+  INSUFFICIENT_ACCESS_OR_READONLY: tk('Kayda erişim yok ya da salt-okunur; Erişim Analizi modülüne bakın.'),
+  INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY: tk('İlişkili kayda (lookup / sahip) erişim yok; Erişim Analizi modülüne bakın.'),
+  ENTITY_IS_LOCKED: tk('Kayıt kilitli (genelde onay süreci).'),
+  UNABLE_TO_LOCK_ROW: tk('Kayıt kilidi alınamadı: aynı kayda eş zamanlı güncelleme (batch, entegrasyon).'),
+  STRING_TOO_LONG: tk('Metin alan uzunluğunu aşıyor.'),
+  INVALID_CROSS_REFERENCE_KEY: tk('Geçersiz Id (silinmiş ya da başka nesneye ait kayıt).'),
+  FIELD_INTEGRITY_EXCEPTION: tk('Alan değeri geçersiz (ör. kısıtlı picklist, para birimi, ilişki).'),
+  INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: tk('Kısıtlı picklist\'te olmayan değer; Picklist Yöneticisi\'ne bakın.'),
+  CIRCULAR_DEPENDENCY: tk('Hiyerarşi alanında döngü (kayıt kendi üstünü gösteriyor).'),
+  STORAGE_LIMIT_EXCEEDED: tk('Org veri depolama limiti doldu; Org Sağlığı modülüne bakın.'),
+  LIMIT_EXCEEDED: tk('Bir platform limiti aşıldı.'),
 };
 
 const EXCEPTION_HINTS = [
-  [/too many soql queries/i, 'Governor limit: bir işlemde 100 SOQL sınırı (genelde döngü içinde sorgu).'],
-  [/too many dml/i, 'Governor limit: bir işlemde 150 DML sınırı.'],
-  [/cpu time limit/i, 'Governor limit: CPU süresi (10 sn / async 60 sn).'],
-  [/de-reference a null object|null object/i, 'NullPointerException: Apex boş bir değişkene erişti; yığın izindeki satıra bakın.'],
-  [/list has no rows for assignment/i, 'QueryException: tek kayıt beklenen sorgu boş döndü.'],
-  [/maximum trigger depth exceeded/i, 'Trigger kendini tekrar tetikliyor (özyineleme).'],
+  [/too many soql queries/i, tk('Governor limit: bir işlemde 100 SOQL sınırı (genelde döngü içinde sorgu).')],
+  [/too many dml/i, tk('Governor limit: bir işlemde 150 DML sınırı.')],
+  [/cpu time limit/i, tk('Governor limit: CPU süresi (10 sn / async 60 sn).')],
+  [/de-reference a null object|null object/i, tk('NullPointerException: Apex boş bir değişkene erişti; yığın izindeki satıra bakın.')],
+  [/list has no rows for assignment/i, tk('QueryException: tek kayıt beklenen sorgu boş döndü.')],
+  [/maximum trigger depth exceeded/i, tk('Trigger kendini tekrar tetikliyor (özyineleme).')],
 ];
 
 const UI_NOISE = [
@@ -291,7 +292,7 @@ export function parseError(text) {
   const exceptions = [...new Set([...raw.matchAll(/\b((?:System\.)?[A-Z]\w*Exception)\b/g)].map((m) => m[1]))];
   const flowNames = [...new Set([
     ...[...raw.matchAll(/\bflow\s*["“']([^"”'\n]{2,80})["”']/gi)].map((m) => m[1].trim()),
-    ...[...raw.matchAll(/["“]([^"”\n]{2,80})["”]\s*(?:akışı|akış)/gi)].map((m) => m[1].trim()),
+    ...[...raw.matchAll(/["“]([^"”\n]{2,80})["”]\s*(?:akışı|akış)/gi)].map((m) => m[1].trim()), // i18n-ignore: parses Turkish flow e-mails
     ...[...raw.matchAll(/(?:Flow API Name|Akış API Adı)\s*:\s*([A-Za-z]\w*)/gi)].map((m) => m[1]),
   ])];
 
@@ -313,7 +314,7 @@ export function parseError(text) {
   const hints = [];
   for (const c of codes) if (CODE_HINTS[c]) hints.push({ code: c, text: CODE_HINTS[c] });
   for (const [re, t] of EXCEPTION_HINTS) if (re.test(raw)) hints.push({ code: null, text: t });
-  const duplicate = codes.includes('DUPLICATES_DETECTED') || /\b(duplicate|yinelenen|mükerrer|mukerrer)\b/i.test(raw);
+  const duplicate = codes.includes('DUPLICATES_DETECTED') || /\b(duplicate|yinelenen|mükerrer|mukerrer)\b/i.test(raw); // i18n-ignore: parses pasted text
   return { raw, messages, codes, fields, frames, exceptions, flowNames, hints, duplicate };
 }
 

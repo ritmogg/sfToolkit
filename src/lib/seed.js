@@ -3,6 +3,8 @@
 // filtering, graph ordering, Id rewrite, masking, user / record type mapping, plan summary.
 // I/O lives in seedRun.js.
 
+import { t, tk } from '../i18n/index.js';
+
 export const DEFAULT_LIMIT = 50;
 export const MAX_ROOTS = 500;
 export const MAX_DEPTH = 3;
@@ -54,8 +56,8 @@ export function assertSafeTargetOrg(org) {
   const env = orgEnv(org);
   if (env === 'sandbox' || env === 'dev') return env;
   throw new Error(env === 'prod'
-    ? `Hedef org production (${org?.Name ?? '?'}). Sandbox Seed yalnızca sandbox veya Developer Edition org'a yazar.`
-    : 'Hedef org\'un türü doğrulanamadı; yazma yapılmadı.');
+    ? t('Hedef org production ({name}). Sandbox Seed yalnızca sandbox veya Developer Edition org\'a yazar.', { name: org?.Name ?? '?' })
+    : t('Hedef org\'un türü doğrulanamadı; yazma yapılmadı.'));
 }
 
 // --- Describe helpers ----------------------------------------------------------------
@@ -72,9 +74,9 @@ export function fieldPlan(srcDescribe, tgtDescribe) {
   for (const f of srcDescribe.fields) {
     if (!f.createable || f.calculated || f.autoNumber || isCompound(f) || SYSTEM_FIELDS.has(f.name)) continue;
     if (tgt) {
-      const t = tgt.get(f.name);
-      if (!t) { dropped.push({ name: f.name, reason: 'Hedefte yok' }); continue; }
-      if (!t.createable || t.calculated || t.autoNumber) { dropped.push({ name: f.name, reason: 'Hedefte oluşturulamaz' }); continue; }
+      const tf = tgt.get(f.name);
+      if (!tf) { dropped.push({ name: f.name, reason: t('Hedefte yok') }); continue; }
+      if (!tf.createable || tf.calculated || tf.autoNumber) { dropped.push({ name: f.name, reason: t('Hedefte oluşturulamaz') }); continue; }
     }
     fields.push(f);
   }
@@ -185,8 +187,8 @@ export const idList = (ids) => ids.map((id) => `'${String(id).replace(/[^A-Za-z0
 export function checkClause(text, kind = 'WHERE') {
   const s = String(text ?? '').trim();
   if (!s) return '';
-  if (/;/.test(s)) throw new Error(`${kind}: ";" kullanılamaz.`);
-  if (/\b(LIMIT|OFFSET|FOR\s+UPDATE)\b/i.test(s.replace(/'(?:[^'\\]|\\.)*'/g, "''"))) throw new Error(`${kind}: LIMIT/OFFSET ayrı alandan verilir.`);
+  if (/;/.test(s)) throw new Error(t('{kind}: ";" kullanılamaz.', { kind }));
+  if (/\b(LIMIT|OFFSET|FOR\s+UPDATE)\b/i.test(s.replace(/'(?:[^'\\]|\\.)*'/g, "''"))) throw new Error(t('{kind}: LIMIT/OFFSET ayrı alandan verilir.', { kind }));
   return s;
 }
 
@@ -217,7 +219,7 @@ const PERSON_OBJECTS = new Set(['Contact', 'Lead', 'User']);
 const NAME_FIELDS = new Set(['FirstName', 'LastName', 'MiddleName', 'Suffix', 'PersonFirstName', 'PersonLastName']);
 const SENSITIVE_RE = /(tckn|tc_?kimlik|kimlik_?no|identity|ssn|iban|passport|pasaport|vergi_?no|tax_?id|birth|dogum)/i;
 
-export const MASK_LABELS = { email: 'E-posta', phone: 'Telefon', name: 'Ad', street: 'Adres', date: 'Tarih', text: 'Serbest metin' };
+export const MASK_LABELS = { email: tk('E-posta'), phone: tk('Telefon'), name: tk('Ad'), street: tk('Adres'), date: tk('Tarih'), text: tk('Serbest metin') };
 
 /** Mask kind for a field and whether it is on by default; null = never masked. */
 export function detectMask(sobject, f) {
@@ -366,8 +368,8 @@ export function orderObjects(objects, edges) {
   for (const e of edges) {
     if (!objects.includes(e.from) || !objects.includes(e.to)) continue;
     if (e.from === e.to) {
-      deferred.push({ ...e, reason: 'Kendine referans' });
-      if (!e.canOmit) blocking.push({ ...e, reason: 'Zorunlu kendine referans' });
+      deferred.push({ ...e, reason: t('Kendine referans') });
+      if (!e.canOmit) blocking.push({ ...e, reason: t('Zorunlu kendine referans') });
     } else live.push(e);
   }
   const placed = [];
@@ -383,8 +385,8 @@ export function orderObjects(objects, edges) {
     const inCycle = remaining.filter((e) => !done.has(e.from) && !done.has(e.to));
     const pick = inCycle.find((e) => e.canOmit) ?? inCycle[0];
     if (!pick) break;
-    if (!pick.canOmit) blocking.push({ ...pick, reason: 'Zorunlu alanlarla döngü' });
-    deferred.push({ ...pick, reason: 'Döngü' });
+    if (!pick.canOmit) blocking.push({ ...pick, reason: t('Zorunlu alanlarla döngü') });
+    deferred.push({ ...pick, reason: t('Döngü') });
     remaining = remaining.filter((e) => e !== pick);
   }
   return { order: placed, deferred, blocking };
@@ -427,19 +429,19 @@ export function transformRecord(entry, ctx) {
       if (ctx.deferred?.has(f.name) && has) { second.push({ field: f.name, ref: v }); continue; }
       if (ctx.idMap.has(v)) { record[f.name] = ctx.idMap.get(v); continue; }
       if (has && ctx.failed?.has(v)) {
-        if (f.name === via || !canOmit(f)) { skip = `Üst kayıt aktarılamadı (${f.name})`; break; }
+        if (f.name === via || !canOmit(f)) { skip = t('Üst kayıt aktarılamadı ({field})', { field: f.name }); break; }
         nulled.push(f.name);
         continue;
       }
       if (has) {
         if (ctx.simulate) { record[f.name] = `→${v}`; continue; }
         if (canOmit(f)) { second.push({ field: f.name, ref: v }); continue; }
-        skip = `${f.name}: üst kayıt henüz yok`;
+        skip = t('{field}: üst kayıt henüz yok', { field: f.name });
         break;
       }
       if (ctx.sameOrg) { record[f.name] = v; continue; } // deep clone: the original still exists
       if (canOmit(f)) { nulled.push(f.name); continue; }
-      skip = `${f.name}: hedefte karşılığı yok (${v})`;
+      skip = t('{field}: hedefte karşılığı yok ({value})', { field: f.name, value: v });
       break;
     }
     const kind = ctx.masks?.get(f.name);
@@ -467,32 +469,32 @@ export function buildPlan(config, data, mapping) {
   const issues = [];
   for (const o of objects) {
     const tgt = mapping.targetDescribes?.[o];
-    if (!tgt) issues.push({ level: 'block', sobject: o, message: `${o} hedef org'da yok veya oluşturulamıyor.` });
+    if (!tgt) issues.push({ level: 'block', sobject: o, message: t('{object} hedef org\'da yok veya oluşturulamıyor.', { object: o }) });
     const fp = fieldPlan(data.describes[o], tgt);
     fieldsBy[o] = fp.fields;
     const masks = maskPlan(config, o, fp.fields);
     perObject[o] = { sobject: o, count: bySobject.get(o).length, ids: bySobject.get(o), fields: fp.fields, dropped: fp.dropped, required: fp.required, masks, deferred: [], nulled: {}, blocked: 0, missingTarget: !tgt };
-    fp.required.forEach((r) => issues.push({ level: 'warn', sobject: o, message: `${o}.${r} hedefte zorunlu ama kaynakta yok; ekleme başarısız olabilir.` }));
+    fp.required.forEach((r) => issues.push({ level: 'warn', sobject: o, message: t('{field} hedefte zorunlu ama kaynakta yok; ekleme başarısız olabilir.', { field: `${o}.${r}` }) }));
   }
   const edges = dataEdges(data.records, fieldsBy, () => null);
   const ord = orderObjects(objects, edges);
   ord.deferred.forEach((d) => perObject[d.from].deferred.push(d.field));
-  ord.blocking.forEach((b) => issues.push({ level: 'block', sobject: b.from, message: `${b.from}.${b.field} → ${b.to}: ${b.reason}; zorunlu alan sonradan doldurulamaz.` }));
+  ord.blocking.forEach((b) => issues.push({ level: 'block', sobject: b.from, message: t('{field} → {to}: {reason}; zorunlu alan sonradan doldurulamaz.', { field: `${b.from}.${b.field}`, to: b.to, reason: b.reason }) }));
 
   // Simulate transforms (all in-set records assumed to succeed).
   for (const o of ord.order) {
     const p = perObject[o];
     const ctx = { fields: p.fields, deferred: new Set(p.deferred), masks: new Map(p.masks.filter((m) => m.on).map((m) => [m.field, m.kind])), idMap: mapping.idMap, inSet: data.records, simulate: true, sameOrg: mapping.sameOrg };
     for (const id of p.ids) {
-      const t = transformRecord(data.records.get(id), ctx);
-      t.nulled.forEach((n) => (p.nulled[n] = (p.nulled[n] ?? 0) + 1));
-      if (t.skip) {
+      const tr = transformRecord(data.records.get(id), ctx);
+      tr.nulled.forEach((n) => (p.nulled[n] = (p.nulled[n] ?? 0) + 1));
+      if (tr.skip) {
         p.blocked++;
-        if (p.blocked <= 3) issues.push({ level: 'block', sobject: o, message: `${o} ${id}: ${t.skip}` });
+        if (p.blocked <= 3) issues.push({ level: 'block', sobject: o, message: `${o} ${id}: ${tr.skip}` });
       }
     }
-    if (p.blocked > 3) issues.push({ level: 'block', sobject: o, message: `${o}: toplam ${p.blocked} kayıt eklenemeyecek.` });
-    for (const [field, n] of Object.entries(p.nulled)) issues.push({ level: 'info', sobject: o, message: `${o}.${field}: ${n} kayıtta hedefte karşılığı yok, boş bırakılacak.` });
+    if (p.blocked > 3) issues.push({ level: 'block', sobject: o, message: t('{object}: toplam {n} kayıt eklenemeyecek.', { object: o, n: p.blocked }) });
+    for (const [field, n] of Object.entries(p.nulled)) issues.push({ level: 'info', sobject: o, message: t('{field}: {n} kayıtta hedefte karşılığı yok, boş bırakılacak.', { field: `${o}.${field}`, n }) });
   }
   return { objects: ord.order.map((o) => perObject[o]), order: ord.order, deferred: ord.deferred, issues, total: data.records.size };
 }
@@ -505,7 +507,7 @@ export const rollbackOrder = (run) => [...run.objects].reverse();
 
 /** Rows for the results CSV. */
 export function resultsCsv(rows) {
-  const esc = (s) => { const t = String(s ?? ''); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  return [['Nesne', 'Kaynak Id', 'Hedef Id', 'Sonuç', 'Mesaj'].join(','),
-    ...rows.map((r) => [r.sobject, r.sourceId, r.targetId ?? '', { ok: 'Başarılı', error: 'Hatalı', skipped: 'Atlandı' }[r.status] ?? r.status, r.message ?? ''].map(esc).join(','))].join('\r\n');
+  const esc = (s) => { const str = String(s ?? ''); return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str; };
+  return [[t('Nesne'), t('Kaynak Id'), t('Hedef Id'), t('Sonuç'), t('Mesaj')].join(','),
+    ...rows.map((r) => [r.sobject, r.sourceId, r.targetId ?? '', { ok: t('Başarılı'), error: t('Hatalı'), skipped: t('Atlandı') }[r.status] ?? r.status, r.message ?? ''].map(esc).join(','))].join('\r\n');
 }

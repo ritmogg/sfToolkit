@@ -1,19 +1,20 @@
 // Pure helpers for the colored tab icon (no DOM, no chrome.*) — unit tested in Node.
 import { envOf } from './panelData.js';
+import { tk } from '../i18n/index.js';
 
 /** Default icon color per environment (prod/sandbox match the panel's env stripe). */
 export const ENV_COLORS = { prod: '#d1344a', sandbox: '#dd7a01', dev: '#2e844a', unknown: '#8a9099' };
 
 /** Swatches offered in the panel. */
 export const PALETTE = [
-  ['#d1344a', 'Kırmızı'],
-  ['#dd7a01', 'Turuncu'],
-  ['#e4a201', 'Sarı'],
-  ['#2e844a', 'Yeşil'],
-  ['#0b827c', 'Turkuaz'],
-  ['#0176d3', 'Mavi'],
-  ['#7f3fbf', 'Mor'],
-  ['#5c6670', 'Gri'],
+  ['#d1344a', tk('Kırmızı')],
+  ['#dd7a01', tk('Turuncu')],
+  ['#e4a201', tk('Sarı')],
+  ['#2e844a', tk('Yeşil')],
+  ['#0b827c', tk('Turkuaz')],
+  ['#0176d3', tk('Mavi')],
+  ['#7f3fbf', tk('Mor')],
+  ['#5c6670', tk('Gri')],
 ];
 
 export const MAX_LABEL = 2;

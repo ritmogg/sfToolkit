@@ -3,6 +3,7 @@
 // The mapping and filtering are pure (tested in Node); missingDependencies takes a client.
 import { CS_TYPES, componentInfo } from './changeSet.js';
 import { MCD_FIELDS, MCD_ROW_CAP, chunkIds, inList, id15, isRecordId, typeLabel } from './dependencies.js';
+import { tk } from '../i18n/index.js';
 
 /** RefMetadataComponentType → change set id prefix (a CS_TYPES key: the add queue can add these). */
 export const DEP_TYPE_PREFIX = {
@@ -169,7 +170,7 @@ export async function missingDependencies(client, ids) {
     try {
       info = await componentInfo(client, missing.map((m) => m.id));
     } catch (err) {
-      errors.push({ type: 'Bilgi', message: err.message });
+      errors.push({ type: tk('Bilgi'), message: err.message });
     }
   }
   errors.push(...info.errors);

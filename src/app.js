@@ -5,6 +5,8 @@ import { envBadge, envOf, emptyState, errorBox } from './ui/components.js';
 import { createPalette } from './ui/commandPalette.js';
 import { loadSource, setupUrl } from './lib/quickSearch.js';
 import { detectPlatform, shortcutFor, isTypingTarget, deepActiveElement, SHORTCUT_SETTINGS_URL } from './lib/shortcuts.js';
+import { t, tk, getLang, LANGUAGES } from './i18n/index.js';
+import { saveLang } from './i18n/store.js';
 
 import home from './modules/home.js';
 import query from './modules/query.js';
@@ -47,11 +49,11 @@ import permRisk from './modules/permRisk.js';
 const MODULES = Object.fromEntries([home, query, record, recordCompare, similar, emailPreview, dataImport, seed, flows, flowDiff, flowCleanup, flowErrors, formulas, picklists, labels, automation, whereUsed, unused, access, permRisk, sharing, perms, orgCompare, changes, deployCheck, snapshots, limits, users, permAssign, auditTrail, health, refreshCheck, jobs, logs, coverage, errorFinder, api].map((m) => [m.id, m]));
 const NAV = [
   { title: null, items: ['home'] },
-  { title: 'Veri', items: ['query', 'record', 'recordCompare', 'similar', 'dataImport', 'seed'] },
-  { title: 'Metadata', items: ['flows', 'flowCleanup', 'flowErrors', 'formulas', 'picklists', 'labels', 'emailPreview', 'automation', 'whereUsed', 'unused'] },
-  { title: 'Karşılaştırma', items: ['perms', 'orgCompare', 'changes', 'deployCheck', 'snapshots'] },
-  { title: 'Geliştirici', items: ['logs', 'coverage', 'errorFinder', 'api'] },
-  { title: 'Org', items: ['users', 'permAssign', 'access', 'permRisk', 'sharing', 'auditTrail', 'health', 'refreshCheck', 'jobs', 'limits'] },
+  { title: tk('Veri'), items: ['query', 'record', 'recordCompare', 'similar', 'dataImport', 'seed'] },
+  { title: tk('Metadata'), items: ['flows', 'flowCleanup', 'flowErrors', 'formulas', 'picklists', 'labels', 'emailPreview', 'automation', 'whereUsed', 'unused'] },
+  { title: tk('Karşılaştırma'), items: ['perms', 'orgCompare', 'changes', 'deployCheck', 'snapshots'] },
+  { title: tk('Geliştirici'), items: ['logs', 'coverage', 'errorFinder', 'api'] },
+  { title: tk('Org'), items: ['users', 'permAssign', 'access', 'permRisk', 'sharing', 'auditTrail', 'health', 'refreshCheck', 'jobs', 'limits'] },
 ];
 
 const search = new URLSearchParams(location.search);
@@ -60,12 +62,13 @@ const state = { sessions: [], current: null, cleanup: null, orgsLoaded: null };
 boot().catch((err) => document.getElementById('view').replaceChildren(errorBox(err)));
 
 async function boot() {
+  renderLangSwitcher();
   const raw = search.has('dev') ? await (await fetch('/dev/sessions.json')).json() : await listSessions();
   state.sessions = raw.map((s) => ({ ...s, client: new SalesforceClient(s), org: null, error: null }));
 
   if (!state.sessions.length) {
-    document.getElementById('view').replaceChildren(emptyState('cloud', 'Açık Salesforce oturumu yok',
-      'Bu tarayıcıda bir Salesforce org\'una giriş yapın, ardından bu sayfayı yenileyin.'));
+    document.getElementById('view').replaceChildren(emptyState('cloud', t('Açık Salesforce oturumu yok'),
+      t('Bu tarayıcıda bir Salesforce org\'una giriş yapın, ardından bu sayfayı yenileyin.')));
     return;
   }
 
@@ -180,8 +183,8 @@ async function route() {
   // A drawer belongs to the page that opened it (e.g. an import confirmation); never carry it over.
   document.querySelector('.drawer-backdrop')?.remove();
   for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('active', a.dataset.id === (mod.navParent ?? id));
-  document.getElementById('pageTitle').textContent = mod.title;
-  document.title = `${mod.title} · SF Toolkit`;
+  document.getElementById('pageTitle').textContent = t(mod.title);
+  document.title = `${t(mod.title)} · SF Toolkit`;
   const view = document.getElementById('view');
   view.replaceChildren();
   view.scrollTop = 0;
@@ -195,17 +198,28 @@ async function route() {
 function renderNav() {
   const nav = document.getElementById('nav');
   nav.replaceChildren(...NAV.map((group) => h('div', { class: 'nav-group' },
-    group.title ? h('div', { class: 'nav-title' }, group.title) : null,
+    group.title ? h('div', { class: 'nav-title' }, t(group.title)) : null,
     group.items.map((id) => {
       const m = MODULES[id];
-      return h('a', { href: hashFor(id), 'data-id': id }, icon(m.icon, 18), h('span', {}, m.title));
+      return h('a', { href: hashFor(id), 'data-id': id }, icon(m.icon, 18), h('span', {}, t(m.title)));
     }))));
+}
+
+/** UI language picker in the app bar; the page reloads so every module is rebuilt in the new language. */
+function renderLangSwitcher() {
+  const select = h('select', {
+    class: 'lang-select',
+    'aria-label': 'Dil / Language',
+    title: 'Dil / Language',
+    onchange: (e) => saveLang(e.target.value).then(() => location.reload()),
+  }, LANGUAGES.map((l) => h('option', { value: l.code, selected: l.code === getLang() }, l.label)));
+  document.getElementById('langSwitcher').replaceChildren(icon('globe', 16), select);
 }
 
 function orgLine(s) {
   return h('span', { class: 'org-line' },
     s.org ? envBadge(s.org) : h('span', { class: 'env' }, s.error ? '!' : '…'),
-    h('span', { class: 'org-name' }, s.org?.Name ?? (s.error ? 'Oturum kapalı' : 'Yükleniyor…')),
+    h('span', { class: 'org-name' }, s.org?.Name ?? (s.error ? t('Oturum kapalı') : t('Yükleniyor…'))),
     h('span', { class: 'org-host' }, s.apiHost.split('.')[0]));
 }
 
@@ -214,7 +228,7 @@ function renderSwitcher() {
   const cur = state.current;
   document.getElementById('shell').dataset.env = cur.org ? envOf(cur.org) : '';
   const menu = h('div', { class: 'org-menu', hidden: true, role: 'menu' },
-    h('div', { class: 'org-menu-title' }, `Giriş yapılmış org'lar (${state.sessions.length})`),
+    h('div', { class: 'org-menu-title' }, t('Giriş yapılmış org\'lar ({n})', { n: state.sessions.length })),
     state.sessions.map((s) => h('button', {
       type: 'button',
       role: 'menuitemradio',

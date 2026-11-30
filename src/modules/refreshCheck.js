@@ -3,6 +3,7 @@ import { icon } from '../ui/icons.js';
 import { button, loading, pill, stat } from '../ui/components.js';
 import { dataTable } from '../ui/table.js';
 import { mapLimit } from '../lib/sfApi.js';
+import { t, tk, locale } from '../i18n/index.js';
 import { cronJobTypeLabel, describeCron } from '../lib/jobs.js';
 import {
   LEVELS, SETUP_PATHS, parseSfHost, orgCheck, deliverabilityCheck, endpointRows, endpointCheck, CRON_WAITING_QUERY, jobRows, jobsCheck,
@@ -10,21 +11,21 @@ import {
   outboundFromMetadata, levelCounts,
 } from '../lib/refreshCheck.js';
 
-const n = (x) => Number(x ?? 0).toLocaleString('tr-TR');
+const n = (x) => Number(x ?? 0).toLocaleString(locale());
 const userPage = (id) => `/lightning/setup/ManageUsers/page?address=${encodeURIComponent(`/${id}?noredirect=1`)}`;
 
 export default {
   id: 'refreshCheck',
-  title: 'Sandbox Refresh Kontrolü',
+  title: tk('Sandbox Refresh Kontrolü'),
   icon: 'swap',
-  description: "Refresh sonrası sandbox'ta prod'a giden entegrasyonları, zamanlanmış işleri, gerçek e-postaları ve maskelenmemiş veriyi kontrol eder.",
+  description: tk("Refresh sonrası sandbox'ta prod'a giden entegrasyonları, zamanlanmış işleri, gerçek e-postaları ve maskelenmemiş veriyi kontrol eder."),
   mount(el, ctx) {
     const client = ctx.client;
     let seq = 0;
     let alive = true;
     const results = new Map(); // id → {level, summary}
 
-    const setupLink = (path, label) => h('a', { class: 'btn2 secondary', href: client.orgUrl(path), target: '_blank', rel: 'noopener', title: 'Salesforce Setup\'ta aç' }, icon('external', 16), h('span', {}, label));
+    const setupLink = (path, label) => h('a', { class: 'btn2 secondary', href: client.orgUrl(path), target: '_blank', rel: 'noopener', title: t('Salesforce Setup\'ta aç') }, icon('external', 16), h('span', {}, label));
 
     const prodHost = h('div', {});
     const tilesHost = h('div', { class: 'stats rfc-tiles' });
@@ -32,12 +33,12 @@ export default {
     const listHost = h('div', { class: 'rfc-list' });
 
     const CHECKS = [
-      { id: 'org', title: 'Org bilgisi', iconName: 'cloud', link: [SETUP_PATHS.company, 'Şirket bilgileri'], run: orgRun },
-      { id: 'email', title: 'E-posta teslim ayarı', iconName: 'mail', link: [SETUP_PATHS.deliverability, 'Deliverability'], run: async () => deliverabilityCheck() },
-      { id: 'endpoints', title: 'Entegrasyon adresleri', iconName: 'link', link: [SETUP_PATHS.namedCredentials, 'Named Credentials'], extra: [[SETUP_PATHS.remoteSites, 'Remote Site'], [SETUP_PATHS.outboundMessages, 'Outbound Messages']], run: endpointsRun },
-      { id: 'jobs', title: 'Zamanlanmış işler', iconName: 'calendar', link: [SETUP_PATHS.scheduledJobs, 'Scheduled Jobs'], run: jobsRun },
-      { id: 'users', title: 'Gerçek e-postalı kullanıcılar', iconName: 'user', link: [SETUP_PATHS.users, 'Kullanıcılar'], run: usersRun },
-      { id: 'pii', title: 'Maskelenmemiş kişisel veri', iconName: 'lock', run: piiRun },
+      { id: 'org', title: t('Org bilgisi'), iconName: 'cloud', link: [SETUP_PATHS.company, t('Şirket bilgileri')], run: orgRun },
+      { id: 'email', title: t('E-posta teslim ayarı'), iconName: 'mail', link: [SETUP_PATHS.deliverability, 'Deliverability'], run: async () => deliverabilityCheck() },
+      { id: 'endpoints', title: t('Entegrasyon adresleri'), iconName: 'link', link: [SETUP_PATHS.namedCredentials, 'Named Credentials'], extra: [[SETUP_PATHS.remoteSites, 'Remote Site'], [SETUP_PATHS.outboundMessages, 'Outbound Messages']], run: endpointsRun },
+      { id: 'jobs', title: t('Zamanlanmış işler'), iconName: 'calendar', link: [SETUP_PATHS.scheduledJobs, 'Scheduled Jobs'], run: jobsRun },
+      { id: 'users', title: t('Gerçek e-postalı kullanıcılar'), iconName: 'user', link: [SETUP_PATHS.users, t('Kullanıcılar')], run: usersRun },
+      { id: 'pii', title: t('Maskelenmemiş kişisel veri'), iconName: 'lock', run: piiRun },
     ];
     const cards = new Map(CHECKS.map((c) => [c.id, makeCard(c)]));
 
@@ -45,10 +46,10 @@ export default {
       prodHost,
       h('div', { class: 'card' },
         h('div', { class: 'card-head' },
-          h('div', { class: 'row' }, h('h3', {}, 'Özet'), stampHost),
-          button('Yeniden çalıştır', { iconName: 'history', onClick: () => runAll() })),
+          h('div', { class: 'row' }, h('h3', {}, t('Özet')), stampHost),
+          button(t('Yeniden çalıştır'), { iconName: 'history', onClick: () => runAll() })),
         h('div', { class: 'card-pad' }, tilesHost,
-          h('p', { class: 'muted small rfc-hint' }, 'Kontroller salt-okunurdur; hiçbir ayar değiştirilmez. Her kontrol bağımsız çalışır, biri başarısız olursa diğerleri etkilenmez.'))),
+          h('p', { class: 'muted small rfc-hint' }, t('Kontroller salt-okunurdur; hiçbir ayar değiştirilmez. Her kontrol bağımsız çalışır, biri başarısız olursa diğerleri etkilenmez.')))),
       listHost));
     listHost.append(...[...cards.values()].map((c) => c.root));
 
@@ -67,22 +68,22 @@ export default {
         detail);
       const set = (level, text, body) => {
         root.className = `card rfc-card ${LEVELS[level]?.tone ?? ''}`;
-        status.replaceChildren(LEVELS[level] ? pill(LEVELS[level].label, LEVELS[level].tone) : '');
+        status.replaceChildren(LEVELS[level] ? pill(t(LEVELS[level].label), LEVELS[level].tone) : '');
         summary.textContent = text;
         detail.replaceChildren(body ?? '');
       };
-      return { root, set, busy: () => { root.className = 'card rfc-card'; status.replaceChildren(h('span', { class: 'spinner sm' })); summary.textContent = 'Kontrol ediliyor…'; detail.replaceChildren(); } };
+      return { root, set, busy: () => { root.className = 'card rfc-card'; status.replaceChildren(h('span', { class: 'spinner sm' })); summary.textContent = t('Kontrol ediliyor…'); detail.replaceChildren(); } };
     }
 
     function renderTiles() {
       const c = levelCounts([...results.values()]);
       const pending = CHECKS.length - results.size;
       tilesHost.replaceChildren(
-        stat(n(c.fail), 'Sorun', { tone: 'danger' }),
-        stat(n(c.warn), 'Dikkat', { tone: 'warn' }),
-        stat(n(c.manual), 'Elle kontrol', { tone: 'info' }),
-        stat(n(c.ok), 'Tamam', { tone: 'ok' }),
-        pending ? stat(n(pending), 'Sürüyor') : '');
+        stat(n(c.fail), t(LEVELS.fail.label), { tone: 'danger' }),
+        stat(n(c.warn), t(LEVELS.warn.label), { tone: 'warn' }),
+        stat(n(c.manual), t(LEVELS.manual.label), { tone: 'info' }),
+        stat(n(c.ok), t(LEVELS.ok.label), { tone: 'ok' }),
+        pending ? stat(n(pending), t('Sürüyor')) : '');
     }
 
     // --- Checks (each returns {level, summary, body?}) -------------------------------------------
@@ -93,7 +94,7 @@ export default {
       const { org, user } = await orgData();
       const r = orgCheck(org, { host: client.apiHost, username: user?.preferred_username ?? '' });
       prodHost.replaceChildren(r.production ? h('div', { class: 'callout danger rfc-prod' }, icon('alert', 18),
-        h('div', {}, h('strong', {}, 'Production org\'dasınız. '), 'Bu sayfa sandbox refresh sonrası kontrol içindir; aşağıdaki "sorunlar" prod\'da normaldir.')) : '');
+        h('div', {}, h('strong', {}, t('Production org\'dasınız.')), ' ', t('Bu sayfa sandbox refresh sonrası kontrol içindir; aşağıdaki "sorunlar" prod\'da normaldir.'))) : '');
       return { ...r, body: h('dl', { class: 'rfc-facts' }, r.facts.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || '—')])) };
     }
 
@@ -115,10 +116,10 @@ export default {
       const rows = endpointRows({ namedCredentials, remoteSites, outbound }, { prodHosts });
       const chk = endpointCheck(rows);
       const notes = [
-        prodHosts.length ? `Production adresi olarak ${prodHosts.join(', ')} kabul edildi.` : '',
-        outList.length > OUTBOUND_DETAIL_MAX ? `${outList.length} outbound message'ın yalnızca ilk ${OUTBOUND_DETAIL_MAX} tanesinin adresi okundu.` : '',
-        errors.length ? `Okunamayanlar: ${errors.join(' · ')}` : '',
-        'Adres sınıflandırması tahmindir: adında test/sandbox/uat/dev… geçmeyen her adres "dikkat" olarak işaretlenir.',
+        prodHosts.length ? t('Production adresi olarak {hosts} kabul edildi.', { hosts: prodHosts.join(', ') }) : '',
+        outList.length > OUTBOUND_DETAIL_MAX ? t("{n} outbound message'ın yalnızca ilk {max} tanesinin adresi okundu.", { n: outList.length, max: OUTBOUND_DETAIL_MAX }) : '',
+        errors.length ? t('Okunamayanlar: {list}', { list: errors.join(' · ') }) : '',
+        t('Adres sınıflandırması tahmindir: adında test/sandbox/uat/dev… geçmeyen her adres "dikkat" olarak işaretlenir.'),
       ].filter(Boolean);
       return {
         level: errors.length && chk.level === 'ok' ? 'manual' : chk.level,
@@ -127,14 +128,14 @@ export default {
           rows.length ? dataTable({
             rows, pageSize: 100, rowClass: (r) => `rfc-row-${r.level}`,
             columns: [
-              { key: 'level', label: 'Durum', value: (r) => LEVELS[r.level].rank, render: (r) => pill(LEVELS[r.level].label, LEVELS[r.level].tone) },
-              { key: 'kind', label: 'Tür' },
-              { key: 'name', label: 'Ad', class: 'mono' },
-              { key: 'url', label: 'Adres', class: 'mono rfc-url' },
-              { key: 'reason', label: 'Neden' },
+              { key: 'level', label: t('Durum'), value: (r) => LEVELS[r.level].rank, render: (r) => pill(t(LEVELS[r.level].label), LEVELS[r.level].tone) },
+              { key: 'kind', label: t('Tür') },
+              { key: 'name', label: t('Ad'), class: 'mono' },
+              { key: 'url', label: t('Adres'), class: 'mono rfc-url' },
+              { key: 'reason', label: t('Neden') },
             ],
           }) : '',
-          notes.map((t) => h('p', { class: 'muted small rfc-note' }, t))),
+          notes.map((note) => h('p', { class: 'muted small rfc-note' }, note))),
       };
     }
 
@@ -146,13 +147,14 @@ export default {
         body: rows.length ? h('div', {}, dataTable({
           rows, pageSize: 50, rowClass: (r) => (r.callout ? 'rfc-row-fail' : ''),
           columns: [
-            { key: 'name', label: 'İş', render: (r) => h('span', { class: 'row nowrap' }, r.callout ? pill('Entegrasyon?', 'danger') : '', h('span', {}, r.name)) },
-            { key: 'type', label: 'Tür', render: (r) => cronJobTypeLabel(r.type) },
-            { key: 'cron', label: 'Zamanlama', render: (r) => h('span', { title: r.cron }, describeCron(r.cron) ?? r.cron) },
-            { key: 'next', label: 'Sonraki çalışma', value: (r) => Date.parse(r.next) || Infinity, render: (r) => (r.next ? formatDate(r.next) : '—') },
-            { key: 'by', label: 'Oluşturan' },
+            { key: 'name', label: t('İş'), render: (r) => h('span', { class: 'row nowrap' }, r.callout ? pill(t('Entegrasyon?'), 'danger') : '', h('span', {}, r.name)) },
+            { key: 'type', label: t('Tür'), render: (r) => cronJobTypeLabel(r.type) },
+            { key: 'cron', label: t('Zamanlama'), render: (r) => h('span', { title: r.cron }, describeCron(r.cron) ?? r.cron) },
+            { key: 'next', label: t('Sonraki çalışma'), value: (r) => Date.parse(r.next) || Infinity, render: (r) => (r.next ? formatDate(r.next) : '—') },
+            { key: 'by', label: t('Oluşturan') },
           ],
-        }), h('p', { class: 'muted small rfc-note' }, 'Ad tahmini: callout, sync, export, mail, API… geçen işler işaretlenir. Gerekmeyenleri Scheduled Jobs sayfasından silin; ', h('a', { href: '#/jobs' }, 'Zamanlanmış İşler'), ' modülünde ayrıntı var.')) : '',
+        }), h('p', { class: 'muted small rfc-note' }, t('Ad tahmini: callout, sync, export, mail, API… geçen işler işaretlenir. Gerekmeyenleri Scheduled Jobs sayfasından silin.'), ' ',
+          h('a', { href: '#/jobs' }, t('Zamanlanmış İşler modülünde ayrıntı var.')))) : '',
       };
     }
 
@@ -168,12 +170,12 @@ export default {
         body: sample.length ? h('div', {}, dataTable({
           rows: sample, pageSize: 10,
           columns: [
-            { key: 'Name', label: 'Kullanıcı', render: (u) => h('a', { href: client.orgUrl(userPage(u.Id)), target: '_blank', rel: 'noopener' }, u.Name) },
-            { key: 'Email', label: 'E-posta', class: 'mono' },
-            { key: 'Profile', label: 'Profil', value: (u) => u.Profile?.Name ?? '', render: (u) => u.Profile?.Name ?? '' },
-            { key: 'LastLoginDate', label: 'Son giriş', render: (u) => (u.LastLoginDate ? formatDate(u.LastLoginDate) : '—') },
+            { key: 'Name', label: t('Kullanıcı'), render: (u) => h('a', { href: client.orgUrl(userPage(u.Id)), target: '_blank', rel: 'noopener' }, u.Name) },
+            { key: 'Email', label: t('E-posta'), class: 'mono' },
+            { key: 'Profile', label: t('Profil'), value: (u) => u.Profile?.Name ?? '', render: (u) => u.Profile?.Name ?? '' },
+            { key: 'LastLoginDate', label: t('Son giriş'), render: (u) => (u.LastLoginDate ? formatDate(u.LastLoginDate) : '—') },
           ],
-        }), count > sample.length ? h('p', { class: 'muted small rfc-note' }, `İlk ${sample.length} kullanıcı gösteriliyor (toplam ${n(count)}).`) : '') : '',
+        }), count > sample.length ? h('p', { class: 'muted small rfc-note' }, t('İlk {n} kullanıcı gösteriliyor (toplam {total}).', { n: sample.length, total: n(count) })) : '') : '',
       };
     }
 
@@ -186,10 +188,10 @@ export default {
       return {
         ...chk,
         body: h('div', {},
-          h('div', { class: 'stats rfc-counts' }, res.map((r) => stat(r.count === null ? '—' : n(r.count), r.count === null ? `${r.label} (alınamadı)` : r.label, {
+          h('div', { class: 'stats rfc-counts' }, res.map((r) => stat(r.count === null ? '—' : n(r.count), r.count === null ? t('{label} (alınamadı)', { label: r.label }) : r.label, {
             tone: r.count ? (r.field === 'Email' ? 'danger' : 'warn') : r.count === 0 ? 'ok' : '',
           }))),
-          h('p', { class: 'muted small rfc-note' }, 'E-posta: boş olmayan ve .invalid ile bitmeyen adresler. Telefon: dolu Phone alanı. Diğer nesne / alanlar sayılmaz; tam maskeleme için Data Mask gibi bir araç kullanın.')),
+          h('p', { class: 'muted small rfc-note' }, t('E-posta: boş olmayan ve .invalid ile bitmeyen adresler. Telefon: dolu Phone alanı. Diğer nesne / alanlar sayılmaz; tam maskeleme için Data Mask gibi bir araç kullanın.'))),
       };
     }
 
@@ -204,8 +206,8 @@ export default {
       } catch (err) {
         if (mine !== seq || !alive) return;
         results.set(c.id, { level: 'manual', summary: '' });
-        card.set('manual', `Kontrol çalıştırılamadı: ${err.message}`,
-          h('div', { class: 'card-pad' }, button('Tekrar dene', { onClick: () => { results.delete(c.id); renderTiles(); runOne(c, seq).then(renderTiles); } })));
+        card.set('manual', t('Kontrol çalıştırılamadı: {error}', { error: err.message }),
+          h('div', { class: 'card-pad' }, button(t('Tekrar dene'), { onClick: () => { results.delete(c.id); renderTiles(); runOne(c, seq).then(renderTiles); } })));
       }
       renderTiles();
     }
@@ -217,7 +219,7 @@ export default {
       renderTiles();
       stampHost.textContent = '';
       await mapLimit(CHECKS, 3, (c) => runOne(c, mine));
-      if (mine === seq && alive) stampHost.textContent = `Son çalıştırma: ${formatDate(new Date().toISOString())}`;
+      if (mine === seq && alive) stampHost.textContent = t('Son çalıştırma: {date}', { date: formatDate(new Date().toISOString()) });
     }
 
     renderTiles();

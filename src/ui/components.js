@@ -3,6 +3,7 @@
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { fold } from '../content/panelData.js';
+import { t } from '../i18n/index.js';
 
 export function pageHeader(title, subtitle, ...actions) {
   return h('div', { class: 'page-head' },
@@ -29,24 +30,24 @@ export function emptyState(iconName, title, text, action) {
   );
 }
 
-export function loading(text = 'Yükleniyor…') {
+export function loading(text = t('Yükleniyor…')) {
   return h('div', { class: 'loading' }, h('span', { class: 'spinner' }), h('span', {}, text));
 }
 
 export function errorBox(err, retry) {
   return h('div', { class: 'error-box', role: 'alert' },
     icon('alert', 18),
-    h('div', {}, h('strong', {}, 'Bir sorun oluştu'), h('p', {}, err?.message ?? String(err))),
-    retry ? button('Tekrar dene', { onClick: retry }) : null,
+    h('div', {}, h('strong', {}, t('Bir sorun oluştu')), h('p', {}, err?.message ?? String(err))),
+    retry ? button(t('Tekrar dene'), { onClick: retry }) : null,
   );
 }
 
 export function searchInput(placeholder, onInput, { delay = 150, value = '' } = {}) {
-  let t;
+  let timer;
   const input = h('input', { type: 'search', placeholder, value, 'aria-label': placeholder });
   input.addEventListener('input', () => {
-    clearTimeout(t);
-    t = setTimeout(() => onInput(input.value.trim()), delay);
+    clearTimeout(timer);
+    timer = setTimeout(() => onInput(input.value.trim()), delay);
   });
   return h('label', { class: 'search' }, icon('search', 16), input);
 }
@@ -94,7 +95,7 @@ export function toast(message, tone = 'ok') {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
 
-export async function copyText(text, message = 'Panoya kopyalandı') {
+export async function copyText(text, message = t('Panoya kopyalandı')) {
   await navigator.clipboard.writeText(text);
   toast(message);
 }
@@ -112,7 +113,7 @@ export function downloadText(filename, text, type = 'text/csv') {
  * Searchable dropdown.
  * items: [{value, label, sub?, group?}]
  */
-export function combobox({ items, placeholder = 'Ara…', value, onSelect }) {
+export function combobox({ items, placeholder = t('Ara…'), value, onSelect }) {
   const input = h('input', { type: 'text', placeholder, autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false' });
   const list = h('div', { class: 'combo-list', role: 'listbox', hidden: true });
   const root = h('div', { class: 'combo' }, icon('search', 16), input, list);
@@ -146,7 +147,7 @@ export function combobox({ items, placeholder = 'Ara…', value, onSelect }) {
         onmousedown: (e) => { e.preventDefault(); choose(item); },
       }, h('span', {}, item.label), item.sub ? h('small', { class: 'muted' }, item.sub) : null));
     });
-    list.replaceChildren(...(nodes.length ? nodes : [h('div', { class: 'combo-empty muted' }, 'Sonuç yok')]));
+    list.replaceChildren(...(nodes.length ? nodes : [h('div', { class: 'combo-empty muted' }, t('Sonuç yok'))]));
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
   };
@@ -181,7 +182,7 @@ export function drawer(title, subtitle, content, { wide = false } = {}) {
     h('aside', { class: `drawer${wide ? ' wide' : ''}`, role: 'dialog', 'aria-label': title },
       h('header', {},
         h('div', {}, h('h3', {}, title), subtitle ? h('p', { class: 'muted' }, subtitle) : null),
-        iconButton('close', 'Kapat', close)),
+        iconButton('close', t('Kapat'), close)),
       h('div', { class: 'drawer-body' }, content)));
   document.body.append(backdrop);
   document.addEventListener('keydown', onKey);

@@ -11,6 +11,7 @@ import { recordAccessQuery, profileLayoutQuery, pickLayout, userLensRows, filter
 import { layoutSummary } from './pageWeightData.js';
 import { layoutUrl } from './pageInfo.js';
 import { fold, initials } from './panelData.js';
+import { t } from '../i18n/index.js';
 
 const CSS = `
 .ul { display: grid; gap: 10px; }
@@ -81,7 +82,7 @@ export function userLensView({ api, openApp, sobject, describe, record, root, go
   let timer;
   let seq = 0;
   const input = h('input', {
-    class: 'ul-input', type: 'search', placeholder: 'Kullanıcı ara: ad, kullanıcı adı, profil…', 'aria-label': 'Kullanıcı ara', spellcheck: 'false', autocomplete: 'off',
+    class: 'ul-input', type: 'search', placeholder: t('Kullanıcı ara: ad, kullanıcı adı, profil…'), 'aria-label': t('Kullanıcı ara'), spellcheck: 'false', autocomplete: 'off',
     oninput: () => { clearTimeout(timer); timer = setTimeout(search, 250); },
     onkeydown: (e) => { e.stopPropagation(); if (e.key === 'Enter') search(); },
   });
@@ -99,7 +100,7 @@ export function userLensView({ api, openApp, sobject, describe, record, root, go
       results.replaceChildren(...(users.length ? users.map((u) => h('button', { class: 'ul-user', role: 'option', onclick: () => pick(u) },
         h('span', { class: 'ul-av' }, initials(u.Name)),
         h('span', { class: 'ul-ut' }, h('strong', {}, u.Name), h('small', {}, [u.Profile?.Name, u.UserRole?.Name].filter(Boolean).join(' · ') || u.Username))))
-        : [h('div', { class: 'ul-empty' }, 'Eşleşen aktif kullanıcı yok.')]));
+        : [h('div', { class: 'ul-empty' }, t('Eşleşen aktif kullanıcı yok.'))]));
     } catch (err) {
       if (mine === seq) results.replaceChildren(h('div', { class: 'ul-empty' }, err.message));
     }
@@ -114,7 +115,7 @@ export function userLensView({ api, openApp, sobject, describe, record, root, go
 
   async function load(u) {
     const mine = ++seq;
-    out.replaceChildren(h('div', { class: 'ul-empty' }, `${u.Name} için yetkiler alınıyor…`));
+    out.replaceChildren(h('div', { class: 'ul-empty' }, t('{name} için yetkiler alınıyor…', { name: u.Name })));
     const q = (soql) => api('query', soql);
     try {
       const [accessRows, permSets, fieldPerms, particles, entity] = await Promise.all([
@@ -152,44 +153,44 @@ export function userLensView({ api, openApp, sobject, describe, record, root, go
     const { access, lens } = d;
     const badge = (ok, yes, no) => h('span', { class: `ul-b ${ok ? 'yes' : 'no'}` }, icon(ok ? 'check' : 'close', 12), ok ? yes : no);
     const list = h('div', { class: 'ul-rows' });
-    const seg = h('div', { class: 'ul-seg', role: 'group', 'aria-label': 'Alan erişimi' });
+    const seg = h('div', { class: 'ul-seg', role: 'group', 'aria-label': t('Alan erişimi') });
     const layoutOnly = h('input', { type: 'checkbox', checked: memory.layoutOnly, disabled: !d.layoutFields,
       onchange: (e) => { memory.layoutOnly = e.target.checked; paint(); } });
-    const filter = h('input', { class: 'ul-input', type: 'search', placeholder: 'Alan ara…', value: memory.term, 'aria-label': 'Alan ara',
+    const filter = h('input', { class: 'ul-input', type: 'search', placeholder: t('Alan ara…'), value: memory.term, 'aria-label': t('Alan ara'),
       oninput: (e) => { memory.term = e.target.value; paint(); }, onkeydown: (e) => e.stopPropagation() });
     function paint() {
-      seg.replaceChildren(...[['all', 'Tümü', lens.rows.length], ['edit', 'Düzenler', lens.counts.edit], ['read', 'Görür', lens.counts.read], ['none', 'Göremez', lens.counts.none]]
+      seg.replaceChildren(...[['all', t('Tümü'), lens.rows.length], ['edit', t('Düzenler'), lens.counts.edit], ['read', t('Görür'), lens.counts.read], ['none', t('Göremez'), lens.counts.none]]
         .map(([k, label, n]) => h('button', { class: memory.status === k ? 'active' : '', 'aria-pressed': String(memory.status === k), onclick: () => { memory.status = k; paint(); } }, label, h('span', {}, String(n)))));
       const rows = filterLensRows(lens.rows, { status: memory.status, layoutOnly: memory.layoutOnly && Boolean(d.layoutFields), term: memory.term, fold });
-      list.replaceChildren(...(rows.length ? rows.map((r) => h('div', { class: 'ul-row', title: [...r.sources, ...r.readOnlySources.map((s) => `${s} (okuma)`)].join('\n') },
-        h('span', { class: 'lbl' }, r.label, r.onLayout ? h('span', { class: 'ul-lay', title: r.behavior ? `Layout: ${r.behavior}` : 'Layout\'ta' }, 'layout') : ''),
-        h('span', { class: `ul-st ${r.status}` }, STATUS_LABELS[r.status]),
+      list.replaceChildren(...(rows.length ? rows.map((r) => h('div', { class: 'ul-row', title: [...r.sources, ...r.readOnlySources.map((s) => t('{source} (okuma)', { source: s }))].join('\n') },
+        h('span', { class: 'lbl' }, r.label, r.onLayout ? h('span', { class: 'ul-lay', title: r.behavior ? `Layout: ${r.behavior}` : t('Layout\'ta') }, 'layout') : ''),
+        h('span', { class: `ul-st ${r.status}` }, t(STATUS_LABELS[r.status])),
         h('code', {}, r.field),
-        r.reason ? h('span', { class: 'why' }, r.reason) : '')) : [h('div', { class: 'ul-empty' }, 'Bu filtrede alan yok.')]));
+        r.reason ? h('span', { class: 'why' }, t(r.reason)) : '')) : [h('div', { class: 'ul-empty' }, t('Bu filtrede alan yok.'))]));
     }
     paint();
     out.replaceChildren(
       h('div', { class: 'ul-card' },
         h('div', { class: 'ul-who' }, h('span', { class: 'ul-av' }, initials(u.Name)),
           h('span', { class: 'ul-ut' }, h('strong', {}, u.Name), h('small', {}, [u.Profile?.Name, u.UserRole?.Name].filter(Boolean).join(' · '))),
-          h('button', { class: 'btn small-auto', title: 'Erişim Analizi: adım adım açıklama', onclick: () => openApp('access', { tab: 'record', user: u.Id, id: record.Id }) }, icon('shield', 14), 'Neden?')),
+          h('button', { class: 'btn small-auto', title: t('Erişim Analizi: adım adım açıklama'), onclick: () => openApp('access', { tab: 'record', user: u.Id, id: record.Id }) }, icon('shield', 14), t('Neden?'))),
         access ? h('div', { class: 'ul-badges' },
-          badge(access.HasReadAccess, 'Kaydı görür', 'Kaydı göremez'),
-          badge(access.HasEditAccess, 'Düzenler', 'Düzenleyemez'),
-          h('span', { class: 'ul-b info', title: 'UserRecordAccess.MaxAccessLevel' }, LEVEL_LABEL[access.MaxAccessLevel] ?? access.MaxAccessLevel ?? '—'))
-          : h('div', { class: 'ul-warn' }, icon('alert', 14), d.accessFailed ? 'Kayıt erişimi okunamadı (UserRecordAccess).' : 'Kayıt erişimi bulunamadı.'),
-        h('div', { class: 'ul-layout' }, icon('record', 14), 'Page layout: ',
+          badge(access.HasReadAccess, t('Kaydı görür'), t('Kaydı göremez')),
+          badge(access.HasEditAccess, t('Düzenler'), t('Düzenleyemez')),
+          h('span', { class: 'ul-b info', title: 'UserRecordAccess.MaxAccessLevel' }, (LEVEL_LABEL[access.MaxAccessLevel] ? t(LEVEL_LABEL[access.MaxAccessLevel]) : null) ?? access.MaxAccessLevel ?? '—'))
+          : h('div', { class: 'ul-warn' }, icon('alert', 14), d.accessFailed ? t('Kayıt erişimi okunamadı (UserRecordAccess).') : t('Kayıt erişimi bulunamadı.')),
+        h('div', { class: 'ul-layout' }, icon('record', 14), t('Page layout: '),
           d.layout ? h('a', { href: layoutUrl(sobject, d.layout.LayoutId), onclick: (e) => { e.preventDefault(); go(layoutUrl(sobject, d.layout.LayoutId), e.metaKey || e.ctrlKey); } },
             h('strong', {}, d.layout.Layout?.Name ?? d.layout.LayoutId), icon('external', 11))
-            : h('span', { class: 'ul-muted' }, d.layoutError ? `okunamadı: ${d.layoutError}` : 'atama bulunamadı'),
-          d.layout ? h('span', { class: 'ul-muted' }, record.RecordTypeId && d.layout.RecordTypeId ? '· kayıt tipine göre' : '· profil ataması') : ''),
-        h('div', { class: 'ul-muted' }, `${d.permSets.length} yetki kaynağı (profil, permission set, grup). Lightning sayfası ataması (App Builder) hesaba katılmaz.`)),
+            : h('span', { class: 'ul-muted' }, d.layoutError ? t('okunamadı: {error}', { error: d.layoutError }) : t('atama bulunamadı')),
+          d.layout ? h('span', { class: 'ul-muted' }, record.RecordTypeId && d.layout.RecordTypeId ? t('· kayıt tipine göre') : t('· profil ataması')) : ''),
+        h('div', { class: 'ul-muted' }, t('{n} yetki kaynağı (profil, permission set, grup). Lightning sayfası ataması (App Builder) hesaba katılmaz.', { n: d.permSets.length }))),
       seg,
-      h('div', { class: 'ul-bar' }, filter, h('label', { class: 'ul-check', title: d.layoutFields ? '' : 'Layout okunamadı' }, layoutOnly, 'Yalnızca layout\'takiler')),
+      h('div', { class: 'ul-bar' }, filter, h('label', { class: 'ul-check', title: d.layoutFields ? '' : t('Layout okunamadı') }, layoutOnly, t('Yalnızca layout\'takiler'))),
       list);
   }
 
   if (memory.user) load(memory.user);
-  else out.replaceChildren(h('div', { class: 'ul-empty' }, 'Bir kullanıcı seçin: bu kaydı görüp düzenleyebiliyor mu, hangi alanları görüyor ve hangi layout\'u alıyor, gösterilir.'));
+  else out.replaceChildren(h('div', { class: 'ul-empty' }, t('Bir kullanıcı seçin: bu kaydı görüp düzenleyebiliyor mu, hangi alanları görüyor ve hangi layout\'u alıyor, gösterilir.')));
   return view;
 }

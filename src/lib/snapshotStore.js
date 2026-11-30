@@ -3,6 +3,7 @@
 // Every call rejects with a readable error when IndexedDB is unavailable (private window etc.).
 
 import { pruneIds, snapshotMeta, KEEP_PER_ORG } from './snapshots.js';
+import { t } from '../i18n/index.js';
 
 const DB_NAME = 'sf-toolkit-snapshots';
 const VERSION = 1;
@@ -15,7 +16,7 @@ function open() {
     try {
       req = indexedDB.open(DB_NAME, VERSION);
     } catch (err) {
-      reject(new Error(`Tarayıcı deposu açılamadı: ${err.message}`));
+      reject(new Error(t('Tarayıcı deposu açılamadı: {message}', { message: err.message })));
       return;
     }
     req.onupgradeneeded = () => {
@@ -24,8 +25,8 @@ function open() {
       if (!db.objectStoreNames.contains('items')) db.createObjectStore('items', { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(new Error(`Tarayıcı deposu açılamadı: ${req.error?.message ?? 'bilinmeyen hata'}`));
-    req.onblocked = () => reject(new Error('Tarayıcı deposu başka bir sekmede kilitli; diğer SF Toolkit sekmelerini kapatıp yeniden deneyin.'));
+    req.onerror = () => reject(new Error(t('Tarayıcı deposu açılamadı: {message}', { message: req.error?.message ?? t('bilinmeyen hata') })));
+    req.onblocked = () => reject(new Error(t('Tarayıcı deposu başka bir sekmede kilitli; diğer SF Toolkit sekmelerini kapatıp yeniden deneyin.')));
   });
   dbPromise.catch(() => { dbPromise = null; });
   return dbPromise;
@@ -33,12 +34,12 @@ function open() {
 
 function tx(stores, mode, fn) {
   return open().then((db) => new Promise((resolve, reject) => {
-    const t = db.transaction(stores, mode);
+    const trx = db.transaction(stores, mode);
     let out;
-    Promise.resolve(fn(t)).then((v) => { out = v; }, reject);
-    t.oncomplete = () => resolve(out);
-    t.onerror = () => reject(t.error ?? new Error('Tarayıcı deposu hatası'));
-    t.onabort = () => reject(t.error ?? new Error('Tarayıcı deposu işlemi iptal edildi (kota dolmuş olabilir).'));
+    Promise.resolve(fn(trx)).then((v) => { out = v; }, reject);
+    trx.oncomplete = () => resolve(out);
+    trx.onerror = () => reject(trx.error ?? new Error(t('Tarayıcı deposu hatası')));
+    trx.onabort = () => reject(trx.error ?? new Error(t('Tarayıcı deposu işlemi iptal edildi (kota dolmuş olabilir).')));
   }));
 }
 

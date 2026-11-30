@@ -4,6 +4,7 @@
 
 import { fold } from '../content/panelData.js';
 import { escapeSoql } from './sfApi.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 /** Salesforce deploy rule: 75% org-wide, every trigger > 0%. */
 export const COVERAGE_TARGET = 0.75;
@@ -35,11 +36,11 @@ export function statusOf(row) {
 }
 
 export const STATUS_INFO = {
-  nodata: { label: 'Test edilmemiş', tone: 'danger' },
-  zero: { label: '%0', tone: 'danger' },
-  low: { label: '%75 altı', tone: 'warn' },
-  ok: { label: 'Yeterli', tone: 'ok' },
-  empty: { label: 'Satır yok', tone: '' },
+  nodata: { label: tk('Test edilmemiş'), tone: 'danger' },
+  zero: { label: tk('%0'), tone: 'danger' },
+  low: { label: tk('%75 altı'), tone: 'warn' },
+  ok: { label: tk('Yeterli'), tone: 'ok' },
+  empty: { label: tk('Satır yok'), tone: '' },
 };
 
 /**
@@ -76,7 +77,7 @@ export function coverageRows(aggregates, triggers = []) {
 
 /** Lowest coverage first; rows without lines last; then by name. */
 export function sortCoverage(rows) {
-  return [...rows].sort((a, b) => (a.pct ?? 2) - (b.pct ?? 2) || b.uncovered - a.uncovered || a.name.localeCompare(b.name, 'tr'));
+  return [...rows].sort((a, b) => (a.pct ?? 2) - (b.pct ?? 2) || b.uncovered - a.uncovered || a.name.localeCompare(b.name, locale()));
 }
 
 export function coverageTotals(rows) {
@@ -103,10 +104,10 @@ export function orgWidePercent(records) {
 }
 
 export const FILTERS = [
-  { value: 'all', label: 'Tümü' },
-  { value: 'problems', label: '%75 altı' },
-  { value: 'zero', label: '%0' },
-  { value: 'blockers', label: 'Deploy engeli' },
+  { value: 'all', label: tk('Tümü') },
+  { value: 'problems', label: tk('%75 altı') },
+  { value: 'zero', label: tk('%0') },
+  { value: 'blockers', label: tk('Deploy engeli') },
 ];
 
 export function filterCoverage(rows, { q = '', type = '', filter = 'all' } = {}) {
@@ -119,19 +120,22 @@ export function filterCoverage(rows, { q = '', type = '', filter = 'all' } = {})
     && (!f || fold(`${r.name} ${r.object ?? ''}`).includes(f)));
 }
 
-export const formatPct = (p) => (p == null ? '—' : `%${(p * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`);
+export const formatPct = (p) => (p == null ? '—' : t('%{p}', { p: (p * 100).toLocaleString(locale(), { maximumFractionDigits: 1 }) }));
 
-export const CSV_COLUMNS = ['Ad', 'Tür', 'Kapsam %', 'Kapsanan satır', 'Kapsanmayan satır', 'Toplam satır', 'Durum', 'Deploy engeli', 'Id'];
+// Turkish keys; csvColumns() / csvRows() return them in the UI language.
+export const CSV_COLUMNS = [tk('Ad'), tk('Tür'), tk('Kapsam %'), tk('Kapsanan satır'), tk('Kapsanmayan satır'), tk('Toplam satır'), tk('Durum'), tk('Deploy engeli'), 'Id'];
+export const csvColumns = () => CSV_COLUMNS.map((c) => t(c));
 export function csvRows(rows) {
+  const [ad, tur, pct, cov, unc, tot, durum, engel] = csvColumns();
   return rows.map((r) => ({
-    Ad: r.name,
-    Tür: r.type === 'trigger' ? 'Trigger' : 'Sınıf',
-    'Kapsam %': r.pct == null ? '' : (r.pct * 100).toFixed(1),
-    'Kapsanan satır': r.covered,
-    'Kapsanmayan satır': r.uncovered,
-    'Toplam satır': r.total,
-    Durum: STATUS_INFO[r.status]?.label ?? r.status,
-    'Deploy engeli': r.blocker ? 'Evet' : '',
+    [ad]: r.name,
+    [tur]: r.type === 'trigger' ? 'Trigger' : t('Sınıf'),
+    [pct]: r.pct == null ? '' : (r.pct * 100).toFixed(1),
+    [cov]: r.covered,
+    [unc]: r.uncovered,
+    [tot]: r.total,
+    [durum]: STATUS_INFO[r.status] ? t(STATUS_INFO[r.status].label) : r.status,
+    [engel]: r.blocker ? t('Evet') : '',
     Id: r.id,
   }));
 }

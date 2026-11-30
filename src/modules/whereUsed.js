@@ -10,14 +10,15 @@ import {
   setupPath, isRecordId, typeLabel, ownerQueries, OWNER_LOOKUPS, ownerName, customObjectApiName, fieldApiName,
   entityDefinitionQuery, id15,
 } from '../lib/dependencies.js';
+import { t, tk, locale, fmtNumber } from '../i18n/index.js';
 
 const DIRECTIONS = [
-  { value: 'usedBy', label: 'Bunu kullananlar' },
-  { value: 'uses', label: 'Bunun kullandıkları' },
+  { value: 'usedBy', label: tk('Bunu kullananlar') },
+  { value: 'uses', label: tk('Bunun kullandıkları') },
 ];
 
 /** Searchable dropdown with Turkish-safe matching (items: {value, label, sub?, name?, group?}). */
-export function foldCombo({ items, placeholder = 'Ara…', value, onSelect }) {
+export function foldCombo({ items, placeholder = t('Ara…'), value, onSelect }) {
   const input = h('input', { type: 'text', placeholder, autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false', 'aria-label': placeholder });
   const list = h('div', { class: 'combo-list', role: 'listbox', hidden: true });
   const root = h('div', { class: 'combo' }, icon('search', 16), input, list);
@@ -45,7 +46,7 @@ export function foldCombo({ items, placeholder = 'Ara…', value, onSelect }) {
         onmousedown: (e) => { e.preventDefault(); choose(item); },
       }, h('span', {}, item.label), item.sub ? h('small', { class: 'muted' }, item.sub) : ''));
     });
-    list.replaceChildren(...(nodes.length ? nodes : [h('div', { class: 'combo-empty muted' }, 'Sonuç yok')]));
+    list.replaceChildren(...(nodes.length ? nodes : [h('div', { class: 'combo-empty muted' }, t('Sonuç yok'))]));
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
   };
@@ -70,15 +71,15 @@ export function foldCombo({ items, placeholder = 'Ara…', value, onSelect }) {
 /** Object picker items from describeGlobal (custom first). */
 export async function objectItems(client) {
   const sobjects = (await client.describeGlobal()).filter((o) => o.queryable && o.layoutable && !o.deprecatedAndHidden);
-  return sobjects.map((o) => ({ value: o.name, label: o.label, sub: o.name, name: o.name, group: o.custom ? 'Custom' : 'Standart' }))
-    .sort((a, b) => (a.group === b.group ? a.label.localeCompare(b.label, 'tr') : a.group === 'Custom' ? -1 : 1));
+  return sobjects.map((o) => ({ value: o.name, label: o.label, sub: o.name, name: o.name, group: o.custom ? 'Custom' : t('Standart') }))
+    .sort((a, b) => (a.group === b.group ? a.label.localeCompare(b.label, locale()) : a.group === 'Custom' ? -1 : 1));
 }
 
 /** Durable id (01I… for custom objects, name for standard) that CustomField.TableEnumOrId uses. */
 export function objectDurableId(client, sobject) {
   return client.cached(`deps:entity:${sobject}`, async () => {
     const [row] = await client.toolingQuery(entityDefinitionQuery(sobject));
-    if (!row) throw new Error(`${sobject} nesnesi bulunamadı.`);
+    if (!row) throw new Error(t('{sobject} nesnesi bulunamadı.', { sobject }));
     return row.DurableId;
   });
 }
@@ -88,10 +89,10 @@ export function customObjectsList(client) {
 }
 
 function pickerList(client, typeId) {
-  const t = pickerType(typeId);
+  const pt = pickerType(typeId);
   return client.cached(`deps:list:${typeId}`, async () => {
-    const rows = await client.toolingQuery(t.query);
-    let items = rows.map(t.item);
+    const rows = await client.toolingQuery(pt.query);
+    let items = rows.map(pt.item);
     if (typeId === 'CustomObject') {
       const global = await client.describeGlobal();
       const byName = new Map(global.map((o) => [o.name, o]));
@@ -100,8 +101,8 @@ function pickerList(client, typeId) {
         return { ...it, name: api, label: byName.get(api)?.label ?? it.label, sub: api };
       });
     }
-    return items.map((it) => ({ ...it, value: it.id, sub: [it.sub || (it.name !== it.label ? it.name : ''), it.ns ? `(${it.ns})` : ''].filter(Boolean).join(' '), group: it.ns ? 'Paket' : undefined }))
-      .sort((a, b) => (a.ns ? 1 : 0) - (b.ns ? 1 : 0) || a.label.localeCompare(b.label, 'tr'));
+    return items.map((it) => ({ ...it, value: it.id, sub: [it.sub || (it.name !== it.label ? it.name : ''), it.ns ? `(${it.ns})` : ''].filter(Boolean).join(' '), group: it.ns ? t('Paket') : undefined }))
+      .sort((a, b) => (a.ns ? 1 : 0) - (b.ns ? 1 : 0) || a.label.localeCompare(b.label, locale()));
   });
 }
 
@@ -114,9 +115,9 @@ async function objectFields(client, sobject) {
   return {
     durable,
     custom: describe.fields.filter((f) => f.custom).map((f) => {
-      const t = byName.get(f.name.toLowerCase());
-      return { value: t?.Id ?? f.name, id: t?.Id ?? null, label: f.label, name: f.name, sub: `${f.name} · ${f.type}`, ns: t?.NamespacePrefix ?? null };
-    }).filter((f) => f.id).sort((a, b) => a.label.localeCompare(b.label, 'tr')),
+      const row = byName.get(f.name.toLowerCase());
+      return { value: row?.Id ?? f.name, id: row?.Id ?? null, label: f.label, name: f.name, sub: `${f.name} · ${f.type}`, ns: row?.NamespacePrefix ?? null };
+    }).filter((f) => f.id).sort((a, b) => a.label.localeCompare(b.label, locale())),
     standardCount: describe.fields.filter((f) => !f.custom).length,
   };
 }
@@ -130,7 +131,7 @@ async function resolveComponent(client, params) {
     let api;
     if (id) {
       const [row] = await client.toolingQuery(`SELECT Id, DeveloperName, NamespacePrefix, TableEnumOrId FROM CustomField WHERE Id = '${escapeSoql(id)}'`);
-      if (!row) throw new Error('Alan bulunamadı.');
+      if (!row) throw new Error(t('Alan bulunamadı.'));
       const global = await client.describeGlobal();
       obj = ownerName(row.TableEnumOrId, await customObjectsList(client), global.map((o) => o.name)) ?? obj;
       api = fieldApiName(row.DeveloperName, row.NamespacePrefix);
@@ -138,7 +139,7 @@ async function resolveComponent(client, params) {
     } else if (obj && params.field) {
       const { custom } = await objectFields(client, obj);
       const f = custom.find((c) => fold(c.name) === fold(params.field));
-      if (!f) throw new Error(`${obj}.${params.field} özel alanı bulunamadı. Standart alanlar bağımlılık API'sinde desteklenmez.`);
+      if (!f) throw new Error(t('{field} özel alanı bulunamadı. Standart alanlar bağımlılık API\'sinde desteklenmez.', { field: `${obj}.${params.field}` }));
       api = f.name;
       id = f.id;
     } else return null;
@@ -150,7 +151,7 @@ async function resolveComponent(client, params) {
   if (type === 'Flow' && id?.startsWith('301')) id = await client.resolveDefinitionId(id);
   const item = id ? items.find((i) => id15(i.id) === id15(id)) : items.find((i) => fold(i.name) === fold(params.name ?? '') || fold(i.label) === fold(params.name ?? ''));
   if (!item) {
-    if (id || params.name) throw new Error(`${typeLabel(type)} bulunamadı: ${id ?? params.name}`);
+    if (id || params.name) throw new Error(t('{type} bulunamadı: {name}', { type: typeLabel(type), name: id ?? params.name }));
     return null;
   }
   const comp = { type, id: item.id, name: item.name, label: item.label, object: item.object, ids: { usedBy: [item.id], uses: [item.id] } };
@@ -196,14 +197,14 @@ function setupLink(ctx, row) {
   const path = setupPath(row.type, row.id, { object: row.objectKey ?? row.object, versionId: row.versionId });
   if (!path) return '';
   return h('a', { class: 'btn2 ghost wu-link', href: ctx.client.orgUrl(path), target: '_blank', rel: 'noopener',
-    title: 'Salesforce\'ta aç', onclick: (e) => e.stopPropagation() }, icon('external', 14), h('span', {}, 'Aç'));
+    title: t('Salesforce\'ta aç'), onclick: (e) => e.stopPropagation() }, icon('external', 14), h('span', {}, t('Aç')));
 }
 
 export default {
   id: 'whereUsed',
-  title: 'Nerede Kullanılıyor',
+  title: tk('Nerede Kullanılıyor'),
   icon: 'link',
-  description: 'Bir alanın veya bileşenin hangi flow, Apex, layout ve kurallarda geçtiğini bulun.',
+  description: tk('Bir alanın veya bileşenin hangi flow, Apex, layout ve kurallarda geçtiğini bulun.'),
   async mount(el, ctx) {
     const p = ctx.params;
     const state = {
@@ -217,13 +218,13 @@ export default {
     };
     let seq = 0;
 
-    const typeSelect = h('select', { class: 'select', 'aria-label': 'Bileşen türü', onchange: (e) => {
+    const typeSelect = h('select', { class: 'select', 'aria-label': t('Bileşen türü'), onchange: (e) => {
       state.type = e.target.value;
       state.comp = null;
       ctx.setParams({ type: state.type, obj: state.type === 'CustomField' ? state.obj : '' });
       renderPicker();
       renderResults();
-    } }, PICKER_TYPES.map((t) => h('option', { value: t.id, selected: t.id === state.type }, t.label)));
+    } }, PICKER_TYPES.map((pt) => h('option', { value: pt.id, selected: pt.id === state.type }, t(pt.label))));
     const pickerHost = h('div', { class: 'wu-pickers' });
     const noteHost = h('div', {});
     const results = h('div', {});
@@ -231,24 +232,24 @@ export default {
     el.append(h('div', { class: 'stack wu' },
       h('div', { class: 'card' },
         h('div', { class: 'card-head' },
-          h('h3', {}, 'Bileşen seç'),
+          h('h3', {}, t('Bileşen seç')),
           h('span', { class: 'muted small' }, 'Tooling API · MetadataComponentDependency (beta)')),
         h('div', { class: 'card-pad stack wu-pick' },
-          h('div', { class: 'row wu-pick-row' }, h('label', { class: 'wu-type' }, h('span', { class: 'muted small' }, 'Tür'), typeSelect), pickerHost),
+          h('div', { class: 'row wu-pick-row' }, h('label', { class: 'wu-type' }, h('span', { class: 'muted small' }, t('Tür')), typeSelect), pickerHost),
           noteHost)),
       results));
 
     function renderPicker() {
       noteHost.replaceChildren(state.type === 'CustomField'
         ? h('p', { class: 'muted small wu-note' }, icon('alert', 14),
-          'Yalnızca özel alanlar (__c) desteklenir; standart alanlar (ör. Account.Name) bağımlılık API\'sinde yer almaz.')
+          t('Yalnızca özel alanlar (__c) desteklenir; standart alanlar (ör. Account.Name) bağımlılık API\'sinde yer almaz.'))
         : '');
       if (state.type === 'CustomField') {
-        const objHost = h('div', { class: 'wu-obj' }, loading('Nesneler…'));
+        const objHost = h('div', { class: 'wu-obj' }, loading(t('Nesneler…')));
         const fieldHost = h('div', { class: 'wu-field' });
         pickerHost.replaceChildren(objHost, fieldHost);
         objectItems(ctx.client).then((items) => {
-          objHost.replaceChildren(foldCombo({ items, placeholder: 'Nesne seç…', value: state.obj, onSelect: (it) => {
+          objHost.replaceChildren(foldCombo({ items, placeholder: t('Nesne seç…'), value: state.obj, onSelect: (it) => {
             state.obj = it.value;
             ctx.setParams({ type: state.type, obj: state.obj });
             renderFieldPicker(fieldHost);
@@ -257,34 +258,34 @@ export default {
         }).catch((err) => objHost.replaceChildren(errorBox(err)));
         return;
       }
-      const host = h('div', { class: 'wu-item' }, loading(`${pickerType(state.type).label} listesi alınıyor…`));
+      const host = h('div', { class: 'wu-item' }, loading(t('{type} listesi alınıyor…', { type: t(pickerType(state.type).label) })));
       pickerHost.replaceChildren(host);
       const type = state.type;
       pickerList(ctx.client, type).then((items) => {
         if (state.type !== type) return;
         host.replaceChildren(items.length
-          ? foldCombo({ items, placeholder: `${pickerType(type).label} ara…`, value: state.comp?.type === type ? state.comp.id : null,
+          ? foldCombo({ items, placeholder: t('{type} ara…', { type: t(pickerType(type).label) }), value: state.comp?.type === type ? state.comp.id : null,
             onSelect: (it) => select({ type, id: it.id, fromPicker: true }) })
-          : h('span', { class: 'muted' }, 'Bu org\'da bu türde bileşen yok.'));
+          : h('span', { class: 'muted' }, t('Bu org\'da bu türde bileşen yok.')));
       }).catch((err) => host.replaceChildren(errorBox(err)));
     }
 
     function renderFieldPicker(host) {
-      host.replaceChildren(loading('Alanlar…'));
+      host.replaceChildren(loading(t('Alanlar…')));
       const obj = state.obj;
       objectFields(ctx.client, obj).then(({ custom }) => {
         if (state.obj !== obj) return;
         host.replaceChildren(custom.length
-          ? foldCombo({ items: custom, placeholder: 'Özel alan seç…', value: state.comp?.object === obj ? state.comp.id : null,
+          ? foldCombo({ items: custom, placeholder: t('Özel alan seç…'), value: state.comp?.object === obj ? state.comp.id : null,
             onSelect: (it) => select({ type: 'CustomField', id: it.id, obj, fromPicker: true }) })
-          : h('span', { class: 'muted' }, 'Bu nesnede özel alan yok.'));
+          : h('span', { class: 'muted' }, t('Bu nesnede özel alan yok.')));
       }).catch((err) => host.replaceChildren(errorBox(err)));
     }
 
     async function select(params) {
       const mine = ++seq;
       state.filterType = '';
-      results.replaceChildren(h('div', { class: 'card' }, loading('Bileşen çözülüyor…')));
+      results.replaceChildren(h('div', { class: 'card' }, loading(t('Bileşen çözülüyor…'))));
       try {
         const comp = await resolveComponent(ctx.client, params);
         if (mine !== seq) return;
@@ -307,7 +308,7 @@ export default {
     async function loadDirection(dir, mine = seq) {
       const comp = state.comp;
       if (!state.results[dir]) {
-        results.replaceChildren(h('div', { class: 'card' }, loading('Bağımlılıklar sorgulanıyor…')));
+        results.replaceChildren(h('div', { class: 'card' }, loading(t('Bağımlılıklar sorgulanıyor…'))));
         const res = await loadDependencies(ctx.client, dir, comp.ids[dir]);
         // Flow versions reference each other's definition; don't list the flow itself.
         const own = new Set(comp.ids.usedBy.concat(comp.ids.uses).map(id15));
@@ -330,8 +331,8 @@ export default {
     function renderResults() {
       const comp = state.comp;
       if (!comp) {
-        results.replaceChildren(h('div', { class: 'card' }, emptyState('link', 'Bir bileşen seçin',
-          'Bir özel alan, Apex sınıfı, flow veya başka bir bileşen seçin; onu kullanan ve onun kullandığı metadata listelenecek.')));
+        results.replaceChildren(h('div', { class: 'card' }, emptyState('link', t('Bir bileşen seçin'),
+          t('Bir özel alan, Apex sınıfı, flow veya başka bir bileşen seçin; onu kullanan ve onun kullandığı metadata listelenecek.'))));
         return;
       }
       const res = state.results[state.dir];
@@ -348,23 +349,23 @@ export default {
           onRowClick: (r) => drill(r),
           rowClass: (r) => (drillable(r) ? '' : 'wu-static'),
           columns: [
-            { key: 'type', label: 'Tür', value: (r) => typeLabel(r.type), render: (r) => pill(typeLabel(r.type)) },
-            { key: 'name', label: 'Ad', render: (r) => h('div', { class: 'cell-2' },
+            { key: 'type', label: t('Tür'), value: (r) => typeLabel(r.type), render: (r) => pill(typeLabel(r.type)) },
+            { key: 'name', label: t('Ad'), render: (r) => h('div', { class: 'cell-2' },
               h('strong', {}, r.namespace ? `${r.namespace}__${r.name}` : r.name),
-              h('small', { class: 'mono muted' }, [r.object && r.type !== 'CustomField' ? r.object : '', r.namespace ? `paket: ${r.namespace}` : ''].filter(Boolean).join(' · '))) },
+              h('small', { class: 'mono muted' }, [r.object && r.type !== 'CustomField' ? r.object : '', r.namespace ? t('paket: {ns}', { ns: r.namespace }) : ''].filter(Boolean).join(' · '))) },
             { key: 'id', label: 'Id', class: 'mono small muted', value: (r) => (isRecordId(r.id) ? r.id : ''), render: (r) => (isRecordId(r.id) ? r.id : '') },
             { key: 'links', label: '', render: (r) => h('div', { class: 'row nowrap wu-actions' },
-              r.type === 'Flow' && isRecordId(r.id) ? h('a', { class: 'btn2 ghost wu-link', href: `#/flowDiff?id=${encodeURIComponent(r.id)}`, title: 'Toolkit\'te flow versiyonları', onclick: (e) => e.stopPropagation() }, icon('flow', 14), h('span', {}, 'Flow')) : '',
+              r.type === 'Flow' && isRecordId(r.id) ? h('a', { class: 'btn2 ghost wu-link', href: `#/flowDiff?id=${encodeURIComponent(r.id)}`, title: t('Toolkit\'te flow versiyonları'), onclick: (e) => e.stopPropagation() }, icon('flow', 14), h('span', {}, 'Flow')) : '',
               setupLink(ctx, r)) },
           ],
-        }) : emptyState(res.rows.length ? 'search' : 'check', res.rows.length ? 'Eşleşen satır yok' : (state.dir === 'usedBy' ? 'Referans bulunamadı' : 'Bağımlılık bulunamadı'),
-          res.rows.length ? 'Aramayı veya tür filtresini değiştirin.' : (state.dir === 'usedBy'
-            ? 'Bağımlılık API\'si bu bileşeni kullanan bir metadata bildirmedi. Bu, kullanılmadığı anlamına gelmez (raporlar, list view\'lar, entegrasyonlar ve dinamik referanslar kapsanmaz).'
-            : 'Bağımlılık API\'si bu bileşenin kullandığı bir metadata bildirmedi.')));
+        }) : emptyState(res.rows.length ? 'search' : 'check', res.rows.length ? t('Eşleşen satır yok') : (state.dir === 'usedBy' ? t('Referans bulunamadı') : t('Bağımlılık bulunamadı')),
+          res.rows.length ? t('Aramayı veya tür filtresini değiştirin.') : (state.dir === 'usedBy'
+            ? t('Bağımlılık API\'si bu bileşeni kullanan bir metadata bildirmedi. Bu, kullanılmadığı anlamına gelmez (raporlar, list view\'lar, entegrasyonlar ve dinamik referanslar kapsanmaz).')
+            : t('Bağımlılık API\'si bu bileşenin kullandığı bir metadata bildirmedi.'))));
       };
 
       const filterChips = groups.length > 1 ? h('div', { class: 'stats wu-stats' },
-        stat(res.rows.length, 'Tümü', { active: !state.filterType, onClick: () => { state.filterType = ''; renderResults(); } }),
+        stat(res.rows.length, t('Tümü'), { active: !state.filterType, onClick: () => { state.filterType = ''; renderResults(); } }),
         groups.map((g) => stat(g.count, g.label, { active: state.filterType === g.type, onClick: () => { state.filterType = state.filterType === g.type ? '' : g.type; renderResults(); } }))) : '';
 
       results.replaceChildren(h('div', { class: 'stack' },
@@ -372,29 +373,28 @@ export default {
           h('div', { class: 'row-between' },
             h('div', { class: 'cell-2' },
               h('div', { class: 'row' }, pill(typeLabel(comp.type), 'info'), h('strong', { class: 'wu-title' }, comp.label)),
-              h('small', { class: 'mono muted' }, [comp.name, comp.type === 'Flow' && comp.versionCount ? `${comp.versionCount} versiyon` : ''].filter(Boolean).join(' · '))),
+              h('small', { class: 'mono muted' }, [comp.name, comp.type === 'Flow' && comp.versionCount ? t('{n} versiyon', { n: comp.versionCount }) : ''].filter(Boolean).join(' · '))),
             h('div', { class: 'row' },
-              comp.type === 'Flow' ? button('Flow versiyonları', { iconName: 'flow', onClick: () => ctx.navigate('flowDiff', { id: comp.id }) }) : '',
-              compLink ? h('a', { class: 'btn2 secondary', href: ctx.client.orgUrl(compLink), target: '_blank', rel: 'noopener' }, icon('external', 16), h('span', {}, 'Setup\'ta aç')) : ''))),
+              comp.type === 'Flow' ? button(t('Flow versiyonları'), { iconName: 'flow', onClick: () => ctx.navigate('flowDiff', { id: comp.id }) }) : '',
+              compLink ? h('a', { class: 'btn2 secondary', href: ctx.client.orgUrl(compLink), target: '_blank', rel: 'noopener' }, icon('external', 16), h('span', {}, t('Setup\'ta aç'))) : ''))),
         res.truncated ? h('div', { class: 'callout warn' }, icon('alert', 18), h('div', {},
-          h('strong', {}, 'Sonuçlar kesilmiş olabilir. '),
-          `Bağımlılık API'si sorgu başına en fazla ${MCD_ROW_CAP.toLocaleString('tr-TR')} satır döndürür; bu sınıra ulaşıldı, liste eksik olabilir.`)) : '',
+          h('strong', {}, t('Sonuçlar kesilmiş olabilir. ')),
+          t('Bağımlılık API\'si sorgu başına en fazla {n} satır döndürür; bu sınıra ulaşıldı, liste eksik olabilir.', { n: fmtNumber(MCD_ROW_CAP) }))) : '',
         h('div', { class: 'card' },
           h('div', { class: 'card-head' },
             h('div', { class: 'row' },
-              segmented(DIRECTIONS.map((d) => ({ ...d, count: state.results[d.value]?.rows.length })), state.dir, (v) => {
+              segmented(DIRECTIONS.map((d) => ({ ...d, label: t(d.label), count: state.results[d.value]?.rows.length })), state.dir, (v) => {
                 state.dir = v;
                 state.filterType = '';
                 ctx.setParams({ type: comp.type, id: comp.id, obj: comp.type === 'CustomField' ? comp.object : '', dir: v === 'uses' ? 'uses' : '' });
                 loadDirection(v).catch((err) => results.replaceChildren(h('div', { class: 'card card-pad' }, errorBox(err, () => loadDirection(v)))));
               }),
-              searchInput('Sonuçlarda ara…', (v) => { state.q = v; renderTable(); }, { value: state.q })),
-            button('CSV', { iconName: 'download', onClick: exportCsv, disabled: !res.rows.length, title: 'Görünen satırları CSV indir' })),
+              searchInput(t('Sonuçlarda ara…'), (v) => { state.q = v; renderTable(); }, { value: state.q })),
+            button('CSV', { iconName: 'download', onClick: exportCsv, disabled: !res.rows.length, title: t('Görünen satırları CSV indir') })),
           filterChips ? h('div', { class: 'card-pad wu-filter' }, filterChips) : '',
           tableHost),
         h('p', { class: 'muted small wu-foot' },
-          'Kaynak: MetadataComponentDependency (beta). Raporlar, list view\'lar, e-posta şablonu içerikleri, dinamik Apex/SOQL ve dış entegrasyonlar her zaman yer almaz. ',
-          'Bir satıra tıklayınca o bileşenin bağımlılıklarına geçilir.')));
+          t('Kaynak: MetadataComponentDependency (beta). Raporlar, list view\'lar, e-posta şablonu içerikleri, dinamik Apex/SOQL ve dış entegrasyonlar her zaman yer almaz. Bir satıra tıklayınca o bileşenin bağımlılıklarına geçilir.'))));
       renderTable();
     }
 
@@ -409,9 +409,9 @@ export default {
     }
 
     function exportCsv() {
-      const cols = ['Yön', 'Tür', 'Ad', 'Nesne', 'Namespace', 'Id'];
-      const dir = DIRECTIONS.find((d) => d.value === state.dir).label;
-      const rows = visibleRows().map((r) => ({ 'Yön': dir, 'Tür': typeLabel(r.type), 'Ad': r.name, 'Nesne': r.object ?? '', 'Namespace': r.namespace ?? '', 'Id': isRecordId(r.id) ? r.id : '' }));
+      const cols = [t('Yön'), t('Tür'), t('Ad'), t('Nesne'), 'Namespace', 'Id'];
+      const dir = t(DIRECTIONS.find((d) => d.value === state.dir).label);
+      const rows = visibleRows().map((r) => Object.fromEntries([dir, typeLabel(r.type), r.name, r.object ?? '', r.namespace ?? '', isRecordId(r.id) ? r.id : ''].map((v, i) => [cols[i], v])));
       downloadText(`bagimlilik-${state.comp.name.replace(/[^\w.-]+/g, '_')}-${state.dir}.csv`, toDelimited(cols, rows));
     }
 

@@ -5,17 +5,19 @@ import { mapLimit } from '../lib/sfApi.js';
 import { parseRecordRef } from '../lib/recordCompare.js';
 import {
   TEMPLATE_LIST_SOQL, toTemplateItem, templateKind, templateBodies, uniqueTokens, contextFor, resolvePath, recordQueries,
-  mergeRows, mergeValues, fillSegments, fillHtml, previewDocument, candidateObjects, recordSearchQuery, REASON_LABEL,
+  mergeRows, mergeValues, fillSegments, fillHtml, previewDocument, candidateObjects, recordSearchQuery, reasonLabel,
 } from '../lib/emailPreview.js';
+import { t, tk, locale } from '../i18n/index.js';
 
-const CTX_LABEL = { record: 'İlgili kayıt', recipient: 'Alıcı', sender: 'Gönderen (siz)', org: 'Organizasyon' };
-const STATUS = { ok: ['Dolu', 'ok'], empty: ['Boş', 'warn'], unresolved: ['Çözülemedi', 'danger'] };
+const CTX_LABEL = { record: tk('İlgili kayıt'), recipient: tk('Alıcı'), sender: tk('Gönderen (siz)'), org: tk('Organizasyon') };
+const STATUS = { ok: [tk('Dolu'), 'ok'], empty: [tk('Boş'), 'warn'], unresolved: [tk('Çözülemedi'), 'danger'] };
+const statusPill = (status) => pill(t(STATUS[status][0]), STATUS[status][1]);
 
 export default {
   id: 'emailPreview',
-  title: 'E-posta Şablonu Önizleme',
+  title: tk('E-posta Şablonu Önizleme'),
   icon: 'mail',
-  description: 'Bir e-posta şablonunu seçilen kaydın verileriyle (birleştirme alanları dolu) önizleyin; gönderim yapılmaz.',
+  description: tk('Bir e-posta şablonunu seçilen kaydın verileriyle (birleştirme alanları dolu) önizleyin; gönderim yapılmaz.'),
   async mount(el, ctx) {
     const p = ctx.params;
     const state = {
@@ -28,7 +30,7 @@ export default {
       run: 0,
     };
     let alive = true;
-    const controls = h('div', { class: 'card card-pad stack ep-controls' }, loading('Şablonlar getiriliyor…'));
+    const controls = h('div', { class: 'card card-pad stack ep-controls' }, loading(t('Şablonlar getiriliyor…')));
     const results = h('div', { class: 'stack' });
     el.append(h('div', { class: 'stack ep' }, controls, results));
 
@@ -41,55 +43,55 @@ export default {
     }
     if (!alive) return;
 
-    const recordInput = h('input', { class: 'input mono ep-id', value: state.record, placeholder: 'Kayıt Id veya URL', spellcheck: 'false', 'aria-label': 'İlgili kayıt' });
-    const recipientInput = h('input', { class: 'input mono ep-id', value: state.recipient, placeholder: 'İsteğe bağlı: Contact / Lead / User Id', spellcheck: 'false', 'aria-label': 'Alıcı' });
+    const recordInput = h('input', { class: 'input mono ep-id', value: state.record, placeholder: t('Kayıt Id veya URL'), spellcheck: 'false', 'aria-label': t('İlgili kayıt') });
+    const recipientInput = h('input', { class: 'input mono ep-id', value: state.recipient, placeholder: t('İsteğe bağlı: Contact / Lead / User Id'), spellcheck: 'false', 'aria-label': t('Alıcı') });
     recordInput.addEventListener('keydown', (e) => e.key === 'Enter' && preview());
     recipientInput.addEventListener('keydown', (e) => e.key === 'Enter' && preview());
     const pickerHost = h('div', { class: 'ep-picker' });
     const templateInfo = h('div', { class: 'row small muted ep-tinfo' });
 
     controls.replaceChildren(
-      h('label', { class: 'ep-field' }, h('span', { class: 'small muted' }, `Şablon (${templates.length})`),
+      h('label', { class: 'ep-field' }, h('span', { class: 'small muted' }, t('Şablon ({n})', { n: templates.length })),
         combobox({
-          items: templates.map((t) => ({ value: t.id, label: t.name, sub: `${t.apiName} · ${t.lightning ? 'Lightning' : 'Classic'} ${t.type ?? ''}${t.active ? '' : ' · pasif'}`, group: t.folder ?? (t.lightning ? 'Lightning şablonları' : 'Klasörsüz') }))
-            .sort((a, b) => String(a.group).localeCompare(String(b.group), 'tr') || a.label.localeCompare(b.label, 'tr')),
-          placeholder: 'Şablon adı ara…',
+          items: templates.map((tpl) => ({ value: tpl.id, label: tpl.name, sub: `${tpl.apiName} · ${tpl.lightning ? 'Lightning' : 'Classic'} ${tpl.type ?? ''}${tpl.active ? '' : ` · ${t('pasif')}`}`, group: tpl.folder ?? (tpl.lightning ? t('Lightning şablonları') : t('Klasörsüz')) }))
+            .sort((a, b) => String(a.group).localeCompare(String(b.group), locale()) || a.label.localeCompare(b.label, locale())),
+          placeholder: t('Şablon adı ara…'),
           value: state.templateId,
           onSelect: (item) => { state.templateId = item.value; loadTemplate(); },
         })),
       templateInfo,
       h('div', { class: 'ep-grid' },
-        h('label', { class: 'ep-field' }, h('span', { class: 'small muted' }, 'İlgili kayıt (RelatedTo / şablonun nesnesi)'), recordInput),
-        h('label', { class: 'ep-field' }, h('span', { class: 'small muted' }, 'Alıcı'), recipientInput)),
+        h('label', { class: 'ep-field' }, h('span', { class: 'small muted' }, t('İlgili kayıt (RelatedTo / şablonun nesnesi)')), recordInput),
+        h('label', { class: 'ep-field' }, h('span', { class: 'small muted' }, t('Alıcı')), recipientInput)),
       pickerHost,
       h('div', { class: 'row' },
-        h('span', { class: 'muted small' }, 'Salt-okunur: e-posta gönderilmez, yalnızca kayıt alanları okunur.'),
+        h('span', { class: 'muted small' }, t('Salt-okunur: e-posta gönderilmez, yalnızca kayıt alanları okunur.')),
         h('span', { class: 'spacer' }),
-        button('Önizle', { kind: 'primary', iconName: 'play', onClick: () => preview() })));
+        button(t('Önizle'), { kind: 'primary', iconName: 'play', onClick: () => preview() })));
 
     if (state.templateId) await loadTemplate({ thenPreview: true });
-    else results.replaceChildren(h('div', { class: 'card' }, emptyState('mail', 'Bir şablon seçin',
-      'Şablonu seçip bir kayıt Id\'si girin (ya da aşağıdaki aramadan seçin); konu ve gövde birleştirme alanları doldurulmuş olarak gösterilir.')));
+    else results.replaceChildren(h('div', { class: 'card' }, emptyState('mail', t('Bir şablon seçin'),
+      t('Şablonu seçip bir kayıt Id\'si girin (ya da aşağıdaki aramadan seçin); konu ve gövde birleştirme alanları doldurulmuş olarak gösterilir.'))));
 
     async function loadTemplate({ thenPreview = false } = {}) {
       const run = ++state.run;
-      templateInfo.replaceChildren(loading('Şablon okunuyor…'));
+      templateInfo.replaceChildren(loading(t('Şablon okunuyor…')));
       try {
-        const t = await ctx.client.getRecord('EmailTemplate', state.templateId);
+        const tpl = await ctx.client.getRecord('EmailTemplate', state.templateId);
         if (!alive || run !== state.run) return;
-        state.template = t;
-        const bodies = templateBodies(t);
-        const tokens = uniqueTokens(t.Subject, bodies.html, bodies.text);
+        state.template = tpl;
+        const bodies = templateBodies(tpl);
+        const tokens = uniqueTokens(tpl.Subject, bodies.html, bodies.text);
         templateInfo.replaceChildren(
-          pill(templateKind(t), t.UiType === 'SFX' ? 'info' : ''),
-          t.RelatedEntityType ? pill(`İlgili nesne: ${t.RelatedEntityType}`) : '',
-          h('span', {}, `${tokens.length} birleştirme alanı`),
-          t.FolderName ? h('span', {}, `· ${t.FolderName}`) : '',
-          t.LastModifiedDate ? h('span', {}, `· Son değişiklik ${formatDate(t.LastModifiedDate)}`) : '',
-          h('a', { class: 'small', href: ctx.client.orgUrl(`/${t.Id}`), target: '_blank', rel: 'noopener' }, 'Salesforce\'ta aç'));
-        renderPicker(candidateObjects(t, tokens));
+          pill(templateKind(tpl), tpl.UiType === 'SFX' ? 'info' : ''),
+          tpl.RelatedEntityType ? pill(t('İlgili nesne: {obj}', { obj: tpl.RelatedEntityType })) : '',
+          h('span', {}, t('{n} birleştirme alanı', { n: tokens.length })),
+          tpl.FolderName ? h('span', {}, `· ${tpl.FolderName}`) : '',
+          tpl.LastModifiedDate ? h('span', {}, `· ${t('Son değişiklik {date}', { date: formatDate(tpl.LastModifiedDate) })}`) : '',
+          h('a', { class: 'small', href: ctx.client.orgUrl(`/${tpl.Id}`), target: '_blank', rel: 'noopener' }, t('Salesforce\'ta aç')));
+        renderPicker(candidateObjects(tpl, tokens));
         if (thenPreview || state.record || bodies.visualforce) preview();
-        else results.replaceChildren(h('div', { class: 'card' }, emptyState('record', 'Bir kayıt seçin', 'Kayıt Id\'si girin ya da yukarıdaki aramadan bir kayıt seçin. Kayıt olmadan da önizleyebilirsiniz; alanlar boş kalır.')));
+        else results.replaceChildren(h('div', { class: 'card' }, emptyState('record', t('Bir kayıt seçin'), t('Kayıt Id\'si girin ya da yukarıdaki aramadan bir kayıt seçin. Kayıt olmadan da önizleyebilirsiniz; alanlar boş kalır.'))));
       } catch (err) {
         templateInfo.replaceChildren(errorBox(err, () => loadTemplate({ thenPreview })));
       }
@@ -102,7 +104,7 @@ export default {
       let term = '';
       const search = async () => {
         const obj = state.object;
-        list.replaceChildren(loading('Kayıtlar aranıyor…'));
+        list.replaceChildren(loading(t('Kayıtlar aranıyor…')));
         try {
           const describe = await ctx.client.describe(obj);
           const { soql, nameField, extra } = recordSearchQuery(obj, describe, term, 12);
@@ -113,58 +115,58 @@ export default {
             onclick: () => { recordInput.value = r.Id; preview(); },
           }, h('span', { class: 'cell-2' }, h('strong', {}, String(r[nameField] ?? r.Id)),
             h('small', { class: 'muted' }, [r.Id, ...extra.map((f) => r[f]).filter(Boolean)].join(' · ')))))
-            : [h('span', { class: 'muted small' }, 'Kayıt bulunamadı.')]));
+            : [h('span', { class: 'muted small' }, t('Kayıt bulunamadı.'))]));
         } catch (err) {
           list.replaceChildren(h('span', { class: 'small danger' }, `${obj}: ${err.message}`));
         }
       };
       pickerHost.replaceChildren(h('div', { class: 'stack' },
         h('div', { class: 'row' },
-          h('span', { class: 'small muted' }, 'Kayıt ara:'),
+          h('span', { class: 'small muted' }, t('Kayıt ara:')),
           objects.length > 1
             ? h('select', { class: 'select', onchange: (e) => { state.object = e.target.value; search(); } },
               objects.map((o) => h('option', { value: o, selected: o === state.object }, o)))
             : pill(state.object, 'info'),
-          searchInput(`${state.object} adı ara…`, (v) => { term = v; search(); })),
+          searchInput(t('{obj} adı ara…', { obj: state.object }), (v) => { term = v; search(); })),
         list));
       search();
     }
 
     async function preview() {
-      const t = state.template;
-      if (!t) { toast('Önce bir şablon seçin.', 'error'); return; }
+      const tpl = state.template;
+      if (!tpl) { toast(t('Önce bir şablon seçin.'), 'error'); return; }
       const run = ++state.run;
       state.record = recordInput.value.trim();
       state.recipient = recipientInput.value.trim();
       const recRef = state.record ? parseRecordRef(state.record) : null;
       const recipRef = state.recipient ? parseRecordRef(state.recipient) : null;
-      ctx.setParams({ template: t.Id, record: recRef?.id ?? state.record, recipient: recipRef?.id ?? state.recipient });
-      results.replaceChildren(h('div', { class: 'card' }, loading('Birleştirme alanları dolduruluyor…')));
+      ctx.setParams({ template: tpl.Id, record: recRef?.id ?? state.record, recipient: recipRef?.id ?? state.recipient });
+      results.replaceChildren(h('div', { class: 'card' }, loading(t('Birleştirme alanları dolduruluyor…'))));
       try {
-        if (state.record && !recRef) throw new Error('Geçerli bir kayıt Id\'si veya URL girin.');
-        if (state.recipient && !recipRef) throw new Error('Geçerli bir alıcı Id\'si girin.');
-        const out = await fill(t, recRef?.id, recipRef?.id);
+        if (state.record && !recRef) throw new Error(t('Geçerli bir kayıt Id\'si veya URL girin.'));
+        if (state.recipient && !recipRef) throw new Error(t('Geçerli bir alıcı Id\'si girin.'));
+        const out = await fill(tpl, recRef?.id, recipRef?.id);
         if (!alive || run !== state.run) return;
-        renderResults(t, out);
+        renderResults(tpl, out);
       } catch (err) {
         if (alive && run === state.run) results.replaceChildren(errorBox(err, preview));
       }
     }
 
-    async function fill(t, recordId, recipientId) {
+    async function fill(tpl, recordId, recipientId) {
       const client = ctx.client;
-      const bodies = templateBodies(t);
+      const bodies = templateBodies(tpl);
       if (bodies.visualforce) return { bodies, tokens: [], values: new Map(), plan: new Map() };
-      const tokens = uniqueTokens(t.Subject, bodies.html, bodies.text);
+      const tokens = uniqueTokens(tpl.Subject, bodies.html, bodies.text);
       const describes = new Map();
       const loadDescribe = async (name) => {
         if (!describes.has(name)) describes.set(name, await client.describe(name).catch(() => null));
         return describes.get(name);
       };
       const sobject = recordId ? await client.sobjectForId(recordId) : null;
-      if (recordId && !sobject) throw new Error(`Bu Id (${recordId}) hiçbir nesneye ait değil ya da erişiminiz yok.`);
+      if (recordId && !sobject) throw new Error(t('Bu Id ({id}) hiçbir nesneye ait değil ya da erişiminiz yok.', { id: recordId }));
       const recipientType = recipientId ? await client.sobjectForId(recipientId) : null;
-      if (recipientId && !recipientType) throw new Error(`Alıcı Id'si (${recipientId}) bulunamadı.`);
+      if (recipientId && !recipientType) throw new Error(t('Alıcı Id\'si ({id}) bulunamadı.', { id: recipientId }));
       const describe = sobject ? await loadDescribe(sobject) : null;
       const [user, org] = await Promise.all([
         client.currentUser().then((u) => u?.user_id ?? null).catch(() => null)
@@ -218,19 +220,19 @@ export default {
       return fillSegments(text, values).map((s) => {
         if ('text' in s) return s.text;
         if (s.status === 'ok') return h('span', { class: 'ep-val', title: s.token.raw }, s.value);
-        return h('mark', { class: s.status === 'empty' ? 'ep-empty' : 'ep-miss', title: REASON_LABEL[s.reason] ?? '' }, s.token.raw);
+        return h('mark', { class: s.status === 'empty' ? 'ep-empty' : 'ep-miss', title: s.reason ? reasonLabel(s.reason) : '' }, s.token.raw);
       });
     }
 
-    function renderResults(t, out) {
+    function renderResults(tpl, out) {
       const { bodies, tokens, values, plan } = out;
       if (bodies.visualforce) {
         results.replaceChildren(h('div', { class: 'card' },
-          h('div', { class: 'card-head' }, h('div', { class: 'row' }, h('h3', {}, t.Name), pill(templateKind(t)))),
+          h('div', { class: 'card-head' }, h('div', { class: 'row' }, h('h3', {}, tpl.Name), pill(templateKind(tpl)))),
           h('div', { class: 'card-pad stack' },
-            h('div', { class: 'callout warn row' }, icon('alert', 16), h('span', {}, 'Visualforce şablonları sunucuda işlenir, burada önizlenmez. Ham markup aşağıda.')),
-            h('div', { class: 'row' }, h('span', { class: 'spacer' }), button('Kopyala', { iconName: 'copy', onClick: () => copyText(bodies.markup ?? '') })),
-            h('pre', { class: 'ep-raw' }, bodies.markup || '(boş)'))));
+            h('div', { class: 'callout warn row' }, icon('alert', 16), h('span', {}, t('Visualforce şablonları sunucuda işlenir, burada önizlenmez. Ham markup aşağıda.'))),
+            h('div', { class: 'row' }, h('span', { class: 'spacer' }), button(t('Kopyala'), { iconName: 'copy', onClick: () => copyText(bodies.markup ?? '') })),
+            h('pre', { class: 'ep-raw' }, bodies.markup || t('(boş)')))));
         return;
       }
       const list = tokens.map((tok) => ({ tok, v: values.get(tok.key), p: plan.get(tok.key) }));
@@ -241,57 +243,57 @@ export default {
       const showBody = () => {
         if (state.view === 'html' && bodies.html) {
           bodyHost.replaceChildren(h('iframe', {
-            class: 'ep-frame', sandbox: '', referrerpolicy: 'no-referrer', title: 'E-posta önizleme',
+            class: 'ep-frame', sandbox: '', referrerpolicy: 'no-referrer', title: t('E-posta önizleme'),
             srcdoc: previewDocument(fillHtml(bodies.html, values)),
           }));
         } else if (state.view === 'source') {
           bodyHost.replaceChildren(h('pre', { class: 'ep-raw' }, bodies.html ?? bodies.text ?? ''));
         } else {
           bodyHost.replaceChildren(
-            bodies.textDerived ? h('p', { class: 'muted small' }, 'Şablonda metin sürümü yok; HTML\'den türetildi.') : '',
+            bodies.textDerived ? h('p', { class: 'muted small' }, t('Şablonda metin sürümü yok; HTML\'den türetildi.')) : '',
             h('div', { class: 'ep-text' }, segmentsNode(bodies.text ?? '', values)));
         }
       };
       if (!bodies.html && state.view === 'html') state.view = 'text';
       const views = [
         bodies.html ? { value: 'html', label: 'HTML' } : null,
-        { value: 'text', label: 'Metin' },
-        { value: 'source', label: 'Kaynak' },
+        { value: 'text', label: t('Metin') },
+        { value: 'source', label: t('Kaynak') },
       ].filter(Boolean);
 
       const missing = list.filter((x) => x.v.status !== 'ok');
       results.replaceChildren(
         h('div', { class: 'stats' },
-          h('div', { class: 'mini-stat' }, h('strong', {}, counts.ok), h('span', { class: 'muted' }, 'alan dolu')),
-          h('div', { class: 'mini-stat' }, h('strong', {}, counts.empty), h('span', { class: 'muted' }, 'kayıtta boş')),
-          h('div', { class: 'mini-stat' }, h('strong', {}, counts.unresolved), h('span', { class: 'muted' }, 'çözülemedi'))),
+          h('div', { class: 'mini-stat' }, h('strong', {}, counts.ok), h('span', { class: 'muted' }, t('alan dolu'))),
+          h('div', { class: 'mini-stat' }, h('strong', {}, counts.empty), h('span', { class: 'muted' }, t('kayıtta boş'))),
+          h('div', { class: 'mini-stat' }, h('strong', {}, counts.unresolved), h('span', { class: 'muted' }, t('çözülemedi')))),
         h('div', { class: 'card' },
           h('div', { class: 'card-head' },
-            h('div', { class: 'row' }, h('h3', {}, t.Name), pill(templateKind(t), t.UiType === 'SFX' ? 'info' : '')),
+            h('div', { class: 'row' }, h('h3', {}, tpl.Name), pill(templateKind(tpl), tpl.UiType === 'SFX' ? 'info' : '')),
             segmented(views.map((v) => ({ ...v })), state.view, (v) => { state.view = v; showBody(); })),
           h('div', { class: 'card-pad stack' },
-            h('div', { class: 'ep-subject' }, h('span', { class: 'muted small' }, 'Konu'), h('strong', {}, t.Subject ? segmentsNode(t.Subject, values) : h('span', { class: 'muted' }, '(konu yok)'))),
+            h('div', { class: 'ep-subject' }, h('span', { class: 'muted small' }, t('Konu')), h('strong', {}, tpl.Subject ? segmentsNode(tpl.Subject, values) : h('span', { class: 'muted' }, t('(konu yok)')))),
             bodyHost)),
         h('div', { class: 'card' },
-          h('div', { class: 'card-head' }, h('div', { class: 'row' }, h('h3', {}, 'Boş kalan alanlar'), pill(String(missing.length), missing.length ? 'warn' : 'ok'))),
+          h('div', { class: 'card-head' }, h('div', { class: 'row' }, h('h3', {}, t('Boş kalan alanlar')), pill(String(missing.length), missing.length ? 'warn' : 'ok'))),
           missing.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'grid' },
-            h('thead', {}, h('tr', {}, ['Birleştirme alanı', 'Kaynak', 'Okunan alan', 'Durum', 'Açıklama'].map((x) => h('th', {}, x)))),
+            h('thead', {}, h('tr', {}, [t('Birleştirme alanı'), t('Kaynak'), t('Okunan alan'), t('Durum'), t('Açıklama')].map((x) => h('th', {}, x)))),
             h('tbody', {}, missing.map(({ tok, v, p }) => h('tr', {},
               h('td', { class: 'mono' }, tok.raw),
-              h('td', {}, p?.ctx ? CTX_LABEL[p.ctx] : h('span', { class: 'muted' }, '—')),
+              h('td', {}, p?.ctx ? t(CTX_LABEL[p.ctx]) : h('span', { class: 'muted' }, '—')),
               h('td', { class: 'mono small' }, p?.soql ?? (p?.path?.length ? p.path.join('.') : '')),
-              h('td', {}, pill(STATUS[v.status][0], STATUS[v.status][1])),
-              h('td', { class: 'small' }, REASON_LABEL[v.reason] ?? v.reason ?? ''))))))
-            : emptyState('check', 'Tüm birleştirme alanları dolu', tokens.length ? `${tokens.length} alanın hepsi kayıttan dolduruldu.` : 'Bu şablonda birleştirme alanı yok.')),
+              h('td', {}, statusPill(v.status)),
+              h('td', { class: 'small' }, reasonLabel(v.reason)))))))
+            : emptyState('check', t('Tüm birleştirme alanları dolu'), tokens.length ? t('{n} alanın hepsi kayıttan dolduruldu.', { n: tokens.length }) : t('Bu şablonda birleştirme alanı yok.'))),
         list.length ? h('details', { class: 'card card-pad ep-all' },
-          h('summary', {}, `Tüm birleştirme alanları (${list.length})`),
+          h('summary', {}, t('Tüm birleştirme alanları ({n})', { n: list.length })),
           h('div', { class: 'table-wrap' }, h('table', { class: 'grid' },
-            h('thead', {}, h('tr', {}, ['Birleştirme alanı', 'Kaynak', 'Okunan alan', 'Değer'].map((x) => h('th', {}, x)))),
+            h('thead', {}, h('tr', {}, [t('Birleştirme alanı'), t('Kaynak'), t('Okunan alan'), t('Değer')].map((x) => h('th', {}, x)))),
             h('tbody', {}, list.map(({ tok, v, p }) => h('tr', {},
               h('td', { class: 'mono' }, tok.raw),
-              h('td', {}, p?.ctx ? CTX_LABEL[p.ctx] : '—'),
+              h('td', {}, p?.ctx ? t(CTX_LABEL[p.ctx]) : '—'),
               h('td', { class: 'mono small' }, p?.soql ?? ''),
-              h('td', {}, v.status === 'ok' ? v.value : pill(STATUS[v.status][0], STATUS[v.status][1])))))))) : '');
+              h('td', {}, v.status === 'ok' ? v.value : statusPill(v.status)))))))) : '');
       showBody();
     }
 

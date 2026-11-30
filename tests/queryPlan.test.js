@@ -83,3 +83,16 @@ test('client.explain is a GET with the SOQL url-encoded', async () => {
     globalThis.fetch = orig;
   }
 });
+
+test('costVerdict and planSummary in English', async () => {
+  const { setLang } = await import('../src/i18n/index.js');
+  setLang('en');
+  try {
+    assert.equal(costVerdict(0.5).label, 'Selective');
+    const rows = formatPlans({ plans: [{ leadingOperationType: 'TableScan', relativeCost: 2, cardinality: 10, sobjectCardinality: 100, fields: [], notes: [] }] });
+    assert.equal(rows[0].operationLabel, 'Table scan');
+    assert.match(planSummary(rows).title, /^Not selective · cost 2$/);
+  } finally {
+    setLang('tr');
+  }
+});

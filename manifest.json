@@ -2,7 +2,8 @@
   "manifest_version": 3,
   "name": "SF Toolkit",
   "version": "0.4.0",
-  "description": "Salesforce araç seti: SOQL, kayıt detayı, Flow versiyon farkları, yetki ve org karşılaştırma, change set yardımcısı, kullanıcı olarak giriş, sayfada alan API adları.",
+  "default_locale": "tr",
+  "description": "__MSG_extDescription__",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -49,26 +50,28 @@
         "default": "Ctrl+Shift+K",
         "mac": "Command+Shift+K"
       },
-      "description": "Hızlı arama: Setup sayfaları, nesneler, flow'lar, Apex…"
+      "description": "__MSG_cmd_open_palette__"
     },
     "toggle-panel": {
       "suggested_key": {
         "default": "Alt+Shift+S",
         "mac": "Alt+Shift+S"
       },
-      "description": "Salesforce sayfasında yan paneli aç / kapat"
+      "description": "__MSG_cmd_toggle_panel__"
     },
     "show-shortcuts": {
-      "description": "Klavye kısayollarını göster"
+      "description": "__MSG_cmd_show_shortcuts__"
     },
     "open-app": {
-      "description": "SF Toolkit uygulamasını aç"
+      "description": "__MSG_cmd_open_app__"
     }
   },
   "web_accessible_resources": [
     {
       "resources": [
         "src/content/*",
+        "src/i18n/*",
+        "src/i18n/en/*",
         "src/ui/dom.js",
         "src/ui/icons.js",
         "src/lib/users.js",

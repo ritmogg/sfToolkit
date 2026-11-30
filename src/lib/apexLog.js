@@ -1,6 +1,8 @@
 // Apex debug log parser: events, call tree with timings, SOQL/DML, debug lines,
 // errors and governor limit usage.
 
+import { t } from '../i18n/index.js';
+
 const EVENT_RE = /^(\d{1,2}:\d{2}:\d{2}\.\d+) \((\d+)\)\|([A-Z_]+)(?:\|(.*))?$/;
 
 // begin event -> [end event, kind]
@@ -43,7 +45,7 @@ function nodeName(type, parts) {
     case 'SOQL_EXECUTE_BEGIN': case 'SOSL_EXECUTE_BEGIN': return parts.at(-1);
     case 'DML_BEGIN': {
       const kv = Object.fromEntries(parts.slice(1).map((p) => p.split(':')).map(([k, ...v]) => [k, v.join(':')]));
-      return `${kv.Op ?? 'DML'} ${kv.Type ?? ''} (${kv.Rows ?? '?'} satır)`;
+      return `${kv.Op ?? 'DML'} ${kv.Type ?? ''} (${kv.Rows ?? '?'} satır)`; // i18n-ignore: node name (logTimeline groups by it); logs view translates it
     }
     case 'FLOW_START_INTERVIEW_BEGIN': return `Flow: ${parts.at(-1)}`;
     case 'FLOW_ELEMENT_BEGIN': return `${parts.at(-2) ?? ''} ${parts.at(-1)}`.trim();
@@ -209,7 +211,7 @@ export function selfTime(node) {
 
 export function formatNs(ns) {
   if (!Number.isFinite(ns)) return '—';
-  if (ns >= 1e9) return `${(ns / 1e9).toFixed(2)} sn`;
+  if (ns >= 1e9) return t('{n} sn', { n: (ns / 1e9).toFixed(2) });
   if (ns >= 1e6) return `${(ns / 1e6).toFixed(ns >= 1e8 ? 0 : 1)} ms`;
   return `${Math.round(ns / 1e3)} µs`;
 }

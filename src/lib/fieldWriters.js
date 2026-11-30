@@ -8,6 +8,7 @@
 import { escapeSoql, mapLimit } from './sfApi.js';
 import { resolveHistoryObject, historyParentField, isFieldHistoryDescribe, trackedFieldsQuery, normalizeHistory, fieldLabelMap } from './fieldHistory.js';
 import { apiRunner, isFlowVersionId, flowBuilderPath } from './automation.js';
+import { tk } from '../i18n/index.js';
 
 export const HISTORY_SHOWN = 10;
 export const FLOW_SCAN_LIMIT = 120;
@@ -103,8 +104,8 @@ export function flowFieldWrites(meta, { sobject, field, recordTriggered = false 
   return out;
 }
 
-export const WRITE_KIND_LABELS = { assignment: 'Atama', update: 'Kayıt güncelleme', create: 'Kayıt oluşturma' };
-export const FLOW_KIND_LABELS = { RecordBeforeSave: 'Before-save', RecordAfterSave: 'After-save', RecordBeforeDelete: 'Silmeden önce' };
+export const WRITE_KIND_LABELS = { assignment: tk('Atama'), update: tk('Kayıt güncelleme'), create: tk('Kayıt oluşturma') };
+export const FLOW_KIND_LABELS = { RecordBeforeSave: tk('Before-save'), RecordAfterSave: tk('After-save'), RecordBeforeDelete: tk('Silmeden önce') };
 
 /** Flow rows worth scanning: active, readable version ids; triggered by this object first, then processes. */
 export function flowsToScan(rows, objectNames, limit = FLOW_SCAN_LIMIT) {
@@ -140,7 +141,7 @@ export function apexFieldMentions(body, field, maxLines = 3) {
 
 // --- Workflow field updates ---------------------------------------------------------------
 
-const WF_OPERATION = { Literal: 'Sabit değer', Formula: 'Formül', Null: 'Boşaltır', LookupValue: 'Kayıt seçer', NextValue: 'Sonraki değer', PreviousValue: 'Önceki değer' };
+const WF_OPERATION = { Literal: tk('Sabit değer'), Formula: tk('Formül'), Null: tk('Boşaltır'), LookupValue: tk('Kayıt seçer'), NextValue: tk('Sonraki değer'), PreviousValue: tk('Önceki değer') };
 
 export function normalizeFieldUpdates(rows, metaById = {}) {
   return rows.map((r) => {
@@ -248,4 +249,4 @@ export async function loadFieldWriters(runner, { sobject, field, recordId, descr
   return result;
 }
 
-export const SOURCE_LABELS = { history: 'Alan geçmişi', flows: 'Flow\'lar', fieldUpdates: 'Workflow alan güncellemeleri', triggers: 'Apex trigger\'lar' };
+export const SOURCE_LABELS = { history: tk('Alan geçmişi'), flows: tk('Flow\'lar'), fieldUpdates: tk('Workflow alan güncellemeleri'), triggers: tk('Apex trigger\'lar') };

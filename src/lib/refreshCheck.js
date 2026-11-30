@@ -2,12 +2,14 @@
 // production or real people (integration endpoints, scheduled jobs, real user e-mails, unmasked
 // personal data). Queries and classification are pure; the module runs the queries (GET only).
 
+import { t, tk, locale } from '../i18n/index.js';
+
 /** Row / check levels, worst first. */
 export const LEVELS = {
-  fail: { rank: 0, label: 'Sorun', tone: 'danger' },
-  warn: { rank: 1, label: 'Dikkat', tone: 'warn' },
-  manual: { rank: 2, label: 'Elle kontrol', tone: 'info' },
-  ok: { rank: 3, label: 'Tamam', tone: 'ok' },
+  fail: { rank: 0, label: tk('Sorun'), tone: 'danger' },
+  warn: { rank: 1, label: tk('Dikkat'), tone: 'warn' },
+  manual: { rank: 2, label: tk('Elle kontrol'), tone: 'info' },
+  ok: { rank: 3, label: tk('Tamam'), tone: 'ok' },
 };
 
 export const worst = (levels) => levels.filter((l) => LEVELS[l]).sort((a, b) => LEVELS[a].rank - LEVELS[b].rank)[0] ?? 'ok';
@@ -45,21 +47,23 @@ export function sandboxFromUsername(username) {
 
 /** Org info check: the module is for sandboxes, so production / developer orgs are flagged. */
 export function orgCheck(org, { host = '', username = '' } = {}) {
-  if (!org) return { level: 'manual', summary: 'Org bilgisi alınamadı.', facts: [] };
+  if (!org) return { level: 'manual', summary: t('Org bilgisi alınamadı.'), facts: [] };
   const parsed = parseSfHost(host);
   const sandbox = parsed.sandbox ?? (org.IsSandbox ? sandboxFromUsername(username) : null);
   const facts = [
     ['Org', org.Name ?? ''],
-    ['Tür', org.IsSandbox ? 'Sandbox' : org.OrganizationType ?? ''],
+    [t('Tür'), org.IsSandbox ? 'Sandbox' : org.OrganizationType ?? ''],
     ['Instance', org.InstanceName ?? ''],
-    ['Sandbox adı', sandbox ?? '—'],
+    [t('Sandbox adı'), sandbox ?? '—'],
     ['Prod My Domain', org.IsSandbox && parsed.prodHost ? parsed.prodHost : '—'],
   ];
-  if (org.IsSandbox) return { level: 'ok', summary: `Sandbox${sandbox ? ` "${sandbox}"` : ''} (${org.InstanceName ?? ''}).`, facts, sandbox };
+  if (org.IsSandbox) return { level: 'ok', summary: sandbox
+    ? t('Sandbox "{name}" ({instance}).', { name: sandbox, instance: org.InstanceName ?? '' })
+    : t('Sandbox ({instance}).', { instance: org.InstanceName ?? '' }), facts, sandbox };
   if (/Developer/i.test(org.OrganizationType ?? '')) {
-    return { level: 'warn', summary: 'Bu bir Developer Edition org; kontroller sandbox\'lar içindir, sonuçlar bilgi amaçlı.', facts, sandbox: null };
+    return { level: 'warn', summary: t('Bu bir Developer Edition org; kontroller sandbox\'lar içindir, sonuçlar bilgi amaçlı.'), facts, sandbox: null };
   }
-  return { level: 'fail', summary: 'Bu org PRODUCTION. Bu kontroller sandbox içindir; buradaki entegrasyonlar ve kullanıcılar gerçektir.', facts, sandbox: null, production: true };
+  return { level: 'fail', summary: t('Bu org PRODUCTION. Bu kontroller sandbox içindir; buradaki entegrasyonlar ve kullanıcılar gerçektir.'), facts, sandbox: null, production: true };
 }
 
 // --- Endpoints -----------------------------------------------------------------------------------
@@ -85,18 +89,18 @@ export function hostOf(url) {
  */
 export function classifyEndpoint(url, { prodHosts = [] } = {}) {
   const host = hostOf(url);
-  if (!host) return { level: 'manual', reason: 'Adres okunamadı', host: null };
+  if (!host) return { level: 'manual', reason: t('Adres okunamadı'), host: null };
   const prods = prodHosts.map((p) => String(p).toLowerCase());
-  if (prods.some((p) => host === p || host.endsWith(`.${p}`))) return { level: 'fail', reason: 'Production org\'u gösteriyor', host };
-  if (LOCAL_RE.test(host)) return { level: 'ok', reason: 'Yerel / test adresi', host };
+  if (prods.some((p) => host === p || host.endsWith(`.${p}`))) return { level: 'fail', reason: t('Production org\'u gösteriyor'), host };
+  if (LOCAL_RE.test(host)) return { level: 'ok', reason: t('Yerel / test adresi'), host };
   const sf = parseSfHost(host);
   if (sf.myDomain) {
-    if (sf.sandbox || sf.kind) return { level: 'ok', reason: 'Salesforce sandbox / geliştirici org', host };
-    return { level: 'fail', reason: 'Bir Salesforce production org\'u gösteriyor', host };
+    if (sf.sandbox || sf.kind) return { level: 'ok', reason: t('Salesforce sandbox / geliştirici org'), host };
+    return { level: 'fail', reason: t('Bir Salesforce production org\'u gösteriyor'), host };
   }
-  if (/(^|\.)(salesforce|force|visualforce|lightning\.force)\.com$/.test(host)) return { level: 'ok', reason: 'Salesforce platform adresi', host };
-  if (NON_PROD_RE.test(host)) return { level: 'ok', reason: 'Adres test ortamına benziyor', host };
-  return { level: 'warn', reason: 'Adreste test/sandbox işareti yok; production olabilir', host };
+  if (/(^|\.)(salesforce|force|visualforce|lightning\.force)\.com$/.test(host)) return { level: 'ok', reason: t('Salesforce platform adresi'), host };
+  if (NON_PROD_RE.test(host)) return { level: 'ok', reason: t('Adres test ortamına benziyor'), host };
+  return { level: 'warn', reason: t('Adreste test/sandbox işareti yok; production olabilir'), host };
 }
 
 /** Rows for named credentials, remote sites and outbound messages. Inactive remote sites are "ok". */
@@ -109,7 +113,7 @@ export function endpointRows({ namedCredentials = [], remoteSites = [], outbound
   for (const r of remoteSites) {
     const c = classifyEndpoint(r.EndpointUrl, opts);
     const active = r.IsActive !== false;
-    rows.push({ kind: 'Remote Site', name: r.SiteName, url: r.EndpointUrl ?? '', active, ...c, ...(active ? {} : { level: 'ok', reason: `Pasif · ${c.reason}` }) });
+    rows.push({ kind: 'Remote Site', name: r.SiteName, url: r.EndpointUrl ?? '', active, ...c, ...(active ? {} : { level: 'ok', reason: t('Pasif · {reason}', { reason: c.reason }) }) });
   }
   for (const o of outbound) {
     const c = classifyEndpoint(o.endpointUrl, opts);
@@ -119,14 +123,17 @@ export function endpointRows({ namedCredentials = [], remoteSites = [], outbound
 }
 
 export function endpointCheck(rows) {
-  if (!rows.length) return { level: 'ok', summary: 'Named credential, remote site ya da outbound message yok.' };
+  if (!rows.length) return { level: 'ok', summary: t('Named credential, remote site ya da outbound message yok.') };
   const fail = rows.filter((r) => r.level === 'fail').length;
   const warn = rows.filter((r) => r.level === 'warn').length;
   const level = worst(rows.map((r) => r.level));
-  const parts = [`${rows.length} adres`];
-  if (fail) parts.push(`${fail} production'ı gösteriyor`);
-  if (warn) parts.push(`${warn} test adresine benzemiyor`);
-  return { level, summary: `${parts.join(', ')}.` };
+  const p = { n: rows.length, fail, warn };
+  let summary;
+  if (fail && warn) summary = t("{n} adres, {fail} production'ı gösteriyor, {warn} test adresine benzemiyor.", p);
+  else if (fail) summary = t("{n} adres, {fail} production'ı gösteriyor.", p);
+  else if (warn) summary = t('{n} adres, {warn} test adresine benzemiyor.', p);
+  else summary = t('{n} adres.', p);
+  return { level, summary };
 }
 
 // --- Scheduled jobs --------------------------------------------------------------------------------
@@ -147,11 +154,13 @@ export function jobRows(crons = []) {
 }
 
 export function jobsCheck(rows) {
-  if (!rows.length) return { level: 'ok', summary: 'Bekleyen zamanlanmış iş yok.' };
+  if (!rows.length) return { level: 'ok', summary: t('Bekleyen zamanlanmış iş yok.') };
   const callouts = rows.filter((r) => r.callout).length;
   return {
     level: callouts ? 'fail' : 'warn',
-    summary: `${rows.length} zamanlanmış iş bu sandbox'ta çalışacak${callouts ? `; ${callouts} tanesinin adı entegrasyon / gönderim çağrıştırıyor` : ''}.`,
+    summary: callouts
+      ? t("{n} zamanlanmış iş bu sandbox'ta çalışacak; {callouts} tanesinin adı entegrasyon / gönderim çağrıştırıyor.", { n: rows.length, callouts })
+      : t("{n} zamanlanmış iş bu sandbox'ta çalışacak.", { n: rows.length }),
   };
 }
 
@@ -167,11 +176,13 @@ export function usersCheck(count, { currentUserId = '' } = {}, sample = []) {
   const id15 = (id) => String(id ?? '').slice(0, 15);
   const meIncluded = sample.some((u) => currentUserId && id15(u.Id) === id15(currentUserId));
   const others = Math.max(0, count - (meIncluded ? 1 : 0));
-  if (!count) return { level: 'ok', summary: 'Aktif kullanıcıların e-postaları .invalid ile bitiyor.' };
-  if (!others) return { level: 'ok', summary: 'Gerçek e-postası olan tek kullanıcı sizsiniz (sandbox\'ı oluşturan kullanıcının adresi değişmez).' };
+  if (!count) return { level: 'ok', summary: t('Aktif kullanıcıların e-postaları .invalid ile bitiyor.') };
+  if (!others) return { level: 'ok', summary: t('Gerçek e-postası olan tek kullanıcı sizsiniz (sandbox\'ı oluşturan kullanıcının adresi değişmez).') };
   return {
     level: others > 2 ? 'fail' : 'warn',
-    summary: `${count} aktif kullanıcının e-postası gerçek (.invalid değil)${meIncluded ? ', siz dahil' : ''}. Bu kişilere sandbox'tan e-posta gidebilir.`,
+    summary: meIncluded
+      ? t("{n} aktif kullanıcının e-postası gerçek (.invalid değil), siz dahil. Bu kişilere sandbox'tan e-posta gidebilir.", { n: count })
+      : t("{n} aktif kullanıcının e-postası gerçek (.invalid değil). Bu kişilere sandbox'tan e-posta gidebilir.", { n: count }),
   };
 }
 
@@ -179,8 +190,8 @@ export function usersCheck(count, { currentUserId = '' } = {}, sample = []) {
 export function personalDataQueries() {
   const out = [];
   for (const obj of ['Contact', 'Lead']) {
-    out.push({ obj, field: 'Email', label: `${obj} e-posta`, soql: `SELECT COUNT() FROM ${obj} WHERE ${REAL_EMAIL}` });
-    out.push({ obj, field: 'Phone', label: `${obj} telefon`, soql: `SELECT COUNT() FROM ${obj} WHERE Phone != null` });
+    out.push({ obj, field: 'Email', label: t('{obj} e-posta', { obj }), soql: `SELECT COUNT() FROM ${obj} WHERE ${REAL_EMAIL}` });
+    out.push({ obj, field: 'Phone', label: t('{obj} telefon', { obj }), soql: `SELECT COUNT() FROM ${obj} WHERE Phone != null` });
   }
   return out;
 }
@@ -188,22 +199,23 @@ export function personalDataQueries() {
 /** results: [{obj, field, label, count|null, error?}] */
 export function personalDataCheck(results) {
   const ok = results.filter((r) => Number.isFinite(r.count));
-  if (!ok.length) return { level: 'manual', summary: 'Sayımlar alınamadı.' };
+  if (!ok.length) return { level: 'manual', summary: t('Sayımlar alınamadı.') };
   const emails = ok.filter((r) => r.field === 'Email').reduce((s, r) => s + r.count, 0);
   const phones = ok.filter((r) => r.field === 'Phone').reduce((s, r) => s + r.count, 0);
-  if (!emails && !phones) return { level: 'ok', summary: 'Contact/Lead kayıtlarında gerçek e-posta ya da telefon yok.' };
-  const parts = [];
-  if (emails) parts.push(`${emails.toLocaleString('tr-TR')} kayıtta .invalid olmayan e-posta`);
-  if (phones) parts.push(`${phones.toLocaleString('tr-TR')} kayıtta telefon`);
-  return { level: emails ? 'fail' : 'warn', summary: `${parts.join(', ')} var; veriler maskelenmemiş görünüyor.` };
+  if (!emails && !phones) return { level: 'ok', summary: t('Contact/Lead kayıtlarında gerçek e-posta ya da telefon yok.') };
+  const p = { emails: emails.toLocaleString(locale()), phones: phones.toLocaleString(locale()) };
+  let summary;
+  if (emails && phones) summary = t('{emails} kayıtta .invalid olmayan e-posta, {phones} kayıtta telefon var; veriler maskelenmemiş görünüyor.', p);
+  else if (emails) summary = t('{emails} kayıtta .invalid olmayan e-posta var; veriler maskelenmemiş görünüyor.', p);
+  else summary = t('{phones} kayıtta telefon var; veriler maskelenmemiş görünüyor.', p);
+  return { level: emails ? 'fail' : 'warn', summary };
 }
 
 /** E-mail deliverability is not exposed by the REST / Tooling API: always a manual check. */
 export function deliverabilityCheck() {
   return {
     level: 'manual',
-    summary: 'E-posta teslim ayarı (Access level) API ile okunamıyor. Yeni sandbox\'larda varsayılan "System email only"dir; '
-      + 'gerçek kullanıcılara e-posta gitmemesi için "No access" ya da "System email only" olduğunu Setup\'ta kontrol edin.',
+    summary: t('E-posta teslim ayarı (Access level) API ile okunamıyor. Yeni sandbox\'larda varsayılan "System email only"dir; gerçek kullanıcılara e-posta gitmemesi için "No access" ya da "System email only" olduğunu Setup\'ta kontrol edin.'),
   };
 }
 

@@ -9,6 +9,7 @@
 import { escapeSoql } from './sfApi.js';
 import { pickOwd, shareObjectName, id15, groupTypeLabel, groupLabel } from './access.js';
 import { fold } from '../content/panelData.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 const lit = (v) => `'${escapeSoql(v)}'`;
 
@@ -18,11 +19,14 @@ export const OWD_QUERY = `SELECT QualifiedApiName, Label, NamespacePrefix, Inter
   FROM EntityDefinition WHERE IsCustomizable = true ORDER BY QualifiedApiName`;
 
 const SHORT = {
-  Private: 'Özel', Read: 'Salt okunur', ReadWrite: 'Okuma/Yazma', ReadWriteTransfer: 'Okuma/Yazma/Devretme',
-  FullAccess: 'Tam erişim', ControlledByParent: 'Üst kayıt belirler', ControlledByCampaign: 'Kampanya belirler',
-  ControlledByLeadOrContact: 'Lead/Contact belirler',
+  Private: tk('@owd:Özel'), Read: tk('Salt okunur'), ReadWrite: tk('Okuma/Yazma'), ReadWriteTransfer: tk('Okuma/Yazma/Devretme'),
+  FullAccess: tk('Tam erişim'), ControlledByParent: tk('Üst kayıt belirler'), ControlledByCampaign: tk('Kampanya belirler'),
+  ControlledByLeadOrContact: tk('Lead/Contact belirler'),
 };
-export const owdShort = (o) => (o ? SHORT[o.key] ?? o.label ?? o.key : '');
+// "Özel" alone is "Custom" elsewhere; the @owd context gives the OWD meaning ("Private") its own key.
+export const owdShort = (o) => (o ? (SHORT[o.key] ? t(SHORT[o.key]) : o.label ?? o.key) : '');
+/** OWD filter options with translated labels. */
+export const owdFilters = () => OWD_FILTERS.map((f) => ({ ...f, label: t(f.label) }));
 
 /** Filter bucket of a normalised OWD: Private / Read / ReadWrite / ControlledByParent / Other. */
 export function owdBucket(o) {
@@ -34,8 +38,8 @@ export function owdBucket(o) {
   return 'Other';
 }
 export const OWD_FILTERS = [
-  { value: 'all', label: 'Tümü' }, { value: 'Private', label: 'Özel' }, { value: 'Read', label: 'Salt okunur' },
-  { value: 'ReadWrite', label: 'Okuma/Yazma' }, { value: 'ControlledByParent', label: 'Üst kayıt' },
+  { value: 'all', label: tk('Tümü') }, { value: 'Private', label: tk('@owd:Özel') }, { value: 'Read', label: tk('Salt okunur') },
+  { value: 'ReadWrite', label: tk('Okuma/Yazma') }, { value: 'ControlledByParent', label: tk('Üst kayıt') },
 ];
 
 /**
@@ -43,9 +47,9 @@ export const OWD_FILTERS = [
  * setting is not exposed by REST/Tooling (EntityDefinition/CustomObject have no such field).
  */
 export function hierarchyInfo(name, internal) {
-  if (internal?.parent) return { key: 'parent', label: 'Üst kayıttan' };
-  if (!/__c$/.test(name)) return { key: 'always', label: 'Her zaman açık' };
-  return { key: 'unknown', label: 'Bilinmiyor' };
+  if (internal?.parent) return { key: 'parent', label: t('Üst kayıttan') };
+  if (!/__c$/.test(name)) return { key: 'always', label: t('Her zaman açık') };
+  return { key: 'unknown', label: t('Bilinmiyor') };
 }
 
 /** Sharing rules can only exist where a share object exists and some default is below Read/Write. */
@@ -75,7 +79,7 @@ export function owdRows(entityDefs, orgDefaults, sobjectNames = new Set()) {
       row.rulesPossible = canHaveRules(row);
       return row;
     })
-    .sort((a, b) => a.label.localeCompare(b.label, 'tr'));
+    .sort((a, b) => a.label.localeCompare(b.label, locale()));
 }
 
 export function filterOwd(rows, { query = '', bucket = 'all' } = {}) {
@@ -85,7 +89,7 @@ export function filterOwd(rows, { query = '', bucket = 'all' } = {}) {
 }
 
 export function owdCsv(rows, ruleCounts = new Map()) {
-  const head = ['Nesne', 'API adı', 'Dahili varsayılan', 'Harici varsayılan', 'Hiyerarşi ile erişim', 'Kural paylaşımı hedefleri', 'Kaynak'];
+  const head = [t('Nesne'), t('API adı'), t('Dahili varsayılan'), t('Harici varsayılan'), t('Hiyerarşi ile erişim'), t('Kural paylaşımı hedefleri'), t('Kaynak')];
   return [head, ...rows.map((r) => [r.label, r.name, owdShort(r.internal), owdShort(r.external), r.hierarchy.label,
     ruleCounts.has(r.name) ? ruleCounts.get(r.name) : '', r.source])];
 }
@@ -93,11 +97,11 @@ export function owdCsv(rows, ruleCounts = new Map()) {
 // --- Rule-based shares ------------------------------------------------------------------------------
 
 export const RULE_CAUSES = ['Rule', 'CriteriaBasedRule', 'GuestRule'];
-const CAUSE_LABEL = { Rule: 'Paylaşım kuralı', CriteriaBasedRule: 'Kriter tabanlı kural', GuestRule: 'Misafir kullanıcı kuralı' };
-export const causeLabel = (c) => CAUSE_LABEL[c] ?? c ?? '';
+const CAUSE_LABEL = { Rule: tk('Paylaşım kuralı'), CriteriaBasedRule: tk('Kriter tabanlı kural'), GuestRule: tk('Misafir kullanıcı kuralı') };
+export const causeLabel = (c) => (CAUSE_LABEL[c] ? t(CAUSE_LABEL[c]) : c ?? '');
 
-const ACCESS_LABEL = { None: 'Yok', Read: 'Okuma', Edit: 'Okuma/Yazma', All: 'Tam erişim', ControlledByParent: 'Üst kayıt' };
-export const accessLabel = (v) => (v ? ACCESS_LABEL[v] ?? v : '');
+const ACCESS_LABEL = { None: tk('Yok'), Read: tk('Okuma'), Edit: tk('Okuma/Yazma'), All: tk('Tam erişim'), ControlledByParent: tk('Üst kayıt') };
+export const accessLabel = (v) => (v ? (ACCESS_LABEL[v] ? t(ACCESS_LABEL[v]) : v) : '');
 
 /** AccountShare carries contact/opportunity/case access too; labels for each access column. */
 const EXTRA_ACCESS = { ContactAccessLevel: 'Contact', OpportunityAccessLevel: 'Opportunity', CaseAccessLevel: 'Case' };
@@ -135,10 +139,10 @@ export function describeTarget(id, { groupsById = new Map(), rolesById = new Map
   const key = id15(id);
   if (/^005/.test(key)) {
     const u = usersById.get(key);
-    return { kind: 'user', type: 'Kullanıcı', name: u?.Name ?? id, id };
+    return { kind: 'user', type: t('Kullanıcı'), name: u?.Name ?? id, id };
   }
   const g = groupsById.get(key);
-  if (!g) return { kind: 'unknown', type: /^00G/.test(key) ? 'Grup' : 'Bilinmiyor', name: id, id };
+  if (!g) return { kind: 'unknown', type: /^00G/.test(key) ? t('Grup') : t('Bilinmiyor'), name: id, id };
   const role = g.RelatedId ? rolesById.get(id15(g.RelatedId)) : null;
   const roleBased = /^Role|^Manager|^Territory/.test(g.Type ?? '');
   const name = roleBased && role ? role.Name : groupLabel(g);
@@ -162,7 +166,7 @@ export function ruleSharesByTarget(sharesByObject) {
 export const distinctTargets = (list) => new Set((list ?? []).map((s) => id15(s.targetId))).size;
 
 export function ruleSharesCsv(rows) {
-  const head = ['Nesne', 'Kaynak', 'Paylaşılan', 'Tür', 'Erişim', 'Ek erişim', 'Kayıt sayısı'];
+  const head = [t('Nesne'), t('Kaynak'), t('Paylaşılan'), t('Tür'), t('Erişim'), t('Ek erişim'), t('Kayıt sayısı')];
   return [head, ...rows.map((r) => [r.obj, causeLabel(r.cause), r.target.name, r.target.type, accessLabel(r.access),
     r.extra.map((e) => `${e.label}: ${accessLabel(e.value)}`).join('; '), r.records])];
 }
@@ -190,7 +194,7 @@ export function buildRoleTree(roles, userCounts = new Map()) {
     const parent = n.role.ParentRoleId ? nodes.get(id15(n.role.ParentRoleId)) : null;
     if (parent && parent !== n) parent.children.push(n); else roots.push(n);
   }
-  const byName = (a, b) => a.role.Name.localeCompare(b.role.Name, 'tr');
+  const byName = (a, b) => a.role.Name.localeCompare(b.role.Name, locale());
   const seen = new Set();
   const walk = (n, depth) => {
     if (seen.has(n)) return 0; // guard against cycles in bad data
@@ -254,10 +258,10 @@ const MEMBER_ORDER = { user: 0, Role: 1, RoleAndSubordinates: 2, RoleAndSubordin
 /** Group members → [{id, kind, type, name, sub, inactive}], users first then roles then groups. */
 export function memberRows(members, lookups) {
   return members.map((m) => {
-    const t = describeTarget(m.UserOrGroupId, lookups);
-    const u = t.kind === 'user' ? lookups.usersById?.get(id15(m.UserOrGroupId)) : null;
-    return { ...t, sub: u ? `${u.Username ?? ''}${u.Profile?.Name ? ` · ${u.Profile.Name}` : ''}` : '', inactive: u ? u.IsActive === false : false };
-  }).sort((a, b) => (MEMBER_ORDER[a.kind] ?? 9) - (MEMBER_ORDER[b.kind] ?? 9) || String(a.name).localeCompare(String(b.name), 'tr'));
+    const target = describeTarget(m.UserOrGroupId, lookups);
+    const u = target.kind === 'user' ? lookups.usersById?.get(id15(m.UserOrGroupId)) : null;
+    return { ...target, sub: u ? `${u.Username ?? ''}${u.Profile?.Name ? ` · ${u.Profile.Name}` : ''}` : '', inactive: u ? u.IsActive === false : false };
+  }).sort((a, b) => (MEMBER_ORDER[a.kind] ?? 9) - (MEMBER_ORDER[b.kind] ?? 9) || String(a.name).localeCompare(String(b.name), locale()));
 }
 
 export function filterGroups(groups, { query = '', type = 'all' } = {}) {

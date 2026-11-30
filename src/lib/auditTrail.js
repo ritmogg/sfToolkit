@@ -2,16 +2,17 @@
 
 import { escapeSoql } from './sfApi.js';
 import { fold } from '../content/panelData.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 export const AUDIT_FIELDS = 'Id, Action, Section, Display, CreatedDate, CreatedById, CreatedBy.Name, DelegateUser, ResponsibleNamespacePrefix';
 export const AUDIT_PAGE = 2000;
 
-/** Date presets shared by the audit trail and flow errors modules. Salesforce keeps audit rows 180 days. */
+/** Date presets shared (labels are i18n keys: display them with t(r.label)) by the audit trail and flow errors modules. Salesforce keeps audit rows 180 days. */
 export const RANGES = [
-  { value: '1d', label: 'Son 24 saat', days: 1 },
-  { value: '7d', label: '7 gün', days: 7 },
-  { value: '30d', label: '30 gün', days: 30 },
-  { value: '180d', label: '180 gün', days: 180 },
+  { value: '1d', label: tk('Son 24 saat'), days: 1 },
+  { value: '7d', label: tk('7 gün'), days: 7 },
+  { value: '30d', label: tk('30 gün'), days: 30 },
+  { value: '180d', label: tk('180 gün'), days: 180 },
 ];
 
 const DAY = 86400000;
@@ -34,8 +35,8 @@ export function rangeBounds(range, { from, to, now = new Date() } = {}) {
   if (preset) return { from: new Date(now.getTime() - preset.days * DAY), to: null };
   if (range === 'custom') {
     const f = parseDay(from);
-    const t = parseDay(to);
-    return { from: f, to: t ? new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1) : null };
+    const end = parseDay(to);
+    return { from: f, to: end ? new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1) : null };
   }
   return { from: null, to: null };
 }
@@ -57,7 +58,7 @@ export function dateWhere(field, { from, to, before } = {}) {
 export function auditWhere({ from, to, before, userId, hideManaged } = {}) {
   const parts = dateWhere('CreatedDate', { from, to, before });
   if (userId) {
-    if (!ID_RE.test(userId)) throw new Error('Geçersiz kullanıcı Id');
+    if (!ID_RE.test(userId)) throw new Error(t('Geçersiz kullanıcı Id'));
     parts.push(`CreatedById = '${escapeSoql(userId)}'`);
   }
   if (hideManaged) parts.push('ResponsibleNamespacePrefix = null');
@@ -92,7 +93,7 @@ export function auditKind(row) {
 
 /** Internal system users are not queryable, so CreatedBy comes back null for them. */
 export function userName(row) {
-  return row.CreatedBy?.Name ?? (row.CreatedById ? `Sistem kullanıcısı (${row.CreatedById.slice(0, 15)})` : '');
+  return row.CreatedBy?.Name ?? (row.CreatedById ? t('Sistem kullanıcısı ({id})', { id: row.CreatedById.slice(0, 15) }) : '');
 }
 
 /** Client-side filters: section (exact, '-' = no section), login-as only, free text over Display/Action/Section/user. */
@@ -111,12 +112,12 @@ function countBy(rows, keyOf, labelOf) {
     cur.count++;
     map.set(key, cur);
   }
-  return [...map.values()].sort((a, b) => b.count - a.count || String(a.label).localeCompare(String(b.label), 'tr'));
+  return [...map.values()].sort((a, b) => b.count - a.count || String(a.label).localeCompare(String(b.label), locale()));
 }
 
 export function auditStats(rows, top = 5) {
   const byUser = countBy(rows, (r) => r.CreatedById ?? '', userName);
-  const bySection = countBy(rows, (r) => r.Section || '-', (r) => r.Section || '(bölümsüz)');
+  const bySection = countBy(rows, (r) => r.Section || '-', (r) => r.Section || t('(bölümsüz)'));
   return {
     total: rows.length,
     loginAs: rows.filter((r) => auditKind(r)).length,
@@ -128,16 +129,25 @@ export function auditStats(rows, top = 5) {
   };
 }
 
-export const AUDIT_CSV_COLUMNS = ['Tarih', 'Kullanıcı', 'Bölüm', 'İşlem', 'Açıklama', 'Temsilci Kullanıcı', 'Paket'];
+// CSV columns: rows are keyed by the Turkish names; localizedCsv() translates the header row.
+export const AUDIT_CSV_COLUMNS = [tk('Tarih'), tk('Kullanıcı'), tk('Bölüm'), tk('İşlem'), tk('Açıklama'), tk('Temsilci Kullanıcı'), tk('Paket')];
+
+/** Columns and rows with translated header names, for toDelimited(). */
+export function localizedCsv(columns, rows) {
+  return {
+    columns: columns.map((c) => t(c)),
+    rows: rows.map((r) => Object.fromEntries(columns.map((c) => [t(c), r[c]]))),
+  };
+}
 
 export function auditCsvRows(rows) {
   return rows.map((r) => ({
     Tarih: r.CreatedDate,
-    Kullanıcı: userName(r),
-    Bölüm: r.Section ?? '',
-    İşlem: r.Action ?? '',
-    Açıklama: r.Display ?? '',
-    'Temsilci Kullanıcı': r.DelegateUser ?? '',
+    Kullanıcı: userName(r), // i18n-ignore: CSV row keys (headers via localizedCsv)
+    Bölüm: r.Section ?? '', // i18n-ignore: CSV row keys (headers via localizedCsv)
+    İşlem: r.Action ?? '', // i18n-ignore: CSV row keys (headers via localizedCsv)
+    Açıklama: r.Display ?? '', // i18n-ignore: CSV row keys (headers via localizedCsv)
+    'Temsilci Kullanıcı': r.DelegateUser ?? '', // i18n-ignore: CSV row keys (headers via localizedCsv)
     Paket: r.ResponsibleNamespacePrefix ?? '',
   }));
 }

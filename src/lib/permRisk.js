@@ -4,6 +4,7 @@
 import { id15, chunk, inQueries } from './access.js';
 import { profileSetupUrl } from './users.js';
 import { fold } from '../content/panelData.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 export { id15 };
 
@@ -11,10 +12,10 @@ const DAY = 24 * 3600000;
 
 /** Severity levels; weight feeds the per-user risk score. */
 export const RISK_LEVELS = {
-  critical: { rank: 0, label: 'Kritik', tone: 'danger', weight: 10 },
-  high: { rank: 1, label: 'Yüksek', tone: 'warn', weight: 5 },
-  medium: { rank: 2, label: 'Orta', tone: 'info', weight: 2 },
-  info: { rank: 3, label: 'Bilgi', tone: '', weight: 0 },
+  critical: { rank: 0, label: tk('Kritik'), tone: 'danger', weight: 10 },
+  high: { rank: 1, label: tk('Yüksek'), tone: 'warn', weight: 5 },
+  medium: { rank: 2, label: tk('Orta'), tone: 'info', weight: 2 },
+  info: { rank: 3, label: tk('Bilgi'), tone: '', weight: 0 },
 };
 
 /**
@@ -22,25 +23,25 @@ export const RISK_LEVELS = {
  * Fields missing from the org's PermissionSet describe are skipped (availablePerms).
  */
 export const RISKY_PERMS = [
-  { field: 'PermissionsModifyAllData', label: 'Modify All Data', severity: 'critical', why: 'Tüm kayıtları paylaşımdan bağımsız okur, düzenler ve siler; Setup\'ın çoğunu da açar.' },
-  { field: 'PermissionsViewAllData', label: 'View All Data', severity: 'critical', why: 'Paylaşım kurallarından bağımsız olarak org\'daki tüm verileri okur.' },
-  { field: 'PermissionsModifyMetadata', label: 'Modify Metadata Through Metadata API Functions', severity: 'critical', why: 'Metadata API ile org yapılandırmasını değiştirebilir (deploy).' },
-  { field: 'PermissionsManageEncryptionKeys', label: 'Manage Encryption Keys', severity: 'critical', why: 'Shield şifreleme anahtarlarını yönetir; yanlış kullanımda veri okunamaz hale gelir.' },
-  { field: 'PermissionsViewEncryptedData', label: 'View Encrypted Data', severity: 'critical', why: 'Şifreli (Classic encrypted) alanların açık değerlerini görür.' },
-  { field: 'PermissionsManageProfilesPermissionsets', label: 'Manage Profiles and Permission Sets', severity: 'critical', why: 'Profil ve permission set\'leri düzenleyerek kendine her yetkiyi verebilir.' },
-  { field: 'PermissionsAuthorApex', label: 'Author Apex', severity: 'critical', why: 'Apex yazıp çalıştırabilir; Apex sistem modunda çalışır ve paylaşımı aşabilir.' },
-  { field: 'PermissionsCustomizeApplication', label: 'Customize Application', severity: 'high', why: 'Nesne, alan, flow ve sayfa yapılandırmasını değiştirir.' },
-  { field: 'PermissionsManageUsers', label: 'Manage Users', severity: 'high', why: 'Kullanıcı oluşturur/düzenler, profil ve rol atar, şifre sıfırlar.' },
-  { field: 'PermissionsManageInternalUsers', label: 'Manage Internal Users', severity: 'high', why: 'İç kullanıcıları oluşturur ve düzenler.' },
-  { field: 'PermissionsAssignPermissionSets', label: 'Assign Permission Sets', severity: 'high', why: 'Permission set atayarak kendine ya da başkasına yetki verebilir.' },
-  { field: 'PermissionsResetPasswords', label: 'Reset User Passwords and Unlock Users', severity: 'high', why: 'Başka kullanıcıların şifresini sıfırlayabilir, kilidini açabilir.' },
-  { field: 'PermissionsManageSharing', label: 'Manage Sharing', severity: 'high', why: 'OWD ve paylaşım kurallarını değiştirir.' },
-  { field: 'PermissionsBulkApiHardDelete', label: 'Bulk API Hard Delete', severity: 'high', why: 'Kayıtları geri dönüşüm kutusuna uğramadan kalıcı olarak siler.' },
-  { field: 'PermissionsManageDataIntegrations', label: 'Manage Data Integrations', severity: 'medium', why: 'Veri entegrasyonlarını (bağlantılar, senkronizasyon) yönetir.' },
-  { field: 'PermissionsExportReport', label: 'Export Reports', severity: 'medium', why: 'Rapor verisini dışarı aktarabilir (veri sızıntısı yolu).' },
-  { field: 'PermissionsViewSetup', label: 'View Setup and Configuration', severity: 'medium', why: 'Setup\'taki tüm yapılandırmayı görür.' },
-  { field: 'PermissionsLoginAsAnyUser', label: 'Login As Any User', severity: 'high', why: 'Herhangi bir kullanıcı olarak oturum açabilir.' },
-  { field: 'PermissionsApiEnabled', label: 'API Enabled', severity: 'info', why: 'API ile erişebilir; diğer yetkilerin toplu kullanımını mümkün kılar.' },
+  { field: 'PermissionsModifyAllData', label: 'Modify All Data', severity: 'critical', why: tk('Tüm kayıtları paylaşımdan bağımsız okur, düzenler ve siler; Setup\'ın çoğunu da açar.') },
+  { field: 'PermissionsViewAllData', label: 'View All Data', severity: 'critical', why: tk('Paylaşım kurallarından bağımsız olarak org\'daki tüm verileri okur.') },
+  { field: 'PermissionsModifyMetadata', label: 'Modify Metadata Through Metadata API Functions', severity: 'critical', why: tk('Metadata API ile org yapılandırmasını değiştirebilir (deploy).') },
+  { field: 'PermissionsManageEncryptionKeys', label: 'Manage Encryption Keys', severity: 'critical', why: tk('Shield şifreleme anahtarlarını yönetir; yanlış kullanımda veri okunamaz hale gelir.') },
+  { field: 'PermissionsViewEncryptedData', label: 'View Encrypted Data', severity: 'critical', why: tk('Şifreli (Classic encrypted) alanların açık değerlerini görür.') },
+  { field: 'PermissionsManageProfilesPermissionsets', label: 'Manage Profiles and Permission Sets', severity: 'critical', why: tk('Profil ve permission set\'leri düzenleyerek kendine her yetkiyi verebilir.') },
+  { field: 'PermissionsAuthorApex', label: 'Author Apex', severity: 'critical', why: tk('Apex yazıp çalıştırabilir; Apex sistem modunda çalışır ve paylaşımı aşabilir.') },
+  { field: 'PermissionsCustomizeApplication', label: 'Customize Application', severity: 'high', why: tk('Nesne, alan, flow ve sayfa yapılandırmasını değiştirir.') },
+  { field: 'PermissionsManageUsers', label: 'Manage Users', severity: 'high', why: tk('Kullanıcı oluşturur/düzenler, profil ve rol atar, şifre sıfırlar.') },
+  { field: 'PermissionsManageInternalUsers', label: 'Manage Internal Users', severity: 'high', why: tk('İç kullanıcıları oluşturur ve düzenler.') },
+  { field: 'PermissionsAssignPermissionSets', label: 'Assign Permission Sets', severity: 'high', why: tk('Permission set atayarak kendine ya da başkasına yetki verebilir.') },
+  { field: 'PermissionsResetPasswords', label: 'Reset User Passwords and Unlock Users', severity: 'high', why: tk('Başka kullanıcıların şifresini sıfırlayabilir, kilidini açabilir.') },
+  { field: 'PermissionsManageSharing', label: 'Manage Sharing', severity: 'high', why: tk('OWD ve paylaşım kurallarını değiştirir.') },
+  { field: 'PermissionsBulkApiHardDelete', label: 'Bulk API Hard Delete', severity: 'high', why: tk('Kayıtları geri dönüşüm kutusuna uğramadan kalıcı olarak siler.') },
+  { field: 'PermissionsManageDataIntegrations', label: 'Manage Data Integrations', severity: 'medium', why: tk('Veri entegrasyonlarını (bağlantılar, senkronizasyon) yönetir.') },
+  { field: 'PermissionsExportReport', label: 'Export Reports', severity: 'medium', why: tk('Rapor verisini dışarı aktarabilir (veri sızıntısı yolu).') },
+  { field: 'PermissionsViewSetup', label: 'View Setup and Configuration', severity: 'medium', why: tk('Setup\'taki tüm yapılandırmayı görür.') },
+  { field: 'PermissionsLoginAsAnyUser', label: 'Login As Any User', severity: 'high', why: tk('Herhangi bir kullanıcı olarak oturum açabilir.') },
+  { field: 'PermissionsApiEnabled', label: 'API Enabled', severity: 'info', why: tk('API ile erişebilir; diğer yetkilerin toplu kullanımını mümkün kılar.') },
 ];
 
 export const MODIFY_ALL = 'PermissionsModifyAllData';
@@ -92,11 +93,15 @@ export function mergeById(chunks) {
 // --- Sources -------------------------------------------------------------------------------------
 
 export const SOURCE_KIND = {
-  profile: 'Profil',
+  profile: tk('Profil'),
   permset: 'Permission set',
-  session: 'Oturum permission set',
-  group: 'Grup',
+  session: tk('Oturum permission set'),
+  group: tk('Grup'),
 };
+/** Translated source kind label. */
+export const sourceKindLabel = (kind) => (SOURCE_KIND[kind] ? t(SOURCE_KIND[kind]) : kind ?? '');
+/** Translated severity label. */
+export const riskLevelLabel = (sev) => t(RISK_LEVELS[sev]?.label ?? sev);
 
 /** Muted fields per group (id15) from PermissionSetGroupComponent rows. */
 export function mutedByGroup(components, perms) {
@@ -152,7 +157,7 @@ export function sourceSetupUrl(s) {
 
 export const userSetupUrl = (id) => `/lightning/setup/ManageUsers/page?address=${encodeURIComponent(`/${id}?noredirect=1`)}`;
 
-export const sourceLabel = (s) => `${SOURCE_KIND[s.kind]}: ${s.name}`;
+export const sourceLabel = (s) => `${sourceKindLabel(s.kind)}: ${s.name}`;
 
 // --- Resolution ----------------------------------------------------------------------------------
 
@@ -228,7 +233,7 @@ export function topSeverity(perms) {
   return best;
 }
 
-export const sortUsers = (users) => [...users].sort((a, b) => b.score - a.score || b.perms.length - a.perms.length || a.name.localeCompare(b.name, 'tr'));
+export const sortUsers = (users) => [...users].sort((a, b) => b.score - a.score || b.perms.length - a.perms.length || a.name.localeCompare(b.name, locale()));
 
 // --- Filters -------------------------------------------------------------------------------------
 
@@ -307,8 +312,8 @@ export function riskFindings(users, sources, now = new Date()) {
   for (const u of active) {
     if (!u.perms.some((p) => p.field === MODIFY_ALL)) continue;
     const d = daysSince(u.lastLogin, now);
-    if (d == null) out.push({ severity: 'warning', kind: 'stale', title: `${u.name}: Modify All Data var, hiç giriş yapmamış`, detail: u.username, userId: u.id });
-    else if (d >= STALE_DAYS) out.push({ severity: 'warning', kind: 'stale', title: `${u.name}: Modify All Data var, ${d} gündür giriş yok`, detail: u.username, userId: u.id });
+    if (d == null) out.push({ severity: 'warning', kind: 'stale', title: t('{name}: Modify All Data var, hiç giriş yapmamış', { name: u.name }), detail: u.username, userId: u.id });
+    else if (d >= STALE_DAYS) out.push({ severity: 'warning', kind: 'stale', title: t('{name}: Modify All Data var, {days} gündür giriş yok', { name: u.name, days: d }), detail: u.username, userId: u.id });
   }
   const reach = new Map();
   for (const u of active) {
@@ -318,32 +323,35 @@ export function riskFindings(users, sources, now = new Date()) {
   for (const [key, count] of reach) {
     if (count <= BROAD_ASSIGNMENT) continue;
     const s = sources.get(key);
-    out.push({ severity: 'critical', kind: 'broad', title: `${sourceLabel(s)} Modify All Data veriyor ve ${count} aktif kullanıcıya atanmış`, detail: `${BROAD_ASSIGNMENT} kullanıcı üstü; yetkiyi daha dar bir set\'e taşıyın.`, sourceKey: key });
+    out.push({ severity: 'critical', kind: 'broad', title: t('{source} Modify All Data veriyor ve {n} aktif kullanıcıya atanmış', { source: sourceLabel(s), n: count }), detail: t('{max} kullanıcı üstü; yetkiyi daha dar bir set\'e taşıyın.', { max: BROAD_ASSIGNMENT }), sourceKey: key });
   }
   for (const s of sources.values()) {
     if (s.kind === 'group' && s.status && s.status !== 'Updated') {
-      out.push({ severity: 'info', kind: 'group', title: `Grup yeniden hesaplanıyor/güncel değil: ${s.name}`, detail: `Durum: ${s.status}. Yetkileri güncel olmayabilir.`, sourceKey: s.key });
+      out.push({ severity: 'info', kind: 'group', title: t('Grup yeniden hesaplanıyor/güncel değil: {name}', { name: s.name }), detail: t('Durum: {status}. Yetkileri güncel olmayabilir.', { status: s.status }), sourceKey: s.key });
     }
   }
   const rank = { critical: 0, warning: 1, info: 2 };
-  return out.sort((a, b) => rank[a.severity] - rank[b.severity] || a.title.localeCompare(b.title, 'tr'));
+  return out.sort((a, b) => rank[a.severity] - rank[b.severity] || a.title.localeCompare(b.title, locale()));
 }
 
 // --- Export --------------------------------------------------------------------------------------
 
-export const CSV_COLUMNS = ['Kullanıcı', 'Kullanıcı adı', 'Aktif', 'Profil', 'Son giriş', 'Risk puanı', 'Yetki', 'Önem', 'Kaynaklar'];
+export const CSV_COLUMNS = [tk('Kullanıcı'), tk('Kullanıcı adı'), tk('Aktif'), tk('Profil'), tk('Son giriş'), tk('Risk puanı'), tk('Yetki'), tk('Önem'), tk('Kaynaklar')];
+/** CSV header in the current language (csvRows keys match it). */
+export const csvColumns = () => CSV_COLUMNS.map((c) => t(c));
 
-/** One row per user × permission. */
+/** One row per user × permission, keyed by the translated column names. */
 export function csvRows(users) {
+  const [user, username, active, profile, lastLogin, score, perm, severity, sources] = csvColumns();
   return users.flatMap((u) => u.perms.map((p) => ({
-    Kullanıcı: u.name,
-    'Kullanıcı adı': u.username,
-    Aktif: u.isActive ? 'Evet' : 'Hayır',
-    Profil: u.profileName,
-    'Son giriş': u.lastLogin ?? '',
-    'Risk puanı': u.score,
-    Yetki: p.perm.label,
-    Önem: RISK_LEVELS[p.perm.severity].label,
-    Kaynaklar: p.sources.map(sourceLabel).join('; '),
+    [user]: u.name,
+    [username]: u.username,
+    [active]: u.isActive ? t('Evet') : t('Hayır'),
+    [profile]: u.profileName,
+    [lastLogin]: u.lastLogin ?? '',
+    [score]: u.score,
+    [perm]: p.perm.label,
+    [severity]: riskLevelLabel(p.perm.severity),
+    [sources]: p.sources.map(sourceLabel).join('; '),
   })));
 }

@@ -2,6 +2,7 @@
 // Pure functions (no DOM, no chrome.*), unit tested in Node.
 
 import { toApiHost } from './sfApi.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 export const MAX_SLOTS = 4;
 export const SLOT_KEYS = ['a', 'b', 'c', 'd'];
@@ -137,7 +138,7 @@ export function normalizeValue(v, field = {}, { ignoreIds = false, refName } = {
 /** Human-readable value (CSV and search); references show "Name (Id)" when the name is known. */
 export function displayValue(v, field = {}, refName) {
   if (isEmpty(v)) return '';
-  if (field.type === 'boolean') return v ? 'Evet' : 'Hayır';
+  if (field.type === 'boolean') return v ? t('Evet') : t('Hayır');
   if ((field.type === 'reference' || field.type === 'id') && refName) return `${refName} (${v})`;
   if (field.type === 'address' && typeof v === 'object') {
     return [v.street, [v.postalCode, v.city].filter(Boolean).join(' '), v.state, v.country].filter(Boolean).join(', ');
@@ -149,7 +150,7 @@ export function displayValue(v, field = {}, refName) {
 export function typeLabel(f) {
   if (!f) return '';
   if (f.type === 'reference') return `→ ${(f.referenceTo ?? []).join(', ')}`;
-  if (f.calculated) return `${f.type} · formül`;
+  if (f.calculated) return t('{type} · formül', { type: f.type });
   if (['string', 'textarea'].includes(f.type) && f.length) return `${f.type}(${f.length})`;
   return f.type;
 }
@@ -269,19 +270,19 @@ export function filterRows(rows, { onlyDiff = false, hideEmpty = false, onlyCust
   });
 }
 
-export const STATUS_LABEL = { same: 'Aynı', different: 'Farklı', empty: 'Boş', missing: 'Alan yok' };
+export const STATUS_LABEL = { same: tk('Aynı'), different: tk('Farklı'), empty: tk('Boş'), missing: tk('Alan yok') };
 
 function csvCell(s) {
-  const t = String(s ?? '');
-  return /[",\n\r;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  const str = String(s ?? '');
+  return /[",\n\r;]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 /** CSV of the comparison: one row per field, one column per record. */
 export function toCsv(rows, headers) {
-  const head = ['Etiket', 'API adı', 'Tip', 'Durum', ...headers];
+  const head = [t('Etiket'), t('API adı'), t('Tip'), t('Durum'), ...headers];
   const lines = [head, ...rows.map((r) => [
-    r.label, r.name, r.type, STATUS_LABEL[r.status] ?? r.status,
-    ...headers.map((_, i) => (r.present[i] ? displayValue(r.values[i], r.field, r.names[i]) : '(alan yok)')),
+    r.label, r.name, r.type, STATUS_LABEL[r.status] ? t(STATUS_LABEL[r.status]) : r.status,
+    ...headers.map((_, i) => (r.present[i] ? displayValue(r.values[i], r.field, r.names[i]) : t('(alan yok)'))),
   ])];
   return lines.map((l) => l.map(csvCell).join(',')).join('\r\n');
 }
@@ -292,7 +293,7 @@ export function matchFields(describe) {
   const score = (f) => (f.externalId ? 0 : f.unique ? 1 : f.nameField ? 2 : 3);
   return fields
     .filter((f) => f.externalId || f.unique || f.nameField || (['string', 'email', 'phone', 'url', 'picklist'].includes(f.type) && f.name !== 'Id'))
-    .sort((a, b) => score(a) - score(b) || a.label.localeCompare(b.label, 'tr'));
+    .sort((a, b) => score(a) - score(b) || a.label.localeCompare(b.label, locale()));
 }
 
 function soqlLiteral(v, field) {

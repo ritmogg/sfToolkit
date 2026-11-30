@@ -5,6 +5,10 @@
 // for page actions, "?" for help. Never Ctrl+Alt (AltGr on Turkish Q/F Windows layouts types @ # { [),
 // never single letters or Shift+letter (Lightning uses /, e, n, t, u, v, Shift+W, Shift+R…),
 // never Mod+/ or Mod+S (Lightning: shortcut list, save).
+//
+// Titles are Turkish source keys (tk); translate with t() where they are shown.
+
+import { tk } from '../i18n/index.js';
 
 /** 'mac' | 'win' | 'linux' | 'other' from navigator-like input. */
 export function detectPlatform(nav = globalThis.navigator) {
@@ -25,7 +29,7 @@ export const isMac = (platform) => platform === 'mac';
 export function keyOf(e) {
   const k = String(e.key ?? '');
   if (/^[a-z0-9]$/i.test(k)) return k.toUpperCase();
-  if (k === 'ı' || k === 'İ') return 'I';
+  if (k === 'ı' || k === 'İ') return 'I';  // i18n-ignore
   const m = String(e.code ?? '').match(/^(?:Key([A-Z])|Digit([0-9]))$/);
   if (m) return m[1] ?? m[2];
   return k; // '?', 'Enter', 'Escape', 'ArrowUp'…
@@ -115,33 +119,33 @@ export function deepActiveElement(doc = globalThis.document) {
 // scope: 'page' = Salesforce pages only, 'app' = SF Toolkit app only, 'all' = both.
 // typing: true = works while focus is in a text field (modifier combos only).
 export const SHORTCUTS = [
-  { id: 'palette', combo: { mod: true, key: 'K' }, title: 'Hızlı arama (Setup, nesneler, flow\'lar…)', scope: 'all', typing: true },
-  { id: 'panel', combo: { alt: true, shift: true, key: 'S' }, title: 'Yan paneli aç / kapat', scope: 'page', typing: true },
-  { id: 'setup', combo: { alt: true, shift: true, key: 'H' }, title: 'Setup ana sayfası', scope: 'all' },
-  { id: 'objectManager', combo: { alt: true, shift: true, key: 'O' }, title: 'Bu sayfanın nesnesi Object Manager\'da', scope: 'page' },
-  { id: 'query', combo: { alt: true, shift: true, key: 'Q' }, title: 'Bu nesneyi / kaydı sorgula (Veri Sorgula)', scope: 'page' },
-  { id: 'record', combo: { alt: true, shift: true, key: 'R' }, title: 'Kaydı SF Toolkit\'te aç (Kayıt Detayı)', scope: 'page' },
-  { id: 'copyId', combo: { alt: true, shift: true, key: 'C' }, title: 'Kayıt / flow ID\'sini kopyala', scope: 'page' },
-  { id: 'help', combo: { key: '?' }, title: 'Kısayol listesi', scope: 'all' },
+  { id: 'palette', combo: { mod: true, key: 'K' }, title: tk('Hızlı arama (Setup, nesneler, flow\'lar…)'), scope: 'all', typing: true },
+  { id: 'panel', combo: { alt: true, shift: true, key: 'S' }, title: tk('Yan paneli aç / kapat'), scope: 'page', typing: true },
+  { id: 'setup', combo: { alt: true, shift: true, key: 'H' }, title: tk('Setup ana sayfası'), scope: 'all' },
+  { id: 'objectManager', combo: { alt: true, shift: true, key: 'O' }, title: tk('Bu sayfanın nesnesi Object Manager\'da'), scope: 'page' },
+  { id: 'query', combo: { alt: true, shift: true, key: 'Q' }, title: tk('Bu nesneyi / kaydı sorgula (Veri Sorgula)'), scope: 'page' },
+  { id: 'record', combo: { alt: true, shift: true, key: 'R' }, title: tk('Kaydı SF Toolkit\'te aç (Kayıt Detayı)'), scope: 'page' },
+  { id: 'copyId', combo: { alt: true, shift: true, key: 'C' }, title: tk('Kayıt / flow ID\'sini kopyala'), scope: 'page' },
+  { id: 'help', combo: { key: '?' }, title: tk('Kısayol listesi'), scope: 'all' },
 ];
 
 // Inside the palette (listed in the help overlay).
 export const PALETTE_KEYS = [
-  { combo: { key: 'ArrowUp' }, alt: { key: 'ArrowDown' }, title: 'Sonuçlar arasında gezin' },
-  { combo: { key: 'Enter' }, title: 'Aç (aynı sekmede)' },
-  { combo: { mod: true, key: 'Enter' }, title: 'Yeni sekmede aç (orta tık da olur)' },
-  { combo: { shift: true, key: 'Enter' }, title: 'İkinci eylem (ör. flow\'u SF Toolkit\'te aç)' },
-  { combo: { key: 'Tab' }, title: 'Kaynak filtresini değiştir (Shift+Tab: geri)' },
-  { combo: { key: 'ArrowRight' }, title: 'Nesneye gir: alanlar ve Object Manager sayfaları' },
-  { combo: { key: 'Escape' }, title: 'Kapat' },
+  { combo: { key: 'ArrowUp' }, alt: { key: 'ArrowDown' }, title: tk('Sonuçlar arasında gezin') },
+  { combo: { key: 'Enter' }, title: tk('Aç (aynı sekmede)') },
+  { combo: { mod: true, key: 'Enter' }, title: tk('Yeni sekmede aç (orta tık da olur)') },
+  { combo: { shift: true, key: 'Enter' }, title: tk('İkinci eylem (ör. flow\'u SF Toolkit\'te aç)') },
+  { combo: { key: 'Tab' }, title: tk('Kaynak filtresini değiştir (Shift+Tab: geri)') },
+  { combo: { key: 'ArrowRight' }, title: tk('Nesneye gir: alanlar ve Object Manager sayfaları') },
+  { combo: { key: 'Escape' }, title: tk('Kapat') },
 ];
 
 // Chrome extension commands (manifest.json) — remappable at chrome://extensions/shortcuts.
 export const CHROME_COMMANDS = {
-  'open-palette': { title: 'Hızlı arama (her sekmede)', default: 'Ctrl+Shift+K', mac: 'Command+Shift+K' },
-  'toggle-panel': { title: 'Yan paneli aç / kapat', default: 'Alt+Shift+S', mac: 'Alt+Shift+S' },
-  'show-shortcuts': { title: 'Kısayol listesi', default: '', mac: '' },
-  'open-app': { title: 'SF Toolkit uygulamasını aç', default: '', mac: '' },
+  'open-palette': { title: tk('Hızlı arama (her sekmede)'), default: 'Ctrl+Shift+K', mac: 'Command+Shift+K' },
+  'toggle-panel': { title: tk('Yan paneli aç / kapat'), default: 'Alt+Shift+S', mac: 'Alt+Shift+S' },
+  'show-shortcuts': { title: tk('Kısayol listesi'), default: '', mac: '' },
+  'open-app': { title: tk('SF Toolkit uygulamasını aç'), default: '', mac: '' },
 };
 
 export const SHORTCUT_SETTINGS_URL = 'chrome://extensions/shortcuts';

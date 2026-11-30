@@ -1,6 +1,7 @@
 // Pure picklist analysis helpers (no chrome.*, no DOM): validFor decoding, usage merge, matrices, SOQL builders.
 
 import { escapeSoql } from './sfApi.js';
+import { t, tk } from '../i18n/index.js';
 
 export const MASTER_RT = '012000000000000AAA';
 
@@ -112,7 +113,7 @@ export function gvsUsage(depRows) {
 // --- Usage counts ------------------------------------------------------------------------------
 
 const sobj = (s) => {
-  if (!/^[A-Za-z0-9_]+$/.test(s)) throw new Error(`Geçersiz API adı: ${s}`);
+  if (!/^[A-Za-z0-9_]+$/.test(s)) throw new Error(t('Geçersiz API adı: {name}', { name: s }));
   return s;
 };
 
@@ -211,7 +212,7 @@ export function usageSummary(rows) {
  */
 export function dependencyMatrix(controller, dependent) {
   const controllers = controller.type === 'boolean'
-    ? [{ value: 'false', label: 'İşaretsiz' }, { value: 'true', label: 'İşaretli' }]
+    ? [{ value: 'false', label: t('İşaretsiz') }, { value: 'true', label: t('İşaretli') }]
     : (controller.picklistValues ?? []).map((v) => ({ value: v.value, label: v.label ?? v.value }));
   const rows = (dependent.picklistValues ?? []).map((v) => ({
     value: v.value, label: v.label ?? v.value, active: v.active !== false,
@@ -249,17 +250,20 @@ export function recordTypesOf(describe) {
   return list.map((r) => ({ id: r.recordTypeId, name: r.name, developerName: r.developerName, master: Boolean(r.master), isDefault: Boolean(r.defaultRecordTypeMapping) }));
 }
 
-/** CSV rows for export. */
+/** CSV rows for export, keyed by the translated column names (csvColumns()). */
 export function csvRows(rows, total) {
   return rows.map((r) => ({
-    Etiket: r.label,
-    'API değeri': r.value,
-    Durum: STATUS_LABEL[r.status],
-    'Varsayılan': r.isDefault ? 'Evet' : '',
-    Renk: r.color ?? '',
-    'Kayıt sayısı': r.count ?? '',
-    'Yüzde': typeof r.count === 'number' && total ? (r.count / total * 100).toFixed(1) : '',
+    [t('Etiket')]: r.label,
+    [t('API değeri')]: r.value,
+    [t('Durum')]: statusLabel(r.status),
+    [t('Varsayılan')]: r.isDefault ? t('Evet') : '',
+    [t('Renk')]: r.color ?? '',
+    [t('Kayıt sayısı')]: r.count ?? '',
+    [t('Yüzde')]: typeof r.count === 'number' && total ? (r.count / total * 100).toFixed(1) : '',
   }));
 }
-export const CSV_COLUMNS = ['Etiket', 'API değeri', 'Durum', 'Varsayılan', 'Renk', 'Kayıt sayısı', 'Yüzde'];
-export const STATUS_LABEL = { active: 'Aktif', inactive: 'Pasif', missing: 'Tanımda yok' };
+export const CSV_COLUMNS = [tk('Etiket'), tk('API değeri'), tk('Durum'), tk('Varsayılan'), tk('Renk'), tk('Kayıt sayısı'), tk('Yüzde')];
+/** CSV header in the current language (matches csvRows keys). */
+export const csvColumns = () => CSV_COLUMNS.map((c) => t(c));
+export const STATUS_LABEL = { active: tk('Aktif'), inactive: tk('Pasif'), missing: tk('Tanımda yok') };
+export const statusLabel = (s) => (STATUS_LABEL[s] ? t(STATUS_LABEL[s]) : s);

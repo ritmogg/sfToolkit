@@ -1,5 +1,6 @@
 // Which Lightning record page (FlexiPage) and page layout a record page uses, and
 // the component tree of that FlexiPage. Pure — unit tested in Node.
+import { tk, t } from '../i18n/index.js';
 
 export const MASTER_RECORD_TYPE = '012000000000000AAA';
 
@@ -9,7 +10,7 @@ const KNOWN = {
   'force:relatedListContainer': 'Related Lists',
   'force:relatedListSingleContainer': 'Related List – Single',
   'lst:dynamicRelatedList': 'Dynamic Related List',
-  'force:recordDetailPanelMobile': 'Record Detail (mobil)',
+  'force:recordDetailPanelMobile': tk('Record Detail (mobil)'),
   'flexipage:tabset': 'Tabs',
   'flexipage:tab': 'Tab',
   'flexipage:accordion': 'Accordion',
@@ -43,7 +44,7 @@ export function matchFlexiPage(pages, key) {
 }
 
 export function prettyComponent(name) {
-  if (KNOWN[name]) return KNOWN[name];
+  if (KNOWN[name]) return t(KNOWN[name]);
   const local = String(name).split(':').pop();
   return local.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
 }
@@ -113,18 +114,19 @@ export function labelFromComponentId(id) {
 // --- Visibility rules ------------------------------------------------------------
 
 const OPERATORS = {
-  EQUAL: 'eşittir', NE: 'eşit değil', GT: 'büyüktür', GE: 'büyük veya eşit', LT: 'küçüktür', LE: 'küçük veya eşit',
-  CONTAINS: 'içerir', NOT_CONTAINS: 'içermez', STARTS_WITH: 'ile başlar',
+  EQUAL: tk('eşittir'), NE: tk('eşit değil'), GT: tk('büyüktür'), GE: tk('büyük veya eşit'), LT: tk('küçüktür'), LE: tk('küçük veya eşit'),
+  CONTAINS: tk('içerir'), NOT_CONTAINS: tk('içermez'), STARTS_WITH: tk('ile başlar'),
 };
 const SCOPES = [
-  [/^Record\./, 'Kayıt'],
-  [/^\$User\./, 'Kullanıcı'],
-  [/^\$Permission\.CustomPermission\./, 'Özel yetki'],
-  [/^\$Permission\.StandardPermission\./, 'Standart yetki'],
-  [/^\$Permission\./, 'Yetki'],
-  [/^\$Client\./, 'Cihaz'],
+  // The scope text doubles as a logic value ('Kayıt'); views show it with t().
+  [/^Record\./, tk('Kayıt')],
+  [/^\$User\./, tk('Kullanıcı')],
+  [/^\$Permission\.CustomPermission\./, tk('Özel yetki')],
+  [/^\$Permission\.StandardPermission\./, tk('Standart yetki')],
+  [/^\$Permission\./, tk('Yetki')],
+  [/^\$Client\./, tk('Cihaz')],
 ];
-export const FORM_FACTORS = { Large: 'Masaüstü', Medium: 'Tablet', Small: 'Telefon' };
+export const FORM_FACTORS = { Large: tk('Masaüstü'), Medium: tk('Tablet'), Small: tk('Telefon') };
 
 /** {!Record.Status} → { raw: 'Record.Status', scope: 'Kayıt', path: 'Status' } */
 export function ruleOperand(value) {
@@ -138,10 +140,10 @@ export function describeRule(rule) {
   const criteria = rule?.criteria ?? [];
   const filter = rule?.booleanFilter?.trim() || null;
   let logic;
-  if (!filter) logic = criteria.length > 1 ? 'Tüm koşullar sağlanmalı (VE)' : 'Koşul sağlanmalı';
-  else if (/^[\d\s]+(OR[\d\s]+)+$/i.test(filter)) logic = 'Koşullardan biri yeterli (VEYA)';
-  else if (/^[\d\s]+(AND[\d\s]+)+$/i.test(filter)) logic = 'Tüm koşullar sağlanmalı (VE)';
-  else logic = `Özel mantık: ${filter.replace(/\bAND\b/gi, 'VE').replace(/\bOR\b/gi, 'VEYA').replace(/\bNOT\b/gi, 'DEĞİL')}`;
+  if (!filter) logic = criteria.length > 1 ? t('Tüm koşullar sağlanmalı (VE)') : t('Koşul sağlanmalı');
+  else if (/^[\d\s]+(OR[\d\s]+)+$/i.test(filter)) logic = t('Koşullardan biri yeterli (VEYA)');
+  else if (/^[\d\s]+(AND[\d\s]+)+$/i.test(filter)) logic = t('Tüm koşullar sağlanmalı (VE)');
+  else logic = t('Özel mantık: {logic}', { logic: filter.replace(/\bAND\b/gi, t('VE')).replace(/\bOR\b/gi, t('VEYA')).replace(/\bNOT\b/gi, t('DEĞİL')) });
   return {
     logic,
     filter,
@@ -151,8 +153,8 @@ export function describeRule(rule) {
       return {
         n: i + 1,
         left,
-        operator: OPERATORS[c.operator] ?? c.operator,
-        right: left.raw === '$Client.formFactor' ? FORM_FACTORS[right] ?? right : right,
+        operator: OPERATORS[c.operator] ? t(OPERATORS[c.operator]) : c.operator,
+        right: left.raw === '$Client.formFactor' ? (FORM_FACTORS[right] ? t(FORM_FACTORS[right]) : right) : right,
       };
     }),
   };
@@ -164,7 +166,7 @@ const num = (v) => (v !== '' && v !== null && v !== undefined && !Number.isNaN(N
 export function evaluateCondition(c, { record, formFactor } = {}) {
   const left = ruleOperand(c.leftValue);
   let actual;
-  if (left.scope === 'Kayıt' && record && !left.path.includes('.')) {
+  if (left.scope === 'Kayıt' && record && !left.path.includes('.')) { // i18n-ignore (logic value)
     const key = Object.keys(record).find((k) => k.toLowerCase() === left.path.toLowerCase());
     if (!key) return { result: null };
     actual = record[key];
@@ -211,10 +213,10 @@ export function evaluateRule(rule, ctx) {
   const or3 = (x, y) => (x === true || y === true ? true : x === null || y === null ? null : false);
   const peek = () => tokens[pos]?.toUpperCase();
   const atom = () => {
-    const t = tokens[pos++];
-    if (t === '(') { const v = orExpr(); pos++; return v; }
-    if (t?.toUpperCase() === 'NOT') { const v = atom(); return v === null ? null : !v; }
-    return results[Number(t) - 1]?.result ?? null;
+    const tok = tokens[pos++];
+    if (tok === '(') { const v = orExpr(); pos++; return v; }
+    if (tok?.toUpperCase() === 'NOT') { const v = atom(); return v === null ? null : !v; }
+    return results[Number(tok) - 1]?.result ?? null;
   };
   const andExpr = () => { let v = atom(); while (peek() === 'AND') { pos++; v = and3(v, atom()); } return v; };
   function orExpr() { let v = andExpr(); while (peek() === 'OR') { pos++; v = or3(v, andExpr()); } return v; }

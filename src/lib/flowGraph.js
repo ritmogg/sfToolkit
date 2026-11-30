@@ -2,6 +2,7 @@
 // similar to Flow Builder's auto-layout. Pure functions — no DOM or chrome.* APIs.
 
 import { normalize, isConnectorKey, isElementArray, ELEMENT_TYPES } from './flowDiff.js';
+import { t, tk } from '../i18n/index.js';
 
 export const NODE_W = 220;
 export const NODE_H = 60;
@@ -21,9 +22,9 @@ const KINDS = {
 };
 
 const CONNECTOR_LABELS = {
-  faultConnector: 'Hata',
-  nextValueConnector: 'Her öğe için',
-  noMoreValuesConnector: 'Döngü bitince',
+  faultConnector: tk('Hata'),
+  nextValueConnector: tk('Her öğe için'),
+  noMoreValuesConnector: tk('Döngü bitince'),
 };
 
 // Sort order of outgoing edges, left to right: outcomes, then default, then fault.
@@ -36,16 +37,16 @@ function graphTypes(meta) {
 }
 
 const TRIGGER_LABELS = {
-  RecordAfterSave: 'kayıt sonrası',
-  RecordBeforeSave: 'kayıt öncesi',
-  RecordBeforeDelete: 'silme öncesi',
-  Scheduled: 'zamanlanmış',
-  PlatformEvent: 'platform olayı',
+  RecordAfterSave: tk('kayıt sonrası'),
+  RecordBeforeSave: tk('kayıt öncesi'),
+  RecordBeforeDelete: tk('silme öncesi'),
+  Scheduled: tk('zamanlanmış'),
+  PlatformEvent: tk('platform olayı'),
 };
 
 function startLabel(el) {
-  if (el.object) return [el.object, TRIGGER_LABELS[el.triggerType] ?? el.triggerType].filter(Boolean).join(' · ');
-  return TRIGGER_LABELS[el.triggerType] ?? 'Başlangıç';
+  if (el.object) return [el.object, (TRIGGER_LABELS[el.triggerType] ? t(TRIGGER_LABELS[el.triggerType]) : el.triggerType)].filter(Boolean).join(' · ');
+  return TRIGGER_LABELS[el.triggerType] ? t(TRIGGER_LABELS[el.triggerType]) : t('Başlangıç');
 }
 
 function nodesOf(meta) {
@@ -72,8 +73,8 @@ function collectEdges(from, value, ctx, out) {
   for (const [k, v] of Object.entries(value)) {
     if (isConnectorKey(k) && v?.targetReference) {
       const label = k === 'connector' ? ctx.label
-        : k === 'defaultConnector' ? (value.defaultConnectorLabel ?? 'Varsayılan')
-        : CONNECTOR_LABELS[k] ?? k;
+        : k === 'defaultConnector' ? (value.defaultConnectorLabel ?? t('Varsayılan'))
+        : CONNECTOR_LABELS[k] ? t(CONNECTOR_LABELS[k]) : k;
       out.push({ from, to: v.targetReference, label: label ?? null, fault: k === 'faultConnector', rank: CONNECTOR_RANK[k] ?? ctx.rank });
     } else if (v && typeof v === 'object') {
       collectEdges(from, v, ctx, out);

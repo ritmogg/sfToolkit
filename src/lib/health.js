@@ -1,14 +1,15 @@
 // Org health: SOQL builders, severity rules, aggregation and API-usage snapshots. Pure functions (tested in Node).
 
 import { soqlDateTime } from './auditTrail.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
 
 export const SEVERITY = {
-  critical: { rank: 0, label: 'Kritik', tone: 'danger' },
-  warning: { rank: 1, label: 'Uyarı', tone: 'warn' },
-  info: { rank: 2, label: 'Bilgi', tone: 'info' },
+  critical: { rank: 0, label: tk('Kritik'), tone: 'danger' },
+  warning: { rank: 1, label: tk('Uyarı'), tone: 'warn' },
+  info: { rank: 2, label: tk('Bilgi'), tone: 'info' },
 };
 
 export const LIMIT_WARN = 0.8;
@@ -28,9 +29,9 @@ export function usageSeverity(pct) {
 /** Whole days from now until `date` (negative when past); null for empty/invalid dates. */
 export function daysUntil(date, now = new Date()) {
   if (!date) return null;
-  const t = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T00:00:00Z` : date);
-  if (Number.isNaN(t)) return null;
-  return Math.floor((t - now.getTime()) / DAY);
+  const ts = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T00:00:00Z` : date);
+  if (Number.isNaN(ts)) return null;
+  return Math.floor((ts - now.getTime()) / DAY);
 }
 
 /** Severity of an expiry, or null when further away than the warning window. */
@@ -41,19 +42,19 @@ export function expirySeverity(days) {
 
 export function expiryText(days) {
   if (days == null) return '';
-  if (days < 0) return `${-days} gün önce doldu`;
-  if (days === 0) return 'bugün doluyor';
-  return `${days} gün kaldı`;
+  if (days < 0) return t('{n} gün önce doldu', { n: -days });
+  if (days === 0) return t('bugün doluyor');
+  return t('{n} gün kaldı', { n: days });
 }
 
-const fmt = (n) => Number(n).toLocaleString('tr-TR');
-const pctText = (p) => `%${Math.round(p * 100)}`;
+const fmt = (n) => Number(n).toLocaleString(locale());
+const pctText = (p) => t('%{p}', { p: Math.round(p * 100) });
 
 /** Sorts findings by severity, then area, then title. */
 export function sortFindings(findings) {
   return [...findings].sort((a, b) => SEVERITY[a.severity].rank - SEVERITY[b.severity].rank
     || (b.pct ?? 0) - (a.pct ?? 0)
-    || a.area.localeCompare(b.area, 'tr') || a.title.localeCompare(b.title, 'tr'));
+    || a.area.localeCompare(b.area, locale()) || a.title.localeCompare(b.title, locale()));
 }
 
 export function severityCounts(findings) {
@@ -65,17 +66,23 @@ export function severityCounts(findings) {
 // --- Limits / storage ----------------------------------------------------------------
 
 export const STORAGE_LIMITS = [
-  ['DataStorageMB', 'Veri depolama'],
-  ['FileStorageMB', 'Dosya depolama'],
+  ['DataStorageMB', tk('Veri depolama')],
+  ['FileStorageMB', tk('Dosya depolama')],
 ];
+
+const limitTitle = (name) => {
+  const storage = STORAGE_LIMITS.find(([k]) => k === name);
+  if (storage) return t(storage[1]);
+  return name === 'DailyApiRequests' ? t('Günlük API çağrısı') : name;
+};
 
 /** Rows from `limitRows()` at or above the warning threshold → findings (link to the limits module). */
 export function limitFindings(rows) {
   return rows.filter((r) => r.max > 0 && usageSeverity(r.pct)).map((r) => ({
     severity: usageSeverity(r.pct),
-    area: STORAGE_LIMITS.some(([k]) => k === r.name) ? 'Depolama' : r.name === 'DailyApiRequests' ? 'API' : 'Limit',
-    title: STORAGE_LIMITS.find(([k]) => k === r.name)?.[1] ?? (r.name === 'DailyApiRequests' ? 'Günlük API çağrısı' : r.name),
-    detail: `${pctText(r.pct)} kullanıldı (${fmt(r.used)} / ${fmt(r.max)})`,
+    area: STORAGE_LIMITS.some(([k]) => k === r.name) ? t('Depolama') : r.name === 'DailyApiRequests' ? 'API' : 'Limit',
+    title: limitTitle(r.name),
+    detail: t('{pct} kullanıldı ({used} / {max})', { pct: pctText(r.pct), used: fmt(r.used), max: fmt(r.max) }),
     pct: r.pct,
     href: `#/limits?q=${encodeURIComponent(r.name)}`,
   }));
@@ -102,7 +109,7 @@ export function licenseRows(userLicenses = [], psLicenses = []) {
   return [
     ...userLicenses.map((r) => row('user', r, r.Name)),
     ...psLicenses.map((r) => row('psl', r, r.MasterLabel ?? r.DeveloperName)),
-  ].sort((a, b) => b.pct - a.pct || b.used - a.used || a.label.localeCompare(b.label, 'tr'));
+  ].sort((a, b) => b.pct - a.pct || b.used - a.used || a.label.localeCompare(b.label, locale()));
 }
 
 /** Licenses at ≥80 % (only ones actually in use and not disabled) and PSLs expiring soon. */
@@ -110,15 +117,17 @@ export function licenseFindings(rows, now = new Date()) {
   const out = [];
   for (const r of rows) {
     if (r.status && r.status !== 'Active') continue;
-    const kindLabel = r.kind === 'user' ? 'Kullanıcı lisansı' : 'İzin seti lisansı';
+    const title = r.kind === 'user' ? t('Kullanıcı lisansı: {name}', { name: r.label }) : t('İzin seti lisansı: {name}', { name: r.label });
     const sev = r.total > 0 && r.used > 0 ? usageSeverity(r.pct) : null;
     if (sev) {
-      out.push({ severity: sev, area: 'Lisans', title: `${kindLabel}: ${r.label}`, pct: r.pct,
-        detail: r.free <= 0 ? `Boş lisans yok (${fmt(r.used)} / ${fmt(r.total)})` : `${pctText(r.pct)} dolu, ${fmt(r.free)} boş (${fmt(r.used)} / ${fmt(r.total)})` });
+      out.push({ severity: sev, area: t('Lisans'), title, pct: r.pct,
+        detail: r.free <= 0
+          ? t('Boş lisans yok ({used} / {total})', { used: fmt(r.used), total: fmt(r.total) })
+          : t('{pct} dolu, {free} boş ({used} / {total})', { pct: pctText(r.pct), free: fmt(r.free), used: fmt(r.used), total: fmt(r.total) }) });
     }
     const days = daysUntil(r.expires, now);
     const esev = expirySeverity(days);
-    if (esev) out.push({ severity: esev, area: 'Süre', title: `${kindLabel}: ${r.label}`, detail: `Bitiş ${r.expires} (${expiryText(days)})` });
+    if (esev) out.push({ severity: esev, area: t('Süre'), title, detail: t('Bitiş {date} ({left})', { date: r.expires, left: expiryText(days) }) });
   }
   return out;
 }
@@ -137,15 +146,18 @@ export function certRows(certs = [], now = new Date()) {
 
 export function certFindings(rows) {
   return rows.filter((r) => r.severity).map((r) => ({
-    severity: r.severity, area: 'Sertifika', title: r.label,
-    detail: `${r.days < 0 ? 'Süresi doldu' : 'Süresi doluyor'}: ${String(r.expires).slice(0, 10)} (${expiryText(r.days)})`,
+    severity: r.severity, area: t('Sertifika'), title: r.label,
+    detail: r.days < 0
+      ? t('Süresi doldu: {date} ({left})', { date: String(r.expires).slice(0, 10), left: expiryText(r.days) })
+      : t('Süresi doluyor: {date} ({left})', { date: String(r.expires).slice(0, 10), left: expiryText(r.days) }),
   }));
 }
 
 export function trialFinding(org, now = new Date()) {
   const days = daysUntil(org?.TrialExpirationDate, now);
   const sev = expirySeverity(days);
-  return sev ? [{ severity: sev, area: 'Süre', title: 'Deneme süresi', detail: `Org deneme süresi: ${String(org.TrialExpirationDate).slice(0, 10)} (${expiryText(days)})` }] : [];
+  return sev ? [{ severity: sev, area: t('Süre'), title: t('Deneme süresi'),
+    detail: t('Org deneme süresi: {date} ({left})', { date: String(org.TrialExpirationDate).slice(0, 10), left: expiryText(days) }) }] : [];
 }
 
 // --- Security -------------------------------------------------------------------------------
@@ -188,8 +200,8 @@ export function loginFindings(rows, names = new Map()) {
   const perUser = new Map();
   for (const r of rows) perUser.set(r.userId, (perUser.get(r.userId) ?? 0) + r.day);
   return [...perUser.entries()].filter(([, n]) => n >= FAILED_LOGIN_WARN).map(([id, n]) => ({
-    severity: n >= FAILED_LOGIN_WARN * 4 ? 'critical' : 'warning', area: 'Güvenlik',
-    title: `Başarısız giriş: ${names.get(id) ?? id}`, detail: `Son 24 saatte ${fmt(n)} başarısız giriş`,
+    severity: n >= FAILED_LOGIN_WARN * 4 ? 'critical' : 'warning', area: t('Güvenlik'),
+    title: t('Başarısız giriş: {name}', { name: names.get(id) ?? id }), detail: t('Son 24 saatte {n} başarısız giriş', { n: fmt(n), count: n }),
   }));
 }
 
@@ -197,7 +209,7 @@ export function loginFindings(rows, names = new Map()) {
 export const SYSTEM_USER_TYPES = ['AutomatedProcess', 'CloudIntegrationUser', 'CsnOnly', 'Guest', 'LicenseManager', 'SelfService'];
 
 export const NEVER_LOGGED_IN_QUERY = `SELECT Id, Name, Username, CreatedDate, Profile.Name, UserType FROM User
-  WHERE IsActive = true AND LastLoginDate = null AND UserType NOT IN (${SYSTEM_USER_TYPES.map((t) => `'${t}'`).join(', ')}) ORDER BY CreatedDate`;
+  WHERE IsActive = true AND LastLoginDate = null AND UserType NOT IN (${SYSTEM_USER_TYPES.map((x) => `'${x}'`).join(', ')}) ORDER BY CreatedDate`;
 
 export const FROZEN_QUERY = `SELECT Id, Name, Username, Profile.Name, LastLoginDate FROM User
   WHERE IsActive = true AND Id IN (SELECT UserId FROM UserLogin WHERE IsFrozen = true) ORDER BY Name`;
@@ -206,8 +218,14 @@ export function userFindings({ neverLoggedIn = [], frozen = [] } = {}, now = new
   const out = [];
   // Accounts created more than a week ago and still never used are a licence/security smell.
   const stale = neverLoggedIn.filter((u) => -daysUntil(u.CreatedDate, now) > 7);
-  if (stale.length) out.push({ severity: 'info', area: 'Kullanıcı', title: `${stale.length} aktif kullanıcı hiç giriş yapmadı`, detail: '7 günden eski hesaplar; lisans boşa kullanılıyor olabilir.' });
-  if (frozen.length) out.push({ severity: 'info', area: 'Kullanıcı', title: `${frozen.length} aktif kullanıcı donduruldu`, detail: 'Dondurulmuş ama pasifleştirilmemiş hesaplar lisans tüketir.' });
+  if (stale.length) {
+    out.push({ severity: 'info', area: t('Kullanıcı'), title: t('{n} aktif kullanıcı hiç giriş yapmadı', { n: stale.length }),
+      detail: t('7 günden eski hesaplar; lisans boşa kullanılıyor olabilir.') });
+  }
+  if (frozen.length) {
+    out.push({ severity: 'info', area: t('Kullanıcı'), title: t('{n} aktif kullanıcı donduruldu', { n: frozen.length }),
+      detail: t('Dondurulmuş ama pasifleştirilmemiş hesaplar lisans tüketir.') });
+  }
   return out;
 }
 

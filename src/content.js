@@ -6,10 +6,10 @@
 (() => {
   const load = (path, label) => import(chrome.runtime.getURL(path))
     .then((m) => m.start())
-    .catch((err) => console.warn(`[SF Toolkit] ${label} yüklenemedi:`, err));
+    .catch((err) => console.warn(`[SF Toolkit] ${label} could not be loaded:`, err));
   // Same helper on Setup → Classic Email Templates (/00X list): sort by last modified, search, compare.
   if (/\/p\/mfpkg\/AddToPackageFromChangeMgmtUi|\/changemgmt\/(outbound|inbound)ChangeSetDetailPage|^\/00X\/?$/i.test(location.pathname)) {
-    load('src/content/changeSet.js', 'change set yardımcısı');
+    load('src/content/changeSet.js', 'change set helper');
   }
   // Setup pages embed Classic pages in iframes, where keys never reach the top frame: relay the
   // toolkit's shortcuts (palette, panel, help…) to the top frame through the background worker.
@@ -28,6 +28,6 @@
     }).catch(() => {});
   }
   if (window.top !== window || /visualforce\.com$|\.vf\.force\.com$/.test(location.hostname) || document.getElementById('sf-toolkit-root')) return;
-  load('src/content/favicon.js', 'sekme ikonu');
+  load('src/content/favicon.js', 'tab icon');
   load('src/content/panel.js', 'panel');
 })();

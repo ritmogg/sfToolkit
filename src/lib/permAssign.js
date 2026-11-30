@@ -4,6 +4,7 @@
 // (lib/dataImport.js → toolingWrite.dataWrite, sObject Collections, 200 per call).
 import { escapeSoql } from './sfApi.js';
 import { runRest, chunk } from './dataImport.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 export const PSA = 'PermissionSetAssignment';
 const ID_RE = /^005[a-zA-Z0-9]{12}(?:[a-zA-Z0-9]{3})?$/;
@@ -18,8 +19,8 @@ export const USER_FIELDS = 'Id, Name, Username, Email, IsActive, UserType, Profi
 export function userSearchQuery(term, { limit = 100 } = {}) {
   const where = ['IsActive = true'];
   if (term) {
-    const t = escapeSoql(term).replace(/[%_]/g, '\\$&');
-    where.push(`(Name LIKE '%${t}%' OR Username LIKE '%${t}%' OR Email LIKE '%${t}%' OR Profile.Name LIKE '%${t}%')`);
+    const v = escapeSoql(term).replace(/[%_]/g, '\\$&');
+    where.push(`(Name LIKE '%${v}%' OR Username LIKE '%${v}%' OR Email LIKE '%${v}%' OR Profile.Name LIKE '%${v}%')`);
   }
   return `SELECT ${USER_FIELDS} FROM User WHERE ${where.join(' AND ')} ORDER BY Name LIMIT ${limit}`;
 }
@@ -31,8 +32,8 @@ const inList = (values) => values.map((v) => `'${escapeSoql(v)}'`).join(',');
  * the GET URL stays short. Inactive users are included and flagged by the UI.
  */
 export function userLookupQueries(tokens, size = 80) {
-  const ids = tokens.filter((t) => ID_RE.test(t));
-  const names = tokens.filter((t) => !ID_RE.test(t));
+  const ids = tokens.filter((x) => ID_RE.test(x));
+  const names = tokens.filter((x) => !ID_RE.test(x));
   const out = [];
   for (const part of chunk(ids, size)) out.push(`SELECT ${USER_FIELDS} FROM User WHERE Id IN (${inList(part)})`);
   for (const part of chunk(names, size)) {
@@ -60,12 +61,12 @@ export function parseUserList(text) {
   const seen = new Set();
   const out = [];
   for (const raw of String(text ?? '').split(/[\s,;]+/)) {
-    const t = raw.trim().replace(/^["'<]+|["'>]+$/g, '');
-    if (!t) continue;
-    const k = ID_RE.test(t) ? id15(t) : t.toLowerCase();
+    const tok = raw.trim().replace(/^["'<]+|["'>]+$/g, '');
+    if (!tok) continue;
+    const k = ID_RE.test(tok) ? id15(tok) : tok.toLowerCase();
     if (seen.has(k)) continue;
     seen.add(k);
-    out.push(t);
+    out.push(tok);
   }
   return out;
 }
@@ -103,9 +104,9 @@ export function matchUsers(tokens, users) {
     }
     const k = lower(token);
     const u = byUsername.get(k);
-    if (u) { add(token, u, 'Kullanıcı adı'); continue; }
+    if (u) { add(token, u, tk('Kullanıcı adı')); continue; }
     const list = byEmail.get(k) ?? [];
-    if (list.length === 1) add(token, list[0], 'E-posta');
+    if (list.length === 1) add(token, list[0], tk('E-posta'));
     else if (list.length > 1) ambiguous.push({ token, users: list });
     else unmatched.push(token);
   }
@@ -140,16 +141,16 @@ export function buildTargets(permsets, groups) {
       description: g.Description ?? '',
     });
   }
-  return out.sort((a, b) => a.label.localeCompare(b.label, 'tr'));
+  return out.sort((a, b) => a.label.localeCompare(b.label, locale()));
 }
 
 // --- Plan ---------------------------------------------------------------------------------
 
 export const CELL = {
-  has: { label: 'Zaten var', tone: '' },
-  add: { label: 'Atanacak', tone: 'info' },
-  remove: { label: 'Kaldırılacak', tone: 'danger' },
-  none: { label: 'Yok', tone: '' },
+  has: { label: tk('Zaten var'), tone: '' },
+  add: { label: tk('Atanacak'), tone: 'info' },
+  remove: { label: tk('Kaldırılacak'), tone: 'danger' },
+  none: { label: tk('Yok'), tone: '' },
 };
 
 /**
@@ -196,12 +197,12 @@ export function runPlan(client, plan, opts) {
 // --- Results ------------------------------------------------------------------------------
 
 const ERROR_HINTS = [
-  [/license/i, 'Kullanıcının lisansı bu permission set\'in lisansıyla uyumlu değil.'],
-  [/DUPLICATE_VALUE|duplicate/i, 'Kullanıcıda bu atama zaten var.'],
-  [/ENTITY_IS_DELETED|INVALID_CROSS_REFERENCE_KEY/i, 'Kayıt artık yok (başka biri silmiş olabilir).'],
+  [/license/i, tk('Kullanıcının lisansı bu permission set\'in lisansıyla uyumlu değil.')],
+  [/DUPLICATE_VALUE|duplicate/i, tk('Kullanıcıda bu atama zaten var.')],
+  [/ENTITY_IS_DELETED|INVALID_CROSS_REFERENCE_KEY/i, tk('Kayıt artık yok (başka biri silmiş olabilir).')],
 ];
 
-export const errorHint = (message) => ERROR_HINTS.find(([re]) => re.test(message ?? ''))?.[1] ?? '';
+export const errorHint = (message) => { const hint = ERROR_HINTS.find(([re]) => re.test(message ?? ''))?.[1]; return hint ? t(hint) : ''; };
 
 /** Flat rows for the results table / CSV. */
 export function resultRows(plan, results) {
@@ -209,8 +210,8 @@ export function resultRows(plan, results) {
     const r = results[item.row];
     return {
       user: item.user.Name, username: item.user.Username, userId: item.user.Id,
-      target: item.target?.label ?? '', targetApi: item.target?.apiName ?? '', kind: item.target?.kind === 'group' ? 'Grup' : 'Permission set',
-      action: plan.action === 'assign' ? 'Ata' : 'Kaldır',
+      target: item.target?.label ?? '', targetApi: item.target?.apiName ?? '', kind: item.target?.kind === 'group' ? t('Grup') : 'Permission set',
+      action: plan.action === 'assign' ? t('Ata') : t('Kaldır'),
       status: r?.status ?? 'skipped', id: r?.id ?? '', message: r?.message ?? '', hint: r?.status === 'error' ? errorHint(r.message) : '',
     };
   });
@@ -218,8 +219,8 @@ export function resultRows(plan, results) {
 
 export function resultCsv(rows) {
   const esc = (s) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-  const label = { ok: 'Başarılı', error: 'Hatalı', skipped: 'İşlenmedi' };
-  const head = ['Sonuç', 'Kullanıcı', 'Kullanıcı adı', 'Kullanıcı Id', 'İşlem', 'Tür', 'Permission set / grup', 'API adı', 'Atama Id', 'Hata'];
+  const label = { ok: t('Başarılı'), error: t('Hatalı'), skipped: t('İşlenmedi') };
+  const head = [t('Sonuç'), t('Kullanıcı'), t('Kullanıcı adı'), t('Kullanıcı Id'), t('İşlem'), t('Tür'), t('Permission set / grup'), t('API adı'), t('Atama Id'), t('Hata')];
   const lines = [head, ...rows.map((r) => [label[r.status], r.user, r.username, r.userId, r.action, r.kind, r.target, r.targetApi, r.id, [r.message, r.hint].filter(Boolean).join(' · ')])];
   return lines.map((l) => l.map((v) => esc(String(v ?? ''))).join(',')).join('\r\n');
 }

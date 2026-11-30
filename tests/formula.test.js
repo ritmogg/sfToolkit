@@ -118,3 +118,15 @@ test('enclosingFunction finds the innermost call around the caret', () => {
   assert.equal(enclosingFunction(src, 16), 'IF');
   assert.equal(enclosingFunction(src, 0), null);
 });
+
+test('lint messages and change labels follow the UI language', async () => {
+  const { setLang } = await import('../src/i18n/index.js');
+  setLang('en');
+  try {
+    assert.deepEqual(lint('a ; (').map((e) => e.message), ['Unexpected character: ;', 'Unclosed parenthesis']);
+    assert.deepEqual(metadataChanges('CustomField', { formula: 'a' }, { formula: 'b' }).map((c) => c.label), ['Formula']);
+  } finally {
+    setLang('tr');
+  }
+  assert.deepEqual(lint('a ;').map((e) => e.message), ['Beklenmeyen karakter: ;']);
+});

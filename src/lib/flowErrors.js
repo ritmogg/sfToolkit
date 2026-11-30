@@ -8,14 +8,15 @@
 import { escapeSoql } from './sfApi.js';
 import { fold } from '../content/panelData.js';
 import { dateWhere } from './auditTrail.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 export const FLOW_ROW_LIMIT = 2000;
 const ID_RE = /^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/;
 const idList = (ids) => [...new Set(ids.filter((id) => ID_RE.test(id ?? '')))].map((id) => `'${escapeSoql(id)}'`).join(',');
 
 export const STATUS_LABELS = {
-  Error: 'Hatalı', Paused: 'Bekliyor', VersionPaused: 'Bekliyor (versiyon)', Running: 'Çalışıyor',
-  Completed: 'Tamamlandı', Autosaved: 'Otomatik kaydedildi', Expired: 'Süresi doldu', Pending: 'Sırada',
+  Error: tk('Hatalı'), Paused: tk('@flow:Bekliyor'), VersionPaused: tk('Bekliyor (versiyon)'), Running: tk('Çalışıyor'),
+  Completed: tk('Tamamlandı'), Autosaved: tk('Otomatik kaydedildi'), Expired: tk('Süresi doldu'), Pending: tk('Sırada'),
 };
 
 /** 'failed' | 'paused' | 'other' */
@@ -87,7 +88,7 @@ export function normalizeRows(interviews = [], versions = [], logs = [], entries
       version: v?.VersionNumber ?? null,
       label: i.InterviewLabel || i.Name || '',
       element: i.CurrentElement ?? '',
-      message: i.Error || (i.PauseLabel ? `Bekleme: ${i.PauseLabel}` : ''),
+      message: i.Error || (i.PauseLabel ? t('Bekleme: {label}', { label: i.PauseLabel }) : ''),
       user: i.CreatedBy?.Name ?? '',
       userId: i.CreatedById ?? '',
       owner: i.Owner?.Name ?? '',
@@ -129,7 +130,7 @@ export function normalizeRows(interviews = [], versions = [], logs = [], entries
   return rows.sort((a, b) => String(b.time).localeCompare(String(a.time)));
 }
 
-export const flowKey = (r) => r.flowApi || r.flowLabel || '(bilinmeyen flow)';
+export const flowKey = (r) => r.flowApi || r.flowLabel || t('(bilinmeyen flow)');
 
 export function filterFlowRows(rows, { kind = 'all', flow = '', q = '' } = {}) {
   const needle = fold(q.trim());
@@ -151,19 +152,19 @@ export function groupByFlow(rows) {
     g.definitionId ||= r.definitionId;
     map.set(key, g);
   }
-  return [...map.values()].sort((a, b) => b.failed - a.failed || b.total - a.total || a.label.localeCompare(b.label, 'tr'));
+  return [...map.values()].sort((a, b) => b.failed - a.failed || b.total - a.total || a.label.localeCompare(b.label, locale()));
 }
 
-export const FLOW_CSV_COLUMNS = ['Zaman', 'Durum', 'Flow', 'Flow API Adı', 'Versiyon', 'Çalışma', 'Öğe', 'Hata / Mesaj', 'Kullanıcı', 'Sahip', 'Kaynak'];
+export const FLOW_CSV_COLUMNS = [tk('Zaman'), tk('Durum'), 'Flow', tk('Flow API Adı'), tk('Versiyon'), tk('@flow:Çalışma'), tk('Öğe'), tk('Hata / Mesaj'), tk('Kullanıcı'), tk('Sahip'), tk('Kaynak')];
 
 export function flowCsvRows(rows) {
   return rows.map((r) => ({
     Zaman: r.time,
-    Durum: STATUS_LABELS[r.status] ?? r.status,
+    Durum: STATUS_LABELS[r.status] ? t(STATUS_LABELS[r.status]) : r.status,
     Flow: r.flowLabel,
-    'Flow API Adı': r.flowApi,
+    'Flow API Adı': r.flowApi, // i18n-ignore (CSV key)
     Versiyon: r.version ?? '',
-    Çalışma: r.label,
+    '@flow:Çalışma': r.label, // i18n-ignore (CSV key)
     Öğe: r.element,
     'Hata / Mesaj': r.message,
     Kullanıcı: r.user,

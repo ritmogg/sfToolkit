@@ -1,11 +1,12 @@
 // Pure helpers for the in-page panel (no DOM, no chrome.*) — unit tested in Node.
+import { tk, t, locale } from '../i18n/index.js';
 
 export const SETUP_SHORTCUTS = [
-  ['Kullanıcılar', '/lightning/setup/ManageUsers/home'],
-  ['Profiller', '/lightning/setup/EnhancedProfiles/home'],
+  [tk('Kullanıcılar'), '/lightning/setup/ManageUsers/home'],
+  [tk('Profiller'), '/lightning/setup/EnhancedProfiles/home'],
   ['Permission Set', '/lightning/setup/PermSets/home'],
   ['Object Manager', '/lightning/setup/ObjectManager/home'],
-  ['Flow\'lar', '/lightning/setup/Flows/home'],
+  [tk('Flow\'lar'), '/lightning/setup/Flows/home'],
   ['Apex Class', '/lightning/setup/ApexClasses/home'],
   ['Custom Metadata', '/lightning/setup/CustomMetadata/home'],
   ['Debug Log', '/lightning/setup/ApexDebugLogs/home'],
@@ -52,15 +53,15 @@ export function filterObjects(sobjects, query, limit = 80) {
   return usable
     .map((o) => [score(o), o])
     .filter(([s]) => s >= 0)
-    .sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length || a[1].label.localeCompare(b[1].label, 'tr'))
+    .sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length || a[1].label.localeCompare(b[1].label, locale()))
     .slice(0, limit)
     .map(([, o]) => o);
 }
 
 export function formatValue(value, type) {
   if (value === null || value === undefined || value === '') return '';
-  if (typeof value === 'boolean') return value ? 'Evet' : 'Hayır';
-  if (type === 'datetime') return new Date(value).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+  if (typeof value === 'boolean') return value ? t('Evet') : t('Hayır');
+  if (type === 'datetime') return new Date(value).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
   if (type === 'address' && typeof value === 'object') {
     return [value.street, value.postalCode, value.city, value.state, value.country].filter(Boolean).join(', ');
   }
@@ -69,7 +70,7 @@ export function formatValue(value, type) {
 }
 
 /** Case-insensitive fold for Turkish UIs: "I" must still match "i" (AccountId ↔ accountid). */
-export const fold = (s) => String(s ?? '').toLocaleLowerCase('tr').replace(/ı/g, 'i');
+export const fold = (s) => String(s ?? '').toLocaleLowerCase('tr').replace(/ı/g, 'i'); // i18n-ignore (search matching)
 
 /** Splits text into [plain, match, plain, …] segments for highlighting. */
 export function highlightParts(text, query) {
@@ -109,7 +110,7 @@ export function fieldRows(fields, record, query = '', mode = 'all') {
     .filter((r) => mode !== 'filled' || r.value !== '')
     .filter((r) => mode !== 'custom' || r.custom)
     .filter((r) => !q || [r.label, r.name, r.value].some((s) => fold(s).includes(q)))
-    .sort((a, b) => a.label.localeCompare(b.label, 'tr'));
+    .sort((a, b) => a.label.localeCompare(b.label, locale()));
 }
 
 export function fieldCounts(fields, record) {
@@ -130,9 +131,9 @@ export function initials(name) {
 }
 
 const KEY_LIMITS = [
-  ['DailyApiRequests', 'Günlük API'],
-  ['DataStorageMB', 'Veri depolama'],
-  ['FileStorageMB', 'Dosya depolama'],
+  ['DailyApiRequests', tk('Günlük API')],
+  ['DataStorageMB', tk('Veri depolama')],
+  ['FileStorageMB', tk('Dosya depolama')],
 ];
 
 export function keyLimits(limits) {

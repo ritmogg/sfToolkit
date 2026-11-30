@@ -3,6 +3,7 @@
 // Read-only (Tooling Layout record / UI API layout through the background bridge).
 import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
+import { t } from '../i18n/index.js';
 import { countComponents, layoutSummary, uiLayoutFieldCount, timingSummary, scoreWeight, formatMs, LEVEL_LABELS } from './pageWeightData.js';
 
 const CSS = `
@@ -51,41 +52,41 @@ export function pageWeightCard({ api, tree, layoutId, recordId, onThisPage, root
     navigation: performance.getEntriesByType('navigation')[0] ?? null,
     resources: performance.getEntriesByType('resource'),
   }) : null;
-  const card = h('div', { class: 'pw', role: 'region', 'aria-label': 'Sayfa ağırlığı' });
+  const card = h('div', { class: 'pw', role: 'region', 'aria-label': t('Sayfa ağırlığı') });
   const draw = (layout, layoutNote) => {
     const score = scoreWeight({
       components: tree.length ? comps.total : null, relatedLists: layout?.relatedLists ?? null,
       layoutFields: layout?.fields ?? null, flexiFields: comps.fields, timing,
     });
-    const metric = (it) => h('div', { class: `pw-m ${it.status}`, title: it.status === 'unknown' ? 'Alınamadı' : `Eşik: ${it.limit}${it.unit ? ` ${it.unit}` : ''}` },
+    const metric = (it) => h('div', { class: `pw-m ${it.status}`, title: it.status === 'unknown' ? t('Alınamadı') : t('Eşik: {n}', { n: `${it.limit}${it.unit ? ` ${it.unit}` : ''}` }) },
       h('b', {}, it.value == null ? '—' : it.unit === 'ms' ? formatMs(it.value) : String(it.value)),
-      h('small', {}, it.label), h('i', {}, `eşik ${it.unit === 'ms' ? formatMs(it.limit) : it.limit}`));
-    const tabs = comps.tabs.filter((t) => t.count);
+      h('small', {}, t(it.label)), h('i', {}, t('eşik {n}', { n: it.unit === 'ms' ? formatMs(it.limit) : it.limit })));
+    const tabs = comps.tabs.filter((tb) => tb.count);
     card.replaceChildren(
-      h('div', { class: 'pw-head' }, icon('gauge', 15), h('strong', {}, 'Sayfa ağırlığı'), h('span', { class: `pw-level ${score.level}` }, LEVEL_LABELS[score.level])),
+      h('div', { class: 'pw-head' }, icon('gauge', 15), h('strong', {}, t('Sayfa ağırlığı')), h('span', { class: `pw-level ${score.level}` }, t(LEVEL_LABELS[score.level]))),
       h('div', { class: 'pw-grid' }, score.items.map(metric)),
       tree.length > 1 || tabs.length ? h('div', { class: 'pw-sub' },
-        comps.regions.length ? ['Bölgeler: ', comps.regions.map((r) => `${r.name} ${r.count}`).join(' · ')] : '',
-        tabs.length ? [h('br', {}), 'Sekmeler: ', tabs.map((t) => `${t.title} ${t.count}`).join(' · ')] : '') : '',
+        comps.regions.length ? t('Bölgeler: {list}', { list: comps.regions.map((r) => `${r.name} ${r.count}`).join(' · ') }) : '',
+        tabs.length ? [h('br', {}), t('Sekmeler: {list}', { list: tabs.map((tb) => `${tb.title} ${tb.count}`).join(' · ') })] : '') : '',
       ...score.flagged.map((it) => h('div', { class: `pw-flag ${it.status}` },
-        h('strong', {}, `${it.label}: ${it.unit === 'ms' ? formatMs(it.value) : it.value} ${it.status === 'heavy' ? '(eşiğin üstünde)' : '(eşiğe yakın)'}`), h('span', {}, it.hint))),
+        h('strong', {}, `${t(it.label)}: ${it.unit === 'ms' ? formatMs(it.value) : it.value} ${it.status === 'heavy' ? t('(eşiğin üstünde)') : t('(eşiğe yakın)')}`), h('span', {}, t(it.hint)))),
       timing ? h('div', { class: 'pw-note' },
-        timing.burst ? `Son istek dalgası: ${timing.burst.requests} aura/UI API isteği, ${formatMs(timing.burst.ms)}, ~${timing.burst.kb} KB. ` : '',
-        timing.pageLoadMs != null ? `İlk sayfa yüklemesi: ${formatMs(timing.pageLoadMs)}. ` : '',
-        'Süreler yaklaşıktır (Lightning EPT değeri dışarı açık değil); sayfayı yeniledikten sonra ölçün.') : '',
+        timing.burst ? `${t('Son istek dalgası: {n} aura/UI API isteği, {ms}, ~{kb} KB.', { n: timing.burst.requests, ms: formatMs(timing.burst.ms), kb: timing.burst.kb })} ` : '',
+        timing.pageLoadMs != null ? `${t('İlk sayfa yüklemesi: {ms}.', { ms: formatMs(timing.pageLoadMs) })} ` : '',
+        t('Süreler yaklaşıktır (Lightning EPT değeri dışarı açık değil); sayfayı yeniledikten sonra ölçün.')) : '',
       layoutNote ? h('div', { class: 'pw-note' }, layoutNote) : '');
   };
-  draw(null, 'Layout bilgisi alınıyor…');
+  draw(null, t('Layout bilgisi alınıyor…'));
   (async () => {
     if (layoutId) {
       try {
         const rec = await api('toolingRecord', 'Layout', layoutId);
         const s = layoutSummary(rec?.Metadata);
-        return draw({ fields: s.fields.length, relatedLists: s.relatedLists }, `Layout: ${rec?.Name ?? layoutId} · ${s.sections} bölüm.`);
+        return draw({ fields: s.fields.length, relatedLists: s.relatedLists }, t('Layout: {name} · {n} bölüm.', { name: rec?.Name ?? layoutId, n: s.sections }));
       } catch { /* fall back to the UI API layout below */ }
     }
     const ui = await api('recordLayout', recordId).catch(() => null);
-    draw(ui ? { fields: uiLayoutFieldCount(ui), relatedLists: null } : null, ui ? 'Related list sayısı alınamadı (Tooling Layout okunamadı).' : 'Layout okunamadı.');
+    draw(ui ? { fields: uiLayoutFieldCount(ui), relatedLists: null } : null, ui ? t('Related list sayısı alınamadı (Tooling Layout okunamadı).') : t('Layout okunamadı.'));
   })();
   return card;
 }

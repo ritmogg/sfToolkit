@@ -2,6 +2,7 @@
 
 import { NODE_W, NODE_H } from '../lib/flowGraph.js';
 import { ELEMENT_TYPES } from '../lib/flowDiff.js';
+import { t } from '../i18n/index.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const STATUSES = ['unchanged', 'added', 'removed', 'modified'];
@@ -103,7 +104,7 @@ function renderEdge(e, positions, loopX, lanes) {
 }
 
 function renderNode(n, pos) {
-  const typeLabel = n.type === 'start' ? 'Başlangıç' : ELEMENT_TYPES[n.type]?.label ?? n.type;
+  const typeLabel = n.type === 'start' ? t('Başlangıç') : (ELEMENT_TYPES[n.type]?.label ? t(ELEMENT_TYPES[n.type].label) : n.type);
   const g = s('g', {
     class: `node ${n.status} kind-${n.kind}`,
     transform: `translate(${pos.x - NODE_W / 2},${pos.y})`,
@@ -137,7 +138,7 @@ export function createDiagram(container, graph, layout, { onSelect }) {
   const defs = s('defs', {}, STATUSES.map((st) =>
     s('marker', { id: `sffd-arrow-${st}`, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' },
       s('path', { d: 'M0,0 L10,5 L0,10 z', class: `arrow ${st}` }))));
-  const svg = s('svg', { class: 'diagram-svg', role: 'img', 'aria-label': 'Flow diyagramı' }, defs, viewport);
+  const svg = s('svg', { class: 'diagram-svg', role: 'img', 'aria-label': t('Flow diyagramı') }, defs, viewport);
 
   // Removed edges first so current paths draw on top.
   const order = { removed: 0, unchanged: 1, added: 2 };
@@ -199,9 +200,9 @@ export function createDiagram(container, graph, layout, { onSelect }) {
     zoomAt(f, r.width / 2, r.height / 2);
   };
 
-  btn('+', 'Yakınlaştır', () => zoomCenter(1.25));
-  btn('−', 'Uzaklaştır', () => zoomCenter(0.8));
-  btn('⤢', 'Ekrana sığdır', fit);
+  btn('+', t('Yakınlaştır'), () => zoomCenter(1.25));
+  btn('−', t('Uzaklaştır'), () => zoomCenter(0.8));
+  btn('⤢', t('Ekrana sığdır'), fit);
 
   svg.addEventListener('wheel', (ev) => {
     ev.preventDefault();

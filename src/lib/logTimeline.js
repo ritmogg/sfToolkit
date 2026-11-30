@@ -2,10 +2,11 @@
 // Pure functions (no DOM, no chrome.*), tested in Node.
 
 import { querySignature, selfTime } from './apexLog.js';
+import { tk } from '../i18n/index.js';
 
 export const KIND_LABELS = {
-  execution: 'Execution', unit: 'Code unit', method: 'Metot', soql: 'SOQL', dml: 'DML',
-  callout: 'Callout', flow: 'Flow', 'flow-element': 'Flow öğesi', validation: 'Validation rule',
+  execution: 'Execution', unit: 'Code unit', method: tk('Metot'), soql: 'SOQL', dml: 'DML',
+  callout: 'Callout', flow: 'Flow', 'flow-element': tk('Flow öğesi'), validation: 'Validation rule',
 };
 
 /** Repeated SOQL/DML of the same shape inside one code unit at or above this count = loop suspect. */
@@ -13,12 +14,12 @@ export const LOOP_THRESHOLD = 5;
 
 // Synchronous defaults (Apex Developer Guide); the log's own "out of" value wins when present.
 export const LIMIT_DEFAULTS = [
-  { key: 'soql', label: 'SOQL sorgusu', match: /^Number of SOQL queries/i, max: 100 },
-  { key: 'dml', label: 'DML ifadesi', match: /^Number of DML statements/i, max: 150 },
-  { key: 'cpu', label: 'CPU süresi (ms)', match: /^Maximum CPU time/i, max: 10000 },
-  { key: 'heap', label: 'Heap (bayt)', match: /^Maximum heap size/i, max: 6000000 },
-  { key: 'rows', label: 'Sorgu satırı', match: /^Number of query rows/i, max: 50000 },
-  { key: 'dmlRows', label: 'DML satırı', match: /^Number of DML rows/i, max: 10000 },
+  { key: 'soql', label: tk('SOQL sorgusu'), match: /^Number of SOQL queries/i, max: 100 },
+  { key: 'dml', label: tk('DML ifadesi'), match: /^Number of DML statements/i, max: 150 },
+  { key: 'cpu', label: tk('CPU süresi (ms)'), match: /^Maximum CPU time/i, max: 10000 },
+  { key: 'heap', label: tk('Heap (bayt)'), match: /^Maximum heap size/i, max: 6000000 },
+  { key: 'rows', label: tk('Sorgu satırı'), match: /^Number of query rows/i, max: 50000 },
+  { key: 'dmlRows', label: tk('DML satırı'), match: /^Number of DML rows/i, max: 10000 },
   { key: 'callouts', label: 'Callout', match: /^Number of callouts/i, max: 100 },
 ];
 
@@ -96,7 +97,7 @@ function byUnit(tree) {
   return units;
 }
 
-const dmlSignature = (name) => String(name).replace(/\(\d+ satır\)|\(\? satır\)/, '').trim();
+const dmlSignature = (name) => String(name).replace(/\(\d+ satır\)|\(\? satır\)/, '').trim(); // i18n-ignore: matches apexLog node names
 
 /**
  * SOQL / DML executed LOOP_THRESHOLD+ times with the same shape inside one code unit.
@@ -106,7 +107,7 @@ export function findLoops(log, threshold = LOOP_THRESHOLD) {
   const soqlText = new Map(log.soql.map((q) => [q.node, q.query]));
   const out = [];
   for (const [unit, { soql, dml }] of byUnit(log.tree)) {
-    const unitName = unit === log.tree ? '(code unit dışında)' : unit.name;
+    const unitName = unit === log.tree ? tk('(code unit dışında)') : unit.name;
     const group = (nodes, kind, sig) => {
       const groups = new Map();
       for (const n of nodes) {

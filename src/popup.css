@@ -14,3 +14,5 @@ button.item strong { font-weight: 600; }
 button.item small { color: var(--muted); font-size: 11px; }
 button.item.primary { background: var(--brand); color: var(--brand-ink); margin: 2px 0; }
 button.item.primary .icon, button.item.primary small { color: inherit; opacity: 0.9; }
+header .lang { margin-left: auto; flex: none; }
+header .lang select { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 2px 6px; font: inherit; font-size: 12px; }

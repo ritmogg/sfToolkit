@@ -1,5 +1,6 @@
 // Pure helpers for the change set page enhancer (unit tested in Node).
 import { fold } from './panelData.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 /**
  * 'add' (Add To Change Set list), 'outbound' / 'inbound' (change set detail),
@@ -90,12 +91,12 @@ export function pageAt(base, offset) {
 }
 
 export const STATUS = {
-  missing: { label: 'Hedefte yok', tone: 'new' },
-  different: { label: 'Farklı', tone: 'warn' },
-  same: { label: 'Aynı', tone: 'ok' },
-  exists: { label: 'Hedefte var', tone: 'info' },
-  error: { label: 'Hata', tone: 'danger' },
-  pending: { label: 'Kontrol ediliyor…', tone: 'muted' },
+  missing: { label: tk('Hedefte yok'), tone: 'new' },
+  different: { label: tk('Farklı'), tone: 'warn' },
+  same: { label: tk('Aynı'), tone: 'ok' },
+  exists: { label: tk('Hedefte var'), tone: 'info' },
+  error: { label: tk('Hata'), tone: 'danger' },
+  pending: { label: tk('Kontrol ediliyor…'), tone: 'muted' },
 };
 
 /** Which side was changed later, for "exists"/"different" rows. */
@@ -127,10 +128,10 @@ export function rangeFromInputs(fromDay, toDay) {
 function inRange(r, range) {
   if (!range) return true;
   if (range.from || range.to) {
-    const t = Date.parse(r.info?.modified ?? '');
-    if (!t) return false;
-    if (range.from && t < Date.parse(range.from)) return false;
-    if (range.to && t >= Date.parse(range.to)) return false;
+    const at = Date.parse(r.info?.modified ?? '');
+    if (!at) return false;
+    if (range.from && at < Date.parse(range.from)) return false;
+    if (range.to && at >= Date.parse(range.to)) return false;
   }
   if (range.by && !fold(r.info?.by ?? '').includes(fold(range.by))) return false;
   return true;
@@ -143,12 +144,18 @@ export function filterRows(rows, q, status = 'all', range = null) {
     if (status !== 'all' && (r.compare?.status ?? 'none') !== status) return false;
     if (!inRange(r, range)) return false;
     if (!words.length) return true;
-    const hay = fold([r.text, r.info?.name, r.info?.by, r.info?.type, r.id].filter(Boolean).join(' '));
+    const hay = fold([r.text, r.info?.name, r.info?.by, r.info?.type, r.info?.type ? t(r.info.type) : '', r.id].filter(Boolean).join(' '));
     return words.every((w) => hay.includes(w));
   });
 }
 
-const COLLATOR = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' });
+const collators = new Map();
+/** Collator for the UI language (created lazily: the language loads after this module). */
+const collator = () => {
+  const loc = locale();
+  if (!collators.has(loc)) collators.set(loc, new Intl.Collator(loc, { numeric: true, sensitivity: 'base' }));
+  return collators.get(loc);
+};
 
 const DATE_RE = /^(\d{1,4})([./-])(\d{1,2})\2(\d{2,4})(?:[\sT,]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM|ÖÖ|ÖS)?)?$/i;
 const pad2 = (v) => String(v).padStart(2, '0');
@@ -160,8 +167,8 @@ const pad2 = (v) => String(v).padStart(2, '0');
  */
 export function dateColumnKeys(values) {
   const texts = values.map((v) => String(v ?? '').trim());
-  const parts = texts.map((t) => (t ? t.match(DATE_RE) : null));
-  if (texts.some((t, i) => t && !parts[i])) return null;
+  const parts = texts.map((s) => (s ? s.match(DATE_RE) : null));
+  if (texts.some((s, i) => s && !parts[i])) return null;
   const found = parts.filter(Boolean);
   if (!found.length) return null;
   const yearFirst = found.every((m) => m[1].length === 4);
@@ -173,8 +180,8 @@ export function dateColumnKeys(values) {
     if (y.length === 2) y = `20${y}`;
     let hh = Number(m[5] ?? 0);
     const ampm = m[8]?.toUpperCase();
-    if ((ampm === 'PM' || ampm === 'ÖS') && hh < 12) hh += 12;
-    if ((ampm === 'AM' || ampm === 'ÖÖ') && hh === 12) hh = 0;
+    if ((ampm === 'PM' || ampm === 'ÖS') && hh < 12) hh += 12; // i18n-ignore: Turkish AM/PM in Salesforce dates
+    if ((ampm === 'AM' || ampm === 'ÖÖ') && hh === 12) hh = 0; // i18n-ignore: Turkish AM/PM in Salesforce dates
     return `${y}-${pad2(mo)}-${pad2(d)}T${pad2(hh)}:${m[6] ?? '00'}:${m[7] ?? '00'}`;
   });
 }
@@ -200,7 +207,8 @@ export function sortRows(rows, key, dir = 'desc') {
     const a = value(x);
     const b = value(y);
     if (!a !== !b) return a ? -1 : 1;
-    return sign * COLLATOR.compare(a, b) || x.index - y.index;
+    const cmp = collator();
+    return sign * cmp.compare(a, b) || x.index - y.index;
   });
 }
 
@@ -211,9 +219,9 @@ export function sortRows(rows, key, dir = 'desc') {
 export function searchTemplates(list, q, { exclude = new Set(), limit = 50 } = {}) {
   const words = fold(q).split(/\s+/).filter(Boolean);
   if (!words.length) return { items: [], total: 0 };
-  const hits = list.filter((t) => {
-    if (exclude.has(t.id) || exclude.has(t.id.slice(0, 15))) return false;
-    const hay = fold([t.name, t.apiName, t.subject, t.description, t.folder].filter(Boolean).join(' '));
+  const hits = list.filter((tp) => {
+    if (exclude.has(tp.id) || exclude.has(tp.id.slice(0, 15))) return false;
+    const hay = fold([tp.name, tp.apiName, tp.subject, tp.description, tp.folder].filter(Boolean).join(' '));
     return words.every((w) => hay.includes(w));
   });
   hits.sort((a, b) => (Date.parse(b.modified ?? 0) || 0) - (Date.parse(a.modified ?? 0) || 0));
@@ -221,12 +229,12 @@ export function searchTemplates(list, q, { exclude = new Set(), limit = 50 } = {
 }
 
 /** Classic Setup URLs for a template and its folder (ids are checked, never pasted raw). */
-export function templateLinks(t) {
+export function templateLinks(tpl) {
   const ok = (id) => typeof id === 'string' && ID_RE.test(id);
   const base = 'setupid=CommunicationTemplatesEmail&isdtp=p1';
   return {
-    template: ok(t.id) ? `/${t.id}?${base}` : null,
-    folder: ok(t.folderId) ? `/00X?${base}&fcf=${t.folderId}` : null,
+    template: ok(tpl.id) ? `/${tpl.id}?${base}` : null,
+    folder: ok(tpl.folderId) ? `/00X?${base}&fcf=${tpl.folderId}` : null,
   };
 }
 
@@ -245,9 +253,9 @@ export function scanRows(items, { by = '', listed = [], onlyMissing = false } = 
 }
 
 /** Tab-separated copy of scan rows (pastes into a spreadsheet). */
-export function scanText(rows, listedLabel = 'Listede') {
-  const head = ['Tür', 'API Adı', 'Son Değiştiren', 'Son Değişiklik', 'Durum'];
-  const line = (r) => [r.type, r.name, r.by ?? '', r.modified ?? '', r.listed ? listedLabel : 'Yok'].map((v) => String(v).replace(/[\t\n]/g, ' ')).join('\t');
+export function scanText(rows, listedLabel = t('Listede')) {
+  const head = [t('Tür'), t('API Adı'), t('Son Değiştiren'), t('Son Değişiklik'), t('Durum')];
+  const line = (r) => [t(r.type), r.name, r.by ?? '', r.modified ?? '', r.listed ? listedLabel : t('Yok')].map((v) => String(v).replace(/[\t\n]/g, ' ')).join('\t');
   return [head.join('\t'), ...rows.map(line)].join('\n');
 }
 
@@ -320,12 +328,12 @@ export function entityOptionFor(options, prefix) {
 export function prefixOfOption(option) {
   if (!option) return null;
   const v = norm(option.value);
-  const t = norm(option.text);
+  const tx = norm(option.text);
   for (const [prefix, names] of Object.entries(ENTITY_TYPES)) {
     if (names.some((n) => norm(n) === v)) return prefix;
   }
   for (const [prefix, names] of Object.entries(ENTITY_TYPES)) {
-    if (names.some((n) => norm(n) === t)) return prefix;
+    if (names.some((n) => norm(n) === tx)) return prefix;
   }
   return null;
 }
@@ -401,7 +409,7 @@ export function skipQueued(queue, ids, reason) {
 export function addButtonIndex(labels) {
   const norm2 = (s) => fold(s).replace(/\s+/g, ' ').trim();
   const list = labels.map(norm2);
-  const exact = list.findIndex((l) => /add to (the )?change set|change set'?e ekle|değişiklik kümesine ekle/.test(l));
+  const exact = list.findIndex((l) => /add to (the )?change set|change set'?e ekle|değişiklik kümesine ekle/.test(l)); // i18n-ignore: Salesforce button text
   return exact >= 0 ? exact : list.findIndex((l) => /^(add|ekle)$/.test(l));
 }
 
@@ -409,7 +417,7 @@ export function addButtonIndex(labels) {
 
 /** "Kullanan" line: who references a missing component. */
 export function refsText(refs, max = 3) {
-  const shown = refs.slice(0, max).map((r) => `${r.name} (${r.label})`).join(', ');
+  const shown = refs.slice(0, max).map((r) => `${r.name} (${t(r.label)})`).join(', ');
   return refs.length > max ? `${shown} +${refs.length - max}` : shown;
 }
 
@@ -428,6 +436,6 @@ export function dependencyGroups(items, compare = new Map()) {
     groups.get(i.prefix).items.push(i);
   }
   return [...groups.values()]
-    .map((g) => ({ ...g, items: g.items.sort((a, b) => rank(a) - rank(b) || String(a.name).localeCompare(String(b.name), 'tr')) }))
-    .sort((a, b) => b.items.length - a.items.length || String(a.type).localeCompare(String(b.type), 'tr'));
+    .map((g) => ({ ...g, items: g.items.sort((a, b) => rank(a) - rank(b) || String(a.name).localeCompare(String(b.name), locale())) }))
+    .sort((a, b) => b.items.length - a.items.length || t(String(a.type)).localeCompare(t(String(b.type)), locale()));
 }

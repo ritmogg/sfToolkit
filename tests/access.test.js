@@ -6,6 +6,7 @@ import {
   explainRecordAccess, compareWithActual, fieldMatrix, userFieldAccess, fieldPermsQuery, userSearchQuery, toCsv,
   loadRecordAccess, permSetName,
 } from '../src/lib/access.js';
+import { setLang } from '../src/i18n/index.js';
 
 // --- Fixtures --------------------------------------------------------------------------------------
 const ROLES = rolesMap([
@@ -381,4 +382,20 @@ test('loadRecordAccess gathers data with GET queries and explains a private cust
   assert.equal(check(r, 'hierarchy').status, 'ok');
   assert.equal(r.verdict.agree, true);
   assert.ok(seen.every((s) => !/\b(INSERT|UPDATE|DELETE)\b/i.test(s)));
+});
+
+test('explanation follows the UI language (English)', () => {
+  setLang('en');
+  try {
+    const r = explainRecordAccess(base({ access: ura('Read') }));
+    assert.equal(check(r, 'owner').title, 'Record ownership');
+    assert.match(check(r, 'crud').detail, /^Permissions: Read, Create, Edit, Delete$/);
+    assert.match(r.verdict.message, /^Unexplained access: Salesforce says the user can read the record/);
+    assert.match(r.verdict.message, /Possible causes: territory management/);
+    assert.equal(rowCauseLabel('Manual'), 'Manual sharing');
+    assert.equal(normalizeOwd('Read').label, 'Public Read Only');
+  } finally {
+    setLang('tr');
+  }
+  assert.equal(check(explainRecordAccess(base()), 'owner').title, 'Kayıt sahipliği');
 });

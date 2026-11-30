@@ -1,14 +1,15 @@
 import { h } from '../ui/dom.js';
 import { button, errorBox, loading, pill, copyText, emptyState } from '../ui/components.js';
 import { API_VERSION } from '../lib/sfApi.js';
+import { t, tk } from '../i18n/index.js';
 
 const QUICK = [
-  ['Nesneler', `/services/data/${API_VERSION}/sobjects/`],
-  ['Limitler', `/services/data/${API_VERSION}/limits/`],
-  ['Tooling nesneleri', `/services/data/${API_VERSION}/tooling/sobjects/`],
-  ['Son görüntülenenler', `/services/data/${API_VERSION}/recent/`],
-  ['API versiyonları', '/services/data/'],
-  ['Kullanıcı bilgisi', '/services/oauth2/userinfo'],
+  [tk('Nesneler'), `/services/data/${API_VERSION}/sobjects/`],
+  [tk('Limitler'), `/services/data/${API_VERSION}/limits/`],
+  [tk('Tooling nesneleri'), `/services/data/${API_VERSION}/tooling/sobjects/`],
+  [tk('Son görüntülenenler'), `/services/data/${API_VERSION}/recent/`],
+  [tk('API versiyonları'), '/services/data/'],
+  [tk('Kullanıcı bilgisi'), '/services/oauth2/userinfo'],
 ];
 
 // Renders JSON with API paths as links that load into the explorer.
@@ -39,10 +40,10 @@ export default {
   id: 'api',
   title: 'REST Explorer',
   icon: 'code',
-  description: 'Salesforce REST API uç noktalarını gezin (yalnızca GET).',
+  description: tk('Salesforce REST API uç noktalarını gezin (yalnızca GET).'),
   mount(el, ctx) {
-    const input = h('input', { class: 'input mono grow', value: ctx.params.get('path') ?? `/services/data/${API_VERSION}/`, 'aria-label': 'API yolu' });
-    const out = h('div', {}, emptyState('code', 'Bir uç nokta seçin', 'Yanıttaki /services/ yollarına tıklayarak gezinebilirsiniz.'));
+    const input = h('input', { class: 'input mono grow', value: ctx.params.get('path') ?? `/services/data/${API_VERSION}/`, 'aria-label': t('API yolu') });
+    const out = h('div', {}, emptyState('code', t('Bir uç nokta seçin'), t('Yanıttaki /services/ yollarına tıklayarak gezinebilirsiniz.')));
     const meta = h('div', { class: 'row' });
     let last = null;
 
@@ -56,7 +57,7 @@ export default {
       try {
         last = await ctx.client.request(p);
         meta.replaceChildren(pill('200 OK', 'ok'), h('span', { class: 'muted small' }, `${Math.round(performance.now() - t0)} ms`),
-          button('JSON kopyala', { iconName: 'copy', onClick: () => copyText(JSON.stringify(last, null, 2)) }));
+          button(t('JSON kopyala'), { iconName: 'copy', onClick: () => copyText(JSON.stringify(last, null, 2)) }));
         out.replaceChildren(h('pre', { class: 'json' }, jsonView(last, go)));
       } catch (err) {
         out.replaceChildren(h('div', { class: 'card-pad' }, errorBox(err)));
@@ -66,10 +67,10 @@ export default {
 
     el.append(h('div', { class: 'stack' },
       h('div', { class: 'card card-pad stack' },
-        h('div', { class: 'row' }, pill('GET', 'info'), input, button('Gönder', { kind: 'primary', iconName: 'play', onClick: () => go() })),
-        h('div', { class: 'row' }, h('span', { class: 'muted small' }, 'Hızlı:'),
-          QUICK.map(([label, path]) => h('button', { type: 'button', class: 'chip', onclick: () => go(path) }, label)))),
-      h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', {}, 'Yanıt'), meta), out)));
+        h('div', { class: 'row' }, pill('GET', 'info'), input, button(t('Gönder'), { kind: 'primary', iconName: 'play', onClick: () => go() })),
+        h('div', { class: 'row' }, h('span', { class: 'muted small' }, t('Hızlı:')),
+          QUICK.map(([label, path]) => h('button', { type: 'button', class: 'chip', onclick: () => go(path) }, t(label))))),
+      h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', {}, t('Yanıt')), meta), out)));
     if (ctx.params.get('path')) go();
   },
 };

@@ -9,8 +9,9 @@ import {
   parseError, highlightSegments, indexApex, indexFlow, indexLabels, matchValidationRules, matchLabels, matchFlows, matchApex,
   resolveFrames, duplicateRuleUrl, MATCH_KINDS, scoreTone, LABEL_REF_MIN_SCORE,
 } from '../lib/errorFinder.js';
+import { t, tk, fmtNumber } from '../i18n/index.js';
 
-const n = (x) => Number(x ?? 0).toLocaleString('tr-TR');
+const n = (x) => fmtNumber(Number(x ?? 0));
 
 // Session cache: apiHost → source → { promise, progress, listeners }. Matching is local, so a new
 // search reuses the loaded data; "Yenile" drops it.
@@ -26,7 +27,7 @@ const LOADERS = {
     const defs = await client.toolingQuery(FLOW_DEFS_QUERY);
     let done = 0;
     let failed = 0;
-    progress(`Flow versiyonları okunuyor… 0 / ${n(defs.length)}`);
+    progress(t('Flow versiyonları okunuyor… {done} / {total}', { done: n(0), total: n(defs.length) }));
     const out = await mapLimit(defs, FLOW_FETCH_PARALLEL, async (d) => {
       try {
         return indexFlow(d, await client.getFlowMetadata(d.ActiveVersionId));
@@ -34,7 +35,7 @@ const LOADERS = {
         failed++;
         return null;
       } finally {
-        progress(`Flow versiyonları okunuyor… ${n(++done)} / ${n(defs.length)}`);
+        progress(t('Flow versiyonları okunuyor… {done} / {total}', { done: n(++done), total: n(defs.length) }));
       }
     });
     const flows = out.filter(Boolean);
@@ -42,10 +43,10 @@ const LOADERS = {
     return flows;
   },
   apex: async (client, progress) => {
-    const pages = (what) => (got, total) => progress(`${what} gövdeleri alınıyor… ${n(got)} / ${n(total)}`);
-    const classes = await client.query(APEX_CLASS_QUERY, { onPage: pages('Apex sınıf') });
-    const triggers = await client.query(APEX_TRIGGER_QUERY, { onPage: pages('Trigger') });
-    progress('Metinler taranıyor…');
+    const pages = (msg) => (got, total) => progress(t(msg, { got: n(got), total: n(total) }));
+    const classes = await client.query(APEX_CLASS_QUERY, { onPage: pages(tk('Apex sınıf gövdeleri alınıyor… {got} / {total}')) });
+    const triggers = await client.query(APEX_TRIGGER_QUERY, { onPage: pages(tk('Trigger gövdeleri alınıyor… {got} / {total}')) });
+    progress(t('Metinler taranıyor…'));
     return [...classes.map((r) => indexApex(r, 'ApexClass')), ...triggers.map((r) => indexApex(r, 'ApexTrigger'))];
   },
   dup: async (client) => client.query(DUPLICATE_RULES_QUERY),
@@ -58,7 +59,7 @@ function load(client, source, onProgress) {
   let entry = org.get(source);
   if (!entry) {
     entry = { progress: '', listeners: new Set() };
-    const progress = (t) => { entry.progress = t; for (const l of entry.listeners) l(t); };
+    const progress = (msg) => { entry.progress = msg; for (const l of entry.listeners) l(msg); };
     entry.promise = LOADERS[source](client, progress);
     entry.promise.catch(() => { if (org.get(source) === entry) org.delete(source); });
     org.set(source, entry);
@@ -72,26 +73,26 @@ function load(client, source, onProgress) {
 }
 
 const EXAMPLES = [
-  'FIELD_CUSTOM_VALIDATION_EXCEPTION, Vergi no zorunlu: [Tax_Number__c]',
+  tk('FIELD_CUSTOM_VALIDATION_EXCEPTION, Vergi no zorunlu: [Tax_Number__c]'),
   'Insert failed. First exception on row 0; first error: …',
   'System.NullPointerException … Class.AccountService.run: line 42, column 1',
 ];
 
 export default {
   id: 'errorFinder',
-  title: 'Hata Çözücü',
+  title: tk('Hata Çözücü'),
   icon: 'search',
-  description: 'Kullanıcının gördüğü hata mesajı hangi validation rule, custom label, flow ya da Apex kodundan geliyor?',
+  description: tk('Kullanıcının gördüğü hata mesajı hangi validation rule, custom label, flow ya da Apex kodundan geliyor?'),
   mount(el, ctx) {
     const client = ctx.client;
     let seq = 0;
-    const link = (path, label, title = 'Salesforce\'ta aç') => (path
+    const link = (path, label, title = t('Salesforce\'ta aç')) => (path
       ? h('a', { class: 'btn2 secondary ef-open', href: client.orgUrl(path), target: '_blank', rel: 'noopener', title }, icon('external', 14), h('span', {}, label))
       : '');
 
     const input = h('textarea', {
-      class: 'code ef-input', rows: 6, spellcheck: 'false', 'aria-label': 'Hata mesajı',
-      placeholder: 'Kullanıcının gördüğü hata mesajını, e-postadaki flow hatasını ya da Apex yığın izini buraya yapıştırın…',
+      class: 'code ef-input', rows: 6, spellcheck: 'false', 'aria-label': t('Hata mesajı'),
+      placeholder: t('Kullanıcının gördüğü hata mesajını, e-postadaki flow hatasını ya da Apex yığın izini buraya yapıştırın…'),
       onkeydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); run(); } },
     });
     input.value = ctx.params.get('q') ?? '';
@@ -101,20 +102,20 @@ export default {
     el.append(h('div', { class: 'stack ef-page' },
       h('section', { class: 'card' },
         h('div', { class: 'card-pad stack ef-form' },
-          h('p', { class: 'muted small' }, 'Mesaj; validation rule hata metinleri, custom label değerleri (çeviriler dahil), aktif flow\'ların Custom Error / ekran doğrulama mesajları ve Apex metinleriyle karşılaştırılır. {0}, {!Alan} ve Apex birleştirmeleri joker kabul edilir. Salt-okunur.'),
+          h('p', { class: 'muted small' }, t('Mesaj; validation rule hata metinleri, custom label değerleri (çeviriler dahil), aktif flow\'ların Custom Error / ekran doğrulama mesajları ve Apex metinleriyle karşılaştırılır. {p0}, {!Alan} ve Apex birleştirmeleri joker kabul edilir. Salt-okunur.', { p0: '{0}' })),
           input,
           h('div', { class: 'row-between' },
-            h('div', { class: 'row ef-examples' }, h('span', { class: 'muted small' }, 'Örnek:'), EXAMPLES.map((x) => h('code', { class: 'small' }, x.length > 60 ? `${x.slice(0, 58)}…` : x))),
+            h('div', { class: 'row ef-examples' }, h('span', { class: 'muted small' }, t('Örnek:')), EXAMPLES.map((ex) => { const x = t(ex); return h('code', { class: 'small' }, x.length > 60 ? `${x.slice(0, 58)}…` : x); })),
             h('div', { class: 'row nowrap' },
-              button('Yenile', { iconName: 'history', title: 'Org verisini yeniden al (oturum önbelleğini temizler)', onClick: () => { SESSION.delete(client.apiHost ?? 'org'); run(); } }),
-              button('Ara', { kind: 'primary', iconName: 'search', title: 'Ara (Ctrl/⌘+Enter)', onClick: () => run() }))))),
+              button(t('Yenile'), { iconName: 'history', title: t('Org verisini yeniden al (oturum önbelleğini temizler)'), onClick: () => { SESSION.delete(client.apiHost ?? 'org'); run(); } }),
+              button(t('Ara'), { kind: 'primary', iconName: 'search', title: t('Ara (Ctrl/⌘+Enter)'), onClick: () => run() }))))),
       parsedHost,
       results));
 
     // --- Group cards --------------------------------------------------------------------------
     function group(id, iconName, title, subtitle) {
       const count = h('span', { class: 'ef-count muted small' });
-      const body = h('div', { class: 'ef-body' }, loading('Bekliyor…'));
+      const body = h('div', { class: 'ef-body' }, loading(t('Bekliyor…')));
       const card = h('section', { class: 'card ef-group', 'data-group': id },
         h('div', { class: 'card-head' },
           h('h3', { class: 'row nowrap' }, icon(iconName, 16), title, count),
@@ -122,7 +123,7 @@ export default {
         body);
       return {
         card,
-        progress: (t) => body.replaceChildren(loading(t)),
+        progress: (msg) => body.replaceChildren(loading(msg)),
         error: (err, retry) => { count.textContent = ''; body.replaceChildren(h('div', { class: 'card-pad' }, errorBox(err, retry))); },
         show: (rows, emptyText, note) => {
           count.textContent = rows.length ? `· ${n(rows.length)}` : '';
@@ -133,8 +134,8 @@ export default {
 
     const marked = (text, ranges) => h('div', { class: 'ef-text' },
       highlightSegments(text, ranges).map((s) => (s.hit ? h('mark', {}, s.text) : s.text)));
-    const scoreBadge = (r) => h('span', { class: `ef-score ${scoreTone(r.score)}`, title: `Eşleşme puanı: ${r.score}/100` }, `${r.score}`);
-    const kindPill = (kind) => pill(MATCH_KINDS[kind]?.label ?? kind, MATCH_KINDS[kind]?.tone ?? '');
+    const scoreBadge = (r) => h('span', { class: `ef-score ${scoreTone(r.score)}`, title: t('Eşleşme puanı: {score}/100', { score: r.score }) }, `${r.score}`);
+    const kindPill = (kind) => pill(t(MATCH_KINDS[kind]?.label ?? kind), MATCH_KINDS[kind]?.tone ?? '');
     const row = (r, title, meta, ...extra) => h('div', { class: 'ef-row' },
       scoreBadge(r),
       h('div', { class: 'ef-main' },
@@ -149,25 +150,25 @@ export default {
       const p = parseError(text);
       renderParsed(p);
       if (!p.messages.length && !p.frames.length) {
-        results.replaceChildren(emptyState('search', 'Aranacak mesaj yok', 'Kullanıcının gördüğü hata metnini yapıştırıp "Ara"ya basın.'));
+        results.replaceChildren(emptyState('search', t('Aranacak mesaj yok'), t('Kullanıcının gördüğü hata metnini yapıştırıp "Ara"ya basın.')));
         return;
       }
       const q = p.messages;
-      const vr = group('vr', 'fx', 'Validation rule\'lar', 'ErrorMessage');
-      const lb = group('labels', 'edit', 'Custom label\'lar', 'Değer + çeviriler');
-      const fl = group('flows', 'flow', 'Flow\'lar', 'Aktif versiyon: Custom Error, ekran doğrulaması');
-      const ap = group('apex', 'code', 'Apex', 'Sınıf ve trigger metinleri, Label.X referansları');
-      const dup = p.duplicate ? group('dup', 'filter', 'Aktif duplicate rule\'lar', 'Uyarı metni API\'de yok') : null;
+      const vr = group('vr', 'fx', t('Validation rule\'lar'), 'ErrorMessage');
+      const lb = group('labels', 'edit', t('Custom label\'lar'), t('Değer + çeviriler'));
+      const fl = group('flows', 'flow', t('Flow\'lar'), t('Aktif versiyon: Custom Error, ekran doğrulaması'));
+      const ap = group('apex', 'code', 'Apex', t('Sınıf ve trigger metinleri, Label.X referansları'));
+      const dup = p.duplicate ? group('dup', 'filter', t('Aktif duplicate rule\'lar'), t('Uyarı metni API\'de yok')) : null;
       const frameHost = p.frames.length ? h('section', { class: 'card ef-group' },
-        h('div', { class: 'card-head' }, h('h3', { class: 'row nowrap' }, icon('bug', 16), 'Yığın izi (stack trace)')),
-        h('div', { class: 'ef-body' }, loading('Apex sınıfları alınıyor…'))) : null;
+        h('div', { class: 'card-head' }, h('h3', { class: 'row nowrap' }, icon('bug', 16), t('Yığın izi (stack trace)'))),
+        h('div', { class: 'ef-body' }, loading(t('Apex sınıfları alınıyor…')))) : null;
       results.replaceChildren(...[frameHost, vr.card, lb.card, fl.card, ap.card, dup?.card].filter(Boolean));
 
       const alive = () => mine === seq;
       const guard = (g, source, render) => {
         const go = () => {
-          g.progress('Alınıyor…');
-          return load(client, source, (t) => alive() && g.progress(t))
+          g.progress(t('Alınıyor…'));
+          return load(client, source, (msg) => alive() && g.progress(msg))
             .then((data) => alive() && render(data))
             .catch((err) => { if (alive()) g.error(err, go); });
         };
@@ -176,10 +177,10 @@ export default {
 
       guard(vr, 'vr', (rules) => vr.show(matchValidationRules(q, rules).map((r) => row(r,
         h('strong', { class: 'mono' }, r.name),
-        h('span', { class: 'ef-meta' }, r.object ?? '', r.active ? '' : pill('Pasif', 'warn'), r.field ? h('span', { class: 'muted small' }, `alan: ${r.field}`) : ''),
+        h('span', { class: 'ef-meta' }, r.object ?? '', r.active ? '' : pill(t('Pasif'), 'warn'), r.field ? h('span', { class: 'muted small' }, t('alan: {field}', { field: r.field })) : ''),
         marked(r.text, r.ranges),
-        h('div', { class: 'row ef-actions' }, link(r.url, 'Setup\'ta aç'), r.object ? h('a', { class: 'btn2 ghost', href: `#/formulas?obj=${encodeURIComponent(r.object)}` }, icon('fx', 14), h('span', {}, 'Formüller')) : ''))),
-      `${n(rules.length)} validation rule içinde eşleşme yok. (Translation Workbench çevirileri API'de yok.)`));
+        h('div', { class: 'row ef-actions' }, link(r.url, t('Setup\'ta aç')), r.object ? h('a', { class: 'btn2 ghost', href: `#/formulas?obj=${encodeURIComponent(r.object)}` }, icon('fx', 14), h('span', {}, t('Formüller'))) : ''))),
+      t('{n} validation rule içinde eşleşme yok. (Translation Workbench çevirileri API\'de yok.)', { n: n(rules.length) })));
 
       const labelsDone = load(client, 'labels').catch(() => []);
       guard(lb, 'labels', (labels) => {
@@ -189,12 +190,12 @@ export default {
           if (r.score >= LABEL_REF_MIN_SCORE) labelUsage(r, usage);
           return row(r,
             h('strong', { class: 'mono' }, r.name),
-            h('span', { class: 'ef-meta' }, r.language ? pill(r.master ? r.language : `${r.language} çevirisi`, '') : ''),
+            h('span', { class: 'ef-meta' }, r.language ? pill(r.master ? r.language : t('{lang} çevirisi', { lang: r.language }), '') : ''),
             marked(r.text, r.ranges),
             usage,
-            h('div', { class: 'row ef-actions' }, link(r.url, 'Setup\'ta aç'),
-              h('a', { class: 'btn2 ghost', href: `#/labels?q=${encodeURIComponent(r.name)}` }, icon('edit', 14), h('span', {}, 'Etiketler'))));
-        }), `${n(labels.length)} label içinde eşleşme yok.`);
+            h('div', { class: 'row ef-actions' }, link(r.url, t('Setup\'ta aç')),
+              h('a', { class: 'btn2 ghost', href: `#/labels?q=${encodeURIComponent(r.name)}` }, icon('edit', 14), h('span', {}, t('Etiketler')))));
+        }), t('{n} label içinde eşleşme yok.', { n: n(labels.length) }));
       });
 
       guard(fl, 'flows', async (flows) => {
@@ -205,12 +206,12 @@ export default {
           h('strong', {}, r.label),
           h('span', { class: 'ef-meta mono muted small' }, r.name),
           ...r.hits.slice(0, 3).map((x) => h('div', { class: 'ef-sub' },
-            h('small', { class: 'muted' }, x.kind === 'label' ? `Label.${x.labelName} referansı` : `${x.msgKind === 'screenValidation' ? 'Ekran doğrulaması' : 'Custom Error'}: ${x.element}${x.field ? ` · alan ${x.field}` : ''}`),
+            h('small', { class: 'muted' }, x.kind === 'label' ? t('Label.{name} referansı', { name: x.labelName }) : `${x.msgKind === 'screenValidation' ? t('Ekran doğrulaması') : 'Custom Error'}: ${x.element}${x.field ? ` · ${t('alan {field}', { field: x.field })}` : ''}`),
             marked(x.text, x.ranges))),
-          h('div', { class: 'row ef-actions' }, link(r.url, 'Flow Builder\'da aç'),
-            h('a', { class: 'btn2 ghost', href: `#/flowErrors?q=${encodeURIComponent(r.name)}` }, icon('alert', 14), h('span', {}, 'Flow hataları'))))),
-        `${n(flows.length)} aktif flow içinde eşleşme yok.`,
-        flows.failed ? h('div', { class: 'card-pad' }, h('div', { class: 'callout warn' }, icon('alert', 16), h('div', {}, `${n(flows.failed)} flow versiyonu okunamadı.`))) : null);
+          h('div', { class: 'row ef-actions' }, link(r.url, t('Flow Builder\'da aç')),
+            h('a', { class: 'btn2 ghost', href: `#/flowErrors?q=${encodeURIComponent(r.name)}` }, icon('alert', 14), h('span', {}, t('Flow hataları')))))),
+        t('{n} aktif flow içinde eşleşme yok.', { n: n(flows.length) }),
+        flows.failed ? h('div', { class: 'card-pad' }, h('div', { class: 'callout warn' }, icon('alert', 16), h('div', {}, t('{n} flow versiyonu okunamadı.', { n: n(flows.failed) })))) : null);
       });
 
       guard(ap, 'apex', async (apex) => {
@@ -220,13 +221,13 @@ export default {
         const hits = matchApex(q, apex, labelHits);
         ap.show(hits.map((r) => row(r,
           h('strong', { class: 'mono' }, r.name),
-          h('span', { class: 'ef-meta' }, pill(TYPE_LABELS[r.type] ?? r.type, ''), r.object ? h('span', { class: 'muted small' }, r.object) : ''),
+          h('span', { class: 'ef-meta' }, pill(t(TYPE_LABELS[r.type] ?? r.type), ''), r.object ? h('span', { class: 'muted small' }, r.object) : ''),
           ...r.hits.slice(0, 3).map((x) => h('div', { class: 'ef-sub' },
-            h('small', { class: 'muted' }, `satır ${x.lines ? x.lines.join(', ') : x.line}${x.context === 'addError' ? ' · addError()' : x.context === 'throw' ? ' · throw' : x.context === 'label' ? ' · label referansı' : ''}`),
+            h('small', { class: 'muted' }, t('satır {n}', { n: x.lines ? x.lines.join(', ') : x.line }) + (x.context === 'addError' ? ' · addError()' : x.context === 'throw' ? ' · throw' : x.context === 'label' ? ` · ${t('label referansı')}` : '')),
             x.kind === 'label' ? h('div', { class: 'ef-text mono' }, x.text) : marked(x.text, x.ranges),
             x.snippet ? h('pre', { class: 'ef-snippet' }, x.snippet) : '')),
-          h('div', { class: 'row ef-actions' }, link(r.url, 'Setup\'ta aç')))),
-        `${n(apex.length)} Apex sınıf / trigger içinde eşleşme yok.`);
+          h('div', { class: 'row ef-actions' }, link(r.url, t('Setup\'ta aç'))))),
+        t('{n} Apex sınıf / trigger içinde eşleşme yok.', { n: n(apex.length) }));
       }).then(() => {
         if (frameHost && frameHost.querySelector('.loading')) renderFrames(frameHost, resolveFrames(p.frames, []), true);
       });
@@ -236,9 +237,9 @@ export default {
           h('span', { class: 'ef-score' }, '—'),
           h('div', { class: 'ef-main' },
             h('div', { class: 'ef-head' }, h('strong', {}, r.MasterLabel ?? r.DeveloperName), h('span', { class: 'muted small' }, r.SobjectType ?? '')),
-            h('div', { class: 'row ef-actions' }, link(duplicateRuleUrl(r.Id), 'Setup\'ta aç'))))),
-        'Aktif duplicate rule yok.',
-        h('p', { class: 'muted small card-pad ef-note' }, 'Duplicate rule uyarı metni (alertText) yalnızca Metadata API\'de; mesajı bu kurallardan hangisinin verdiği burada eşleştirilemez.')));
+            h('div', { class: 'row ef-actions' }, link(duplicateRuleUrl(r.Id), t('Setup\'ta aç')))))),
+        t('Aktif duplicate rule yok.'),
+        h('p', { class: 'muted small card-pad ef-note' }, t('Duplicate rule uyarı metni (alertText) yalnızca Metadata API\'de; mesajı bu kurallardan hangisinin verdiği burada eşleştirilemez.'))));
       }
     }
 
@@ -258,10 +259,10 @@ export default {
       } catch { /* usage is optional */ }
       if (!host.isConnected && !document.body.contains(host)) return;
       host.replaceChildren(lines.length
-        ? h('div', { class: 'ef-uses' }, h('small', { class: 'muted' }, 'Kullanıldığı yerler:'),
+        ? h('div', { class: 'ef-uses' }, h('small', { class: 'muted' }, t('Kullanıldığı yerler:')),
           lines.slice(0, 12).map((l) => (l.url
-            ? h('a', { class: 'chip-link', href: client.orgUrl(l.url), target: '_blank', rel: 'noopener', title: TYPE_LABELS[l.type] ?? l.type }, `${TYPE_LABELS[l.type] ?? l.type}: ${l.name}`)
-            : h('span', { class: 'chip-link' }, `${TYPE_LABELS[l.type] ?? l.type}: ${l.name}`))))
+            ? h('a', { class: 'chip-link', href: client.orgUrl(l.url), target: '_blank', rel: 'noopener', title: t(TYPE_LABELS[l.type] ?? l.type) }, `${t(TYPE_LABELS[l.type] ?? l.type)}: ${l.name}`)
+            : h('span', { class: 'chip-link' }, `${t(TYPE_LABELS[l.type] ?? l.type)}: ${l.name}`))))
         : '');
     }
 
@@ -270,21 +271,21 @@ export default {
         h('span', { class: 'ef-score' }, `${f.line}`),
         h('div', { class: 'ef-main' },
           h('div', { class: 'ef-head' }, h('strong', { class: 'mono' }, `${f.name}${f.method ? `.${f.method}` : ''}`),
-            pill(TYPE_LABELS[f.kind] ?? f.kind, ''), h('span', { class: 'muted small' }, `satır ${f.line}, sütun ${f.column}`)),
-          h('div', { class: 'row ef-actions' }, f.url ? link(f.url, 'Setup\'ta aç') : h('span', { class: 'muted small' }, unloaded ? 'Apex listesi alınamadı; bağlantı kurulamıyor' : 'Bu org\'da bulunamadı (paket ya da silinmiş sınıf)')))))));
+            pill(t(TYPE_LABELS[f.kind] ?? f.kind), ''), h('span', { class: 'muted small' }, t('satır {line}, sütun {column}', { line: f.line, column: f.column }))),
+          h('div', { class: 'row ef-actions' }, f.url ? link(f.url, t('Setup\'ta aç')) : h('span', { class: 'muted small' }, unloaded ? t('Apex listesi alınamadı; bağlantı kurulamıyor') : t('Bu org\'da bulunamadı (paket ya da silinmiş sınıf)'))))))));
     }
 
     function renderParsed(p) {
       const chips = [];
       for (const c of p.codes) chips.push(h('span', { class: 'ef-chip mono' }, c));
       for (const e of p.exceptions) chips.push(h('span', { class: 'ef-chip mono' }, e));
-      for (const f of p.fields) chips.push(h('span', { class: 'ef-chip', title: 'Hatanın gösterildiği alan' }, `alan: ${f}`));
-      for (const f of p.flowNames) chips.push(h('a', { class: 'ef-chip', href: `#/flowErrors?q=${encodeURIComponent(f)}`, title: 'Flow Hataları modülünde ara' }, `flow: ${f}`));
+      for (const f of p.fields) chips.push(h('span', { class: 'ef-chip', title: t('Hatanın gösterildiği alan') }, t('alan: {field}', { field: f })));
+      for (const f of p.flowNames) chips.push(h('a', { class: 'ef-chip', href: `#/flowErrors?q=${encodeURIComponent(f)}`, title: t('Flow Hataları modülünde ara') }, `flow: ${f}`));
       if (!chips.length && !p.hints.length && p.messages.length <= 1) { parsedHost.replaceChildren(); return; }
       parsedHost.replaceChildren(h('section', { class: 'card card-pad stack ef-parsed-card' },
-        h('div', { class: 'row' }, h('strong', { class: 'small' }, 'Mesajdan çıkarılanlar'), chips),
-        p.messages.length ? h('div', { class: 'ef-msgs' }, h('small', { class: 'muted' }, 'Aranan metin(ler):'), p.messages.slice(0, 6).map((m) => h('code', { class: 'small' }, m))) : '',
-        p.hints.map((x) => h('div', { class: 'callout ef-hint' }, icon('alert', 16), h('div', {}, x.code ? h('strong', { class: 'mono' }, `${x.code}: `) : '', x.text)))));
+        h('div', { class: 'row' }, h('strong', { class: 'small' }, t('Mesajdan çıkarılanlar')), chips),
+        p.messages.length ? h('div', { class: 'ef-msgs' }, h('small', { class: 'muted' }, t('Aranan metin(ler):')), p.messages.slice(0, 6).map((m) => h('code', { class: 'small' }, m))) : '',
+        p.hints.map((x) => h('div', { class: 'callout ef-hint' }, icon('alert', 16), h('div', {}, x.code ? h('strong', { class: 'mono' }, `${x.code}: `) : '', t(x.text))))));
     }
 
     if (input.value.trim()) run();

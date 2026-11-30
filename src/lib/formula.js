@@ -1,5 +1,7 @@
 // Salesforce formula language helpers: tokenizer (for highlighting), lint and formatter.
 
+import { t, tk } from '../i18n/index.js';
+
 const OPERATORS = ['&&', '||', '<>', '!=', '==', '<=', '>=', '=', '<', '>', '+', '-', '*', '/', '^', '&', '!'];
 const CONSTANTS = new Set(['TRUE', 'FALSE', 'NULL']);
 
@@ -52,17 +54,17 @@ export function lint(src) {
   const s = String(src ?? '');
   const errors = [];
   const stack = [];
-  for (const t of tokenize(s)) {
-    if (t.type === 'string' && (t.text.length < 2 || t.text.at(-1) !== t.text[0])) errors.push({ index: t.start, message: 'Kapanmamış metin (tırnak)' });
-    if (t.type === 'comment' && !t.text.endsWith('*/')) errors.push({ index: t.start, message: 'Kapanmamış yorum (/* … */)' });
-    if (t.text === '(') stack.push(t.start);
-    if (t.text === ')') {
+  for (const tok of tokenize(s)) {
+    if (tok.type === 'string' && (tok.text.length < 2 || tok.text.at(-1) !== tok.text[0])) errors.push({ index: tok.start, message: t('Kapanmamış metin (tırnak)') });
+    if (tok.type === 'comment' && !tok.text.endsWith('*/')) errors.push({ index: tok.start, message: t('Kapanmamış yorum (/* … */)') });
+    if (tok.text === '(') stack.push(tok.start);
+    if (tok.text === ')') {
       if (stack.length) stack.pop();
-      else errors.push({ index: t.start, message: 'Fazladan kapanan parantez' });
+      else errors.push({ index: tok.start, message: t('Fazladan kapanan parantez') });
     }
-    if (t.type === 'other') errors.push({ index: t.start, message: `Beklenmeyen karakter: ${t.text}` });
+    if (tok.type === 'other') errors.push({ index: tok.start, message: t('Beklenmeyen karakter: {char}', { char: tok.text }) });
   }
-  for (const idx of stack) errors.push({ index: idx, message: 'Kapanmamış parantez' });
+  for (const idx of stack) errors.push({ index: idx, message: t('Kapanmamış parantez') });
   return errors.sort((a, b) => a.index - b.index);
 }
 
@@ -206,67 +208,67 @@ export const signature = (src) => tokenize(src).filter((t) => t.type !== 'ws').m
 // --- Function reference --------------------------------------------------------
 
 export const FUNCTIONS = [
-  ['Mantık', 'IF', 'IF(koşul, doğruysa, yanlışsa)'],
-  ['Mantık', 'AND', 'AND(koşul1, koşul2, …)'],
-  ['Mantık', 'OR', 'OR(koşul1, koşul2, …)'],
-  ['Mantık', 'NOT', 'NOT(koşul)'],
-  ['Mantık', 'CASE', 'CASE(ifade, değer1, sonuç1, …, varsayılan)'],
-  ['Mantık', 'ISBLANK', 'ISBLANK(alan)'],
-  ['Mantık', 'ISNULL', 'ISNULL(alan)'],
-  ['Mantık', 'BLANKVALUE', 'BLANKVALUE(alan, yerine)'],
-  ['Mantık', 'NULLVALUE', 'NULLVALUE(alan, yerine)'],
-  ['Mantık', 'ISCHANGED', 'ISCHANGED(alan)'],
-  ['Mantık', 'ISNEW', 'ISNEW()'],
-  ['Mantık', 'PRIORVALUE', 'PRIORVALUE(alan)'],
-  ['Mantık', 'ISNUMBER', 'ISNUMBER(metin)'],
-  ['Mantık', 'ISCLONE', 'ISCLONE()'],
-  ['Picklist', 'ISPICKVAL', 'ISPICKVAL(picklist, "değer")'],
-  ['Picklist', 'TEXT', 'TEXT(picklist veya değer)'],
-  ['Picklist', 'INCLUDES', 'INCLUDES(çoklu_picklist, "değer")'],
-  ['Picklist', 'PICKLISTCOUNT', 'PICKLISTCOUNT(çoklu_picklist)'],
-  ['Metin', 'LEN', 'LEN(metin)'],
-  ['Metin', 'LEFT', 'LEFT(metin, adet)'],
-  ['Metin', 'RIGHT', 'RIGHT(metin, adet)'],
-  ['Metin', 'MID', 'MID(metin, başlangıç, adet)'],
-  ['Metin', 'FIND', 'FIND(aranan, metin, [başlangıç])'],
-  ['Metin', 'CONTAINS', 'CONTAINS(metin, aranan)'],
-  ['Metin', 'BEGINS', 'BEGINS(metin, başlangıç)'],
-  ['Metin', 'SUBSTITUTE', 'SUBSTITUTE(metin, eski, yeni)'],
-  ['Metin', 'TRIM', 'TRIM(metin)'],
-  ['Metin', 'UPPER', 'UPPER(metin)'],
-  ['Metin', 'LOWER', 'LOWER(metin)'],
-  ['Metin', 'LPAD', 'LPAD(metin, uzunluk, [dolgu])'],
-  ['Metin', 'RPAD', 'RPAD(metin, uzunluk, [dolgu])'],
-  ['Metin', 'REGEX', 'REGEX(metin, "desen")'],
-  ['Metin', 'VALUE', 'VALUE(metin)'],
-  ['Metin', 'HYPERLINK', 'HYPERLINK(url, etiket, [hedef])'],
-  ['Metin', 'IMAGE', 'IMAGE(url, alternatif, [yükseklik, genişlik])'],
-  ['Metin', 'BR', 'BR()'],
-  ['Tarih', 'TODAY', 'TODAY()'],
-  ['Tarih', 'NOW', 'NOW()'],
-  ['Tarih', 'DATE', 'DATE(yıl, ay, gün)'],
-  ['Tarih', 'DATEVALUE', 'DATEVALUE(tarih_saat veya metin)'],
-  ['Tarih', 'DATETIMEVALUE', 'DATETIMEVALUE(metin)'],
-  ['Tarih', 'YEAR', 'YEAR(tarih)'],
-  ['Tarih', 'MONTH', 'MONTH(tarih)'],
-  ['Tarih', 'DAY', 'DAY(tarih)'],
-  ['Tarih', 'WEEKDAY', 'WEEKDAY(tarih)'],
-  ['Tarih', 'ADDMONTHS', 'ADDMONTHS(tarih, ay)'],
-  ['Tarih', 'HOUR', 'HOUR(saat)'],
-  ['Tarih', 'TIMEVALUE', 'TIMEVALUE(tarih_saat)'],
-  ['Matematik', 'ABS', 'ABS(sayı)'],
-  ['Matematik', 'ROUND', 'ROUND(sayı, basamak)'],
-  ['Matematik', 'CEILING', 'CEILING(sayı)'],
-  ['Matematik', 'FLOOR', 'FLOOR(sayı)'],
-  ['Matematik', 'MAX', 'MAX(sayı1, sayı2, …)'],
-  ['Matematik', 'MIN', 'MIN(sayı1, sayı2, …)'],
-  ['Matematik', 'MOD', 'MOD(sayı, bölen)'],
-  ['Matematik', 'SQRT', 'SQRT(sayı)'],
-  ['Gelişmiş', 'VLOOKUP', 'VLOOKUP(alan, lookup_alanı, anahtar)'],
-  ['Gelişmiş', 'REGEX', 'REGEX(metin, "desen")'],
-  ['Gelişmiş', 'GETRECORDIDS', 'GETRECORDIDS(nesne)'],
-  ['Gelişmiş', 'CASESAFEID', 'CASESAFEID(id)'],
-  ['Gelişmiş', 'ISCHANGED', 'ISCHANGED(alan)'],
+  [tk('Mantık'), 'IF', tk('IF(koşul, doğruysa, yanlışsa)')],
+  [tk('Mantık'), 'AND', tk('AND(koşul1, koşul2, …)')],
+  [tk('Mantık'), 'OR', tk('OR(koşul1, koşul2, …)')],
+  [tk('Mantık'), 'NOT', tk('NOT(koşul)')],
+  [tk('Mantık'), 'CASE', tk('CASE(ifade, değer1, sonuç1, …, varsayılan)')],
+  [tk('Mantık'), 'ISBLANK', tk('ISBLANK(alan)')],
+  [tk('Mantık'), 'ISNULL', tk('ISNULL(alan)')],
+  [tk('Mantık'), 'BLANKVALUE', tk('BLANKVALUE(alan, yerine)')],
+  [tk('Mantık'), 'NULLVALUE', tk('NULLVALUE(alan, yerine)')],
+  [tk('Mantık'), 'ISCHANGED', tk('ISCHANGED(alan)')],
+  [tk('Mantık'), 'ISNEW', 'ISNEW()'],
+  [tk('Mantık'), 'PRIORVALUE', tk('PRIORVALUE(alan)')],
+  [tk('Mantık'), 'ISNUMBER', tk('ISNUMBER(metin)')],
+  [tk('Mantık'), 'ISCLONE', 'ISCLONE()'],
+  ['Picklist', 'ISPICKVAL', tk('ISPICKVAL(picklist, "değer")')],
+  ['Picklist', 'TEXT', tk('TEXT(picklist veya değer)')],
+  ['Picklist', 'INCLUDES', tk('INCLUDES(çoklu_picklist, "değer")')],
+  ['Picklist', 'PICKLISTCOUNT', tk('PICKLISTCOUNT(çoklu_picklist)')],
+  [tk('Metin'), 'LEN', tk('LEN(metin)')],
+  [tk('Metin'), 'LEFT', tk('LEFT(metin, adet)')],
+  [tk('Metin'), 'RIGHT', tk('RIGHT(metin, adet)')],
+  [tk('Metin'), 'MID', tk('MID(metin, başlangıç, adet)')],
+  [tk('Metin'), 'FIND', tk('FIND(aranan, metin, [başlangıç])')],
+  [tk('Metin'), 'CONTAINS', tk('CONTAINS(metin, aranan)')],
+  [tk('Metin'), 'BEGINS', tk('BEGINS(metin, başlangıç)')],
+  [tk('Metin'), 'SUBSTITUTE', tk('SUBSTITUTE(metin, eski, yeni)')],
+  [tk('Metin'), 'TRIM', tk('TRIM(metin)')],
+  [tk('Metin'), 'UPPER', tk('UPPER(metin)')],
+  [tk('Metin'), 'LOWER', tk('LOWER(metin)')],
+  [tk('Metin'), 'LPAD', tk('LPAD(metin, uzunluk, [dolgu])')],
+  [tk('Metin'), 'RPAD', tk('RPAD(metin, uzunluk, [dolgu])')],
+  [tk('Metin'), 'REGEX', tk('REGEX(metin, "desen")')],
+  [tk('Metin'), 'VALUE', tk('VALUE(metin)')],
+  [tk('Metin'), 'HYPERLINK', tk('HYPERLINK(url, etiket, [hedef])')],
+  [tk('Metin'), 'IMAGE', tk('IMAGE(url, alternatif, [yükseklik, genişlik])')],
+  [tk('Metin'), 'BR', 'BR()'],
+  [tk('Tarih'), 'TODAY', 'TODAY()'],
+  [tk('Tarih'), 'NOW', 'NOW()'],
+  [tk('Tarih'), 'DATE', tk('DATE(yıl, ay, gün)')],
+  [tk('Tarih'), 'DATEVALUE', tk('DATEVALUE(tarih_saat veya metin)')],
+  [tk('Tarih'), 'DATETIMEVALUE', tk('DATETIMEVALUE(metin)')],
+  [tk('Tarih'), 'YEAR', tk('YEAR(tarih)')],
+  [tk('Tarih'), 'MONTH', tk('MONTH(tarih)')],
+  [tk('Tarih'), 'DAY', tk('DAY(tarih)')],
+  [tk('Tarih'), 'WEEKDAY', tk('WEEKDAY(tarih)')],
+  [tk('Tarih'), 'ADDMONTHS', tk('ADDMONTHS(tarih, ay)')],
+  [tk('Tarih'), 'HOUR', tk('HOUR(saat)')],
+  [tk('Tarih'), 'TIMEVALUE', tk('TIMEVALUE(tarih_saat)')],
+  [tk('Matematik'), 'ABS', tk('ABS(sayı)')],
+  [tk('Matematik'), 'ROUND', tk('ROUND(sayı, basamak)')],
+  [tk('Matematik'), 'CEILING', tk('CEILING(sayı)')],
+  [tk('Matematik'), 'FLOOR', tk('FLOOR(sayı)')],
+  [tk('Matematik'), 'MAX', tk('MAX(sayı1, sayı2, …)')],
+  [tk('Matematik'), 'MIN', tk('MIN(sayı1, sayı2, …)')],
+  [tk('Matematik'), 'MOD', tk('MOD(sayı, bölen)')],
+  [tk('Matematik'), 'SQRT', tk('SQRT(sayı)')],
+  [tk('Gelişmiş'), 'VLOOKUP', tk('VLOOKUP(alan, lookup_alanı, anahtar)')],
+  [tk('Gelişmiş'), 'REGEX', tk('REGEX(metin, "desen")')],
+  [tk('Gelişmiş'), 'GETRECORDIDS', tk('GETRECORDIDS(nesne)')],
+  [tk('Gelişmiş'), 'CASESAFEID', tk('CASESAFEID(id)')],
+  [tk('Gelişmiş'), 'ISCHANGED', tk('ISCHANGED(alan)')],
 ].filter(([, name], idx, all) => all.findIndex(([, n]) => n === name) === idx);
 
 export const GLOBALS = ['$User.Id', '$User.Username', '$User.ProfileId', '$Profile.Name', '$UserRole.Name', '$Permission.', '$Setup.', '$CustomMetadata.', '$Label.', '$Organization.Id', '$RecordType.DeveloperName'];

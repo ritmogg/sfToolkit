@@ -4,6 +4,7 @@ import { button, segmented, toggle, searchInput, errorBox, emptyState, loading, 
 import { dataTable } from '../ui/table.js';
 import { toTable, toDelimited, cellText, looksLikeId } from '../lib/records.js';
 import { formatPlans, planSummary, planNotes, PLAN_HELP } from '../lib/queryPlan.js';
+import { t, tk, locale } from '../i18n/index.js';
 import { soqlContext, rank, fold, fieldCandidates, keywordCandidates, valueCandidates, resolvePath, childObject } from '../lib/soqlComplete.js';
 
 const HISTORY_KEY = 'sft.queryHistory';
@@ -75,7 +76,7 @@ function caretCoords(ta, pos) {
   return out;
 }
 
-const KIND_LABEL = { field: '', relation: 'ilişki', child: 'alt sorgu', keyword: 'anahtar kelime', object: 'nesne', value: 'değer' };
+const KIND_LABEL = { field: '', relation: tk('ilişki'), child: tk('alt sorgu'), keyword: tk('anahtar kelime'), object: tk('nesne'), value: tk('değer') };
 
 /**
  * SOQL autocomplete on a textarea.
@@ -149,7 +150,7 @@ function attachAutocomplete(ta, wrap, src) {
     const slow = setTimeout(() => {
       if (my !== seq) return;
       items = [];
-      pop.replaceChildren(h('div', { class: 'ac-loading muted' }, h('span', { class: 'spinner' }), 'Alanlar alınıyor…'));
+      pop.replaceChildren(h('div', { class: 'ac-loading muted' }, h('span', { class: 'spinner' }), t('Alanlar alınıyor…')));
       pop.hidden = false;
       position();
     }, 250);
@@ -178,7 +179,7 @@ function attachAutocomplete(ta, wrap, src) {
     },
     h('span', { class: `ac-name k-${it.kind}` }, it.value),
     it.label ? h('span', { class: 'ac-label' }, it.label) : '',
-    h('span', { class: 'ac-type' }, it.type ?? KIND_LABEL[it.kind] ?? ''))));
+    h('span', { class: 'ac-type' }, it.type ?? (KIND_LABEL[it.kind] ? t(KIND_LABEL[it.kind]) : '')))));
     pop.hidden = false;
   }
 
@@ -250,25 +251,25 @@ function attachAutocomplete(ta, wrap, src) {
 
 export default {
   id: 'query',
-  title: 'Veri Sorgula',
+  title: tk('Veri Sorgula'),
   icon: 'query',
-  description: 'SOQL ve Tooling sorguları, sonuçları CSV/Excel olarak dışa aktarma.',
+  description: tk('SOQL ve Tooling sorguları, sonuçları CSV/Excel olarak dışa aktarma.'),
   mount(el, ctx) {
     const state = { tooling: ctx.params.get('tooling') === '1', all: false, table: null, filter: '', object: null };
-    const textarea = h('textarea', { class: 'code soql', spellcheck: false, autocomplete: 'off', 'aria-label': 'SOQL sorgusu', 'aria-autocomplete': 'list' });
+    const textarea = h('textarea', { class: 'code soql', spellcheck: false, autocomplete: 'off', 'aria-label': t('SOQL sorgusu'), 'aria-autocomplete': 'list' });
     const editor = h('div', { class: 'soql-wrap' }, textarea);
     textarea.value = ctx.params.get('q') ?? readHistory()[0]?.soql ?? DEFAULT_SOQL;
 
-    const results = h('div', { class: 'results-body compact-cells' }, emptyState('query', 'Sorgu çalıştırın', 'Çalıştırmak için ⌘/Ctrl + Enter.'));
+    const results = h('div', { class: 'results-body compact-cells' }, emptyState('query', t('Sorgu çalıştırın'), t('Çalıştırmak için ⌘/Ctrl + Enter.')));
     const meta = h('div', { class: 'row' });
     const exportBar = h('div', { class: 'row nowrap export-bar', hidden: true },
-      searchInput('Sonuçlarda ara…', (v) => { state.filter = v.toLowerCase(); renderTable(); }),
-      button('CSV kopyala', { iconName: 'copy', onClick: () => exportAs('csv') }),
-      button('Excel\'e kopyala', { iconName: 'copy', onClick: () => exportAs('tsv'), title: 'Sekmeyle ayrılmış; Excel\'e doğrudan yapıştırılır' }),
-      iconButton('download', 'CSV indir', () => exportAs('file')));
+      searchInput(t('Sonuçlarda ara…'), (v) => { state.filter = v.toLowerCase(); renderTable(); }),
+      button(t('CSV kopyala'), { iconName: 'copy', onClick: () => exportAs('csv') }),
+      button(t('Excel\'e kopyala'), { iconName: 'copy', onClick: () => exportAs('tsv'), title: t('Sekmeyle ayrılmış; Excel\'e doğrudan yapıştırılır') }),
+      iconButton('download', t('CSV indir'), () => exportAs('file')));
 
     const historyMenu = h('div', { class: 'popover', hidden: true });
-    const historyBtn = button('Geçmiş', {
+    const historyBtn = button(t('Geçmiş'), {
       iconName: 'history',
       onClick: (e) => {
         e.stopPropagation();
@@ -277,8 +278,8 @@ export default {
           ? h('div', {}, list.map((item) => h('button', {
             type: 'button', class: 'history-item',
             onclick: () => { textarea.value = item.soql; state.tooling = item.tooling; modeCtl.replaceWith(modeCtl = mode()); historyMenu.hidden = true; run(); },
-          }, h('span', { class: 'mono' }, item.soql.replace(/\s+/g, ' ')), item.tooling ? pill('Tooling', 'info') : null)))
-          : h('div', { class: 'muted pad' }, 'Henüz sorgu yok.'));
+          }, h('span', { class: 'mono' }, item.soql.replace(/\s+/g, ' ')), item.tooling ? pill('Tooling', 'info') : '')))
+          : h('div', { class: 'muted pad' }, t('Henüz sorgu yok.')));
         historyMenu.hidden = !historyMenu.hidden;
         savedMenu.hidden = true;
       },
@@ -286,9 +287,9 @@ export default {
     // Saved queries (per org)
     let savedKey = null;
     const savedMenu = h('div', { class: 'popover saved-pop', hidden: true, onclick: (e) => e.stopPropagation() });
-    const savedBtn = button('Kayıtlı', {
+    const savedBtn = button(t('Kayıtlı'), {
       iconName: 'record',
-      title: 'Bu org için kaydedilmiş sorgular',
+      title: t('Bu org için kaydedilmiş sorgular'),
       onClick: (e) => {
         e.stopPropagation();
         historyMenu.hidden = true;
@@ -307,14 +308,14 @@ export default {
       const list = readSaved(savedKey);
       const current = textarea.value.trim();
       const nameInput = h('input', {
-        class: 'input', type: 'text', placeholder: 'Sorgu adı', 'aria-label': 'Sorgu adı', value: savedState.nameDraft,
+        class: 'input', type: 'text', placeholder: t('Sorgu adı'), 'aria-label': t('Sorgu adı'), value: savedState.nameDraft,
         oninput: (e) => { savedState.nameDraft = e.target.value; },
         onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); saveCurrent(); } else if (e.key === 'Escape') savedMenu.hidden = true; },
       });
       const q = fold(savedState.q);
       const shown = list.filter((x) => !q || fold(`${x.name} ${x.soql}`).includes(q));
       const search = h('input', {
-        class: 'input', type: 'search', placeholder: 'Kayıtlı sorgularda ara…', 'aria-label': 'Kayıtlı sorgularda ara', value: savedState.q,
+        class: 'input', type: 'search', placeholder: t('Kayıtlı sorgularda ara…'), 'aria-label': t('Kayıtlı sorgularda ara'), value: savedState.q,
         oninput: (e) => { savedState.q = e.target.value; renderSaved(); const el = savedMenu.querySelector('.saved-search'); el?.focus(); el?.setSelectionRange(el.value.length, el.value.length); },
       });
       search.classList.add('saved-search');
@@ -322,42 +323,42 @@ export default {
       savedMenu.replaceChildren(
         h('div', { class: 'saved-head' },
           h('div', { class: 'row nowrap' }, nameInput,
-            h('label', { class: 'saved-flag', title: 'Tooling API sorgusu olarak kaydet' }, h('input', { type: 'checkbox', checked: savedState.toolingDraft ?? state.tooling, onchange: (e) => (savedState.toolingDraft = e.target.checked) }), 'Tooling'),
-            button('Kaydet', { kind: 'primary', iconName: 'plus', disabled: !current, onClick: saveCurrent })),
+            h('label', { class: 'saved-flag', title: t('Tooling API sorgusu olarak kaydet') }, h('input', { type: 'checkbox', checked: savedState.toolingDraft ?? state.tooling, onchange: (e) => (savedState.toolingDraft = e.target.checked) }), 'Tooling'),
+            button(t('Kaydet'), { kind: 'primary', iconName: 'plus', disabled: !current, onClick: saveCurrent })),
           list.length > 4 ? search : ''),
         shown.length
           ? h('div', { class: 'saved-list' }, shown.map((item) => savedRow(item)))
-          : h('div', { class: 'muted pad small' }, list.length ? 'Eşleşen kayıtlı sorgu yok.' : 'Henüz kayıtlı sorgu yok. Yukarıdan bu sorguya bir ad verip kaydedin.'),
+          : h('div', { class: 'muted pad small' }, list.length ? t('Eşleşen kayıtlı sorgu yok.') : t('Henüz kayıtlı sorgu yok. Yukarıdan bu sorguya bir ad verip kaydedin.')),
         h('div', { class: 'saved-foot row' },
-          h('span', { class: 'muted small' }, `${list.length} sorgu · bu org`),
+          h('span', { class: 'muted small' }, t('{n} sorgu · bu org', { n: list.length })),
           h('span', { class: 'spacer' }),
-          button('İçe aktar', { kind: 'ghost', iconName: 'upload', onClick: () => fileInput.click() }),
-          button('Dışa aktar', { kind: 'ghost', iconName: 'download', disabled: !list.length, onClick: exportSaved }),
+          button(t('İçe aktar'), { kind: 'ghost', iconName: 'upload', onClick: () => fileInput.click() }),
+          button(t('Dışa aktar'), { kind: 'ghost', iconName: 'download', disabled: !list.length, onClick: exportSaved }),
           fileInput));
       if (focusName) nameInput.focus();
     }
 
     function savedRow(item) {
       if (savedState.renaming === item.name) {
-        const input = h('input', { class: 'input', type: 'text', value: item.name, 'aria-label': 'Yeni ad',
+        const input = h('input', { class: 'input', type: 'text', value: item.name, 'aria-label': t('Yeni ad'),
           onkeydown: (e) => {
             if (e.key === 'Enter') { e.preventDefault(); renameSaved(item.name, input.value); }
             if (e.key === 'Escape') { e.preventDefault(); savedState.renaming = null; renderSaved(); }
           } });
         queueMicrotask(() => { input.focus(); input.select(); });
         return h('div', { class: 'saved-item editing' }, input,
-          iconButton('check', 'Adı kaydet', () => renameSaved(item.name, input.value)),
-          iconButton('close', 'Vazgeç', () => { savedState.renaming = null; renderSaved(); }));
+          iconButton('check', t('Adı kaydet'), () => renameSaved(item.name, input.value)),
+          iconButton('close', t('Vazgeç'), () => { savedState.renaming = null; renderSaved(); }));
       }
       const confirming = savedState.deleting === item.name;
       return h('div', { class: 'saved-item' },
-        h('button', { type: 'button', class: 'saved-run', title: 'Çalıştır', onclick: () => runSaved(item) },
+        h('button', { type: 'button', class: 'saved-run', title: t('Çalıştır'), onclick: () => runSaved(item) },
           h('span', { class: 'saved-name' }, item.name, item.tooling ? pill('Tooling', 'info') : ''),
           h('span', { class: 'mono muted saved-soql' }, item.soql.replace(/\s+/g, ' '))),
-        iconButton('swap', 'Yeniden adlandır', () => { savedState.renaming = item.name; savedState.deleting = null; renderSaved(); }),
+        iconButton('swap', t('Yeniden adlandır'), () => { savedState.renaming = item.name; savedState.deleting = null; renderSaved(); }),
         confirming
-          ? h('button', { type: 'button', class: 'btn2 danger saved-del', onclick: () => deleteSaved(item.name) }, 'Sil?')
-          : iconButton('trash', 'Sil', () => { savedState.deleting = item.name; renderSaved(); }));
+          ? h('button', { type: 'button', class: 'btn2 danger saved-del', onclick: () => deleteSaved(item.name) }, t('Sil?'))
+          : iconButton('trash', t('Sil'), () => { savedState.deleting = item.name; renderSaved(); }));
     }
 
     function saveCurrent() {
@@ -366,17 +367,17 @@ export default {
       if (!soql || !savedKey) return;
       const tooling = savedState.toolingDraft ?? state.tooling;
       const { list, replaced } = mergeSaved(readSaved(savedKey), [{ name, soql, tooling }]);
-      if (!writeSaved(savedKey, list)) return toast('Tarayıcı depolaması kullanılamıyor', 'error');
+      if (!writeSaved(savedKey, list)) return toast(t('Tarayıcı depolaması kullanılamıyor'), 'error');
       savedState.nameDraft = '';
       savedState.toolingDraft = undefined;
-      toast(replaced ? `"${name}" güncellendi` : `"${name}" kaydedildi`);
+      toast(replaced ? t('"{name}" güncellendi', { name }) : t('"{name}" kaydedildi', { name }));
       renderSaved();
     }
     function renameSaved(oldName, value) {
       const name = value.trim();
       const list = readSaved(savedKey);
       if (name && name !== oldName) {
-        if (list.some((x) => x.name === name)) return toast('Bu adla bir sorgu zaten var', 'error');
+        if (list.some((x) => x.name === name)) return toast(t('Bu adla bir sorgu zaten var'), 'error');
         writeSaved(savedKey, list.map((x) => (x.name === oldName ? { ...x, name } : x)));
       }
       savedState.renaming = null;
@@ -395,20 +396,20 @@ export default {
     }
     function exportSaved() {
       const org = savedKey.slice(SAVED_PREFIX.length);
-      downloadText(`soql-sorgulari-${org}.json`, JSON.stringify({ type: 'sf-toolkit.savedQueries', version: 1, org, queries: readSaved(savedKey) }, null, 2), 'application/json');
+      downloadText(t('soql-sorgulari-{org}.json', { org }), JSON.stringify({ type: 'sf-toolkit.savedQueries', version: 1, org, queries: readSaved(savedKey) }, null, 2), 'application/json');
     }
     async function importFile(file) {
       if (!file) return;
       try {
         const data = JSON.parse(await file.text());
         const incoming = Array.isArray(data) ? data : data?.queries;
-        if (!Array.isArray(incoming)) throw new Error('Dosyada sorgu listesi yok.');
+        if (!Array.isArray(incoming)) throw new Error(t('Dosyada sorgu listesi yok.'));
         const { list, added, replaced } = mergeSaved(readSaved(savedKey), incoming);
-        if (!added && !replaced) throw new Error('Geçerli sorgu bulunamadı (her kayıtta name ve soql olmalı).');
+        if (!added && !replaced) throw new Error(t('Geçerli sorgu bulunamadı (her kayıtta name ve soql olmalı).'));
         writeSaved(savedKey, list);
-        toast(`${added} sorgu eklendi${replaced ? `, ${replaced} güncellendi` : ''}`);
+        toast(replaced ? t('{added} sorgu eklendi, {replaced} güncellendi', { added, replaced }) : t('{added} sorgu eklendi', { added }));
       } catch (err) {
-        toast(`İçe aktarılamadı: ${err.message}`, 'error');
+        toast(t('İçe aktarılamadı: {error}', { error: err.message }), 'error');
       }
       renderSaved();
     }
@@ -421,15 +422,15 @@ export default {
       loadObjects();
     });
     let modeCtl = mode();
-    const runBtn = button('Çalıştır', { kind: 'primary', iconName: 'play', onClick: () => run() });
-    const planBtn = button('Plan', { iconName: 'gauge', title: 'Sorgu planı: Salesforce sorguyu nasıl çalıştırır (index / tablo taraması). Sorgu çalıştırılmaz.', onClick: () => explainPlan() });
+    const runBtn = button(t('Çalıştır'), { kind: 'primary', iconName: 'play', onClick: () => run() });
+    const planBtn = button('Plan', { iconName: 'gauge', title: t('Sorgu planı: Salesforce sorguyu nasıl çalıştırır (index / tablo taraması). Sorgu çalıştırılmaz.'), onClick: () => explainPlan() });
 
     // Schema helper
-    const objSearch = h('input', { class: 'input', type: 'search', placeholder: 'Nesne ara…', 'aria-label': 'Nesne ara' });
+    const objSearch = h('input', { class: 'input', type: 'search', placeholder: t('Nesne ara…'), 'aria-label': t('Nesne ara') });
     const objList = h('div', { class: 'schema-list' }, loading());
-    const fieldSearch = h('input', { class: 'input', type: 'search', placeholder: 'Alan ara…', 'aria-label': 'Alan ara', hidden: true });
-    const schemaTitle = h('div', { class: 'schema-title' }, 'Nesneler');
-    const backBtn = iconButton('back', 'Nesne listesine dön', () => showObjects());
+    const fieldSearch = h('input', { class: 'input', type: 'search', placeholder: t('Alan ara…'), 'aria-label': t('Alan ara'), hidden: true });
+    const schemaTitle = h('div', { class: 'schema-title' }, t('Nesneler'));
+    const backBtn = iconButton('back', t('Nesne listesine dön'), () => showObjects());
     backBtn.hidden = true;
     const panel = h('aside', { class: 'card schema-panel' },
       h('div', { class: 'card-head' }, h('div', { class: 'row' }, backBtn, schemaTitle)),
@@ -439,16 +440,16 @@ export default {
     el.append(h('div', { class: 'query-layout' },
       h('section', { class: 'stack query-main' },
         h('div', { class: 'card' },
-          h('div', { class: 'card-head' }, h('div', { class: 'row' }, modeCtl, toggle('Silinmiş kayıtları dahil et', state.all, (v) => (state.all = v)))),
+          h('div', { class: 'card-head' }, h('div', { class: 'row' }, modeCtl, toggle(t('Silinmiş kayıtları dahil et'), state.all, (v) => (state.all = v)))),
           editor,
           h('div', { class: 'card-foot row' },
-            h('span', { class: 'muted kbd-hint' }, h('kbd', {}, '⌘'), h('kbd', {}, '↵'), ' çalıştırır'),
-            h('span', { class: 'muted kbd-hint', title: 'Mac\'te Control + Boşluk (⌘ + Boşluk Spotlight\'tır)' }, h('kbd', {}, 'Ctrl'), h('kbd', {}, 'Space'), ' öneriler'),
+            h('span', { class: 'muted kbd-hint' }, h('kbd', {}, '⌘'), h('kbd', {}, '↵'), t(' çalıştırır')),
+            h('span', { class: 'muted kbd-hint', title: t('Mac\'te Control + Boşluk (⌘ + Boşluk Spotlight\'tır)') }, h('kbd', {}, 'Ctrl'), h('kbd', {}, 'Space'), t(' öneriler')),
             h('span', { class: 'spacer' }),
             h('div', { class: 'popover-anchor saved-anchor' }, savedBtn, savedMenu),
             h('div', { class: 'popover-anchor' }, historyBtn, historyMenu), planBtn, runBtn)),
         h('div', { class: 'card results-card' },
-          h('div', { class: 'card-head' }, h('div', { class: 'row' }, h('h3', {}, 'Sonuçlar'), meta), exportBar),
+          h('div', { class: 'card-head' }, h('div', { class: 'row' }, h('h3', {}, t('Sorgu sonuçları')), meta), exportBar),
           results)),
       panel));
 
@@ -500,7 +501,7 @@ export default {
       backBtn.hidden = true;
       objSearch.hidden = false;
       fieldSearch.hidden = true;
-      schemaTitle.textContent = `Nesneler (${objects.length})`;
+      schemaTitle.textContent = t('Nesneler ({n})', { n: objects.length });
       const q = objSearch.value.trim().toLowerCase();
       const shown = objects.filter((o) => !q || o.name.toLowerCase().includes(q) || o.label.toLowerCase().includes(q)).slice(0, 300);
       objList.replaceChildren(...shown.map((o) => h('button', { type: 'button', class: 'schema-item', onclick: () => showFields(o.name) },
@@ -534,9 +535,9 @@ export default {
           const pick = ['Id', 'Name', 'CreatedDate', 'LastModifiedDate'].filter((n) => fields.some((f) => f.name === n));
           textarea.value = `SELECT ${pick.join(', ')}\nFROM ${state.object}\nORDER BY ${pick.includes('LastModifiedDate') ? 'LastModifiedDate DESC' : 'Id'}\nLIMIT 100`;
           textarea.focus();
-        } }, icon('plus', 14), 'Bu nesne için sorgu oluştur'),
+        } }, icon('plus', 14), t('Bu nesne için sorgu oluştur')),
         ...shown.map((f) => h('button', {
-          type: 'button', class: 'schema-item', title: 'Sorguya ekle',
+          type: 'button', class: 'schema-item', title: t('Sorguya ekle'),
           onclick: () => insert(f.relationshipName && f.type === 'reference' ? `${f.relationshipName}.Name` : f.name),
         },
         h('span', { class: 'row-between' }, h('span', {}, f.label), pill(f.type === 'reference' ? `→ ${f.referenceTo?.[0] ?? ''}` : f.type)),
@@ -551,18 +552,18 @@ export default {
       runBtn.disabled = true;
       exportBar.hidden = true;
       meta.replaceChildren();
-      const progress = h('span', {}, 'Çalışıyor…');
+      const progress = h('span', {}, t('Çalışıyor…'));
       results.replaceChildren(h('div', { class: 'loading' }, h('span', { class: 'spinner' }), progress));
       const t0 = performance.now();
       try {
         const records = await ctx.client.query(soql, {
           tooling: state.tooling,
           all: state.all,
-          onPage: (n, total) => { progress.textContent = `${n.toLocaleString('tr-TR')} / ${total.toLocaleString('tr-TR')} kayıt alındı…`; },
+          onPage: (n, total) => { progress.textContent = t('{n} / {total} kayıt alındı…', { n: n.toLocaleString(locale()), total: total.toLocaleString(locale()) }); },
         });
         saveHistory({ soql, tooling: state.tooling });
         state.table = toTable(records);
-        meta.replaceChildren(pill(`${records.length.toLocaleString('tr-TR')} kayıt`, 'info'), h('span', { class: 'muted' }, `${Math.round(performance.now() - t0)} ms`));
+        meta.replaceChildren(pill(t('{n} kayıt', { n: records.length.toLocaleString(locale()) }), 'info'), h('span', { class: 'muted' }, `${Math.round(performance.now() - t0)} ms`));
         exportBar.hidden = !records.length;
         renderTable();
       } catch (err) {
@@ -578,19 +579,19 @@ export default {
       const soql = textarea.value.trim();
       if (!soql) return;
       if (state.tooling) {
-        toast('Sorgu planı yalnızca SOQL (veri) sorgularında kullanılabilir', 'error');
+        toast(t('Sorgu planı yalnızca SOQL (veri) sorgularında kullanılabilir'), 'error');
         return;
       }
       planBtn.disabled = true;
       state.table = null;
       exportBar.hidden = true;
       meta.replaceChildren();
-      results.replaceChildren(loading('Sorgu planı alınıyor…'));
+      results.replaceChildren(loading(t('Sorgu planı alınıyor…')));
       try {
         const rows = formatPlans(await ctx.client.explain(soql));
         const sum = planSummary(rows);
         const notes = planNotes(rows);
-        meta.replaceChildren(pill('Sorgu planı', 'info'), h('span', { class: 'muted' }, `${rows.length} plan`));
+        meta.replaceChildren(pill(t('Sorgu planı'), 'info'), h('span', { class: 'muted' }, t('{n} plan', { n: rows.length })));
         results.replaceChildren(h('div', { class: 'qp' },
           h('div', { class: `qp-summary ${sum.tone}` }, icon(sum.tone === 'ok' ? 'check' : 'alert', 18),
             h('div', {}, h('strong', {}, sum.title), h('p', {}, sum.text))),
@@ -598,20 +599,20 @@ export default {
             rows, pageSize: 50,
             rowClass: (r) => (r.chosen ? 'qp-chosen' : ''),
             columns: [
-              { key: 'operation', label: 'Önde gelen işlem', value: (r) => r.operationLabel, render: (r) => h('div', { class: 'cell-2' },
-                h('span', {}, r.operationLabel, r.chosen ? h('small', { class: 'qp-used' }, ' · kullanılan') : ''), h('small', { class: 'mono muted' }, r.operation)) },
-              { key: 'cost', label: 'Göreli maliyet', num: true, render: (r) => h('span', { class: `qp-cost ${r.verdict.tone}` }, r.costText) },
-              { key: 'verdict', label: 'Değerlendirme', value: (r) => r.verdict.label, render: (r) => pill(r.verdict.label, r.verdict.tone) },
-              { key: 'cardinality', label: 'Kardinalite', num: true, render: (r) => (Number.isFinite(r.cardinality) ? r.cardinality.toLocaleString('tr-TR') : '—') },
-              { key: 'sObjectCardinality', label: 'sObject kardinalitesi', num: true, render: (r) => (Number.isFinite(r.sObjectCardinality) ? r.sObjectCardinality.toLocaleString('tr-TR') : '—') },
-              { key: 'sobject', label: 'Nesne', render: (r) => h('span', { class: 'mono' }, r.sobject) },
-              { key: 'fields', label: 'Index alanları', value: (r) => r.fields.join(', '), render: (r) => (r.fields.length ? h('span', { class: 'mono' }, r.fields.join(', ')) : '') },
+              { key: 'operation', label: t('Önde gelen işlem'), value: (r) => r.operationLabel, render: (r) => h('div', { class: 'cell-2' },
+                h('span', {}, r.operationLabel, r.chosen ? h('small', { class: 'qp-used' }, t(' · kullanılan')) : ''), h('small', { class: 'mono muted' }, r.operation)) },
+              { key: 'cost', label: t('Göreli maliyet'), num: true, render: (r) => h('span', { class: `qp-cost ${r.verdict.tone}` }, r.costText) },
+              { key: 'verdict', label: t('Değerlendirme'), value: (r) => r.verdict.label, render: (r) => pill(r.verdict.label, r.verdict.tone) },
+              { key: 'cardinality', label: t('Kardinalite'), num: true, render: (r) => (Number.isFinite(r.cardinality) ? r.cardinality.toLocaleString(locale()) : '—') },
+              { key: 'sObjectCardinality', label: t('sObject kardinalitesi'), num: true, render: (r) => (Number.isFinite(r.sObjectCardinality) ? r.sObjectCardinality.toLocaleString(locale()) : '—') },
+              { key: 'sobject', label: t('Nesne'), render: (r) => h('span', { class: 'mono' }, r.sobject) },
+              { key: 'fields', label: t('Index alanları'), value: (r) => r.fields.join(', '), render: (r) => (r.fields.length ? h('span', { class: 'mono' }, r.fields.join(', ')) : '') },
             ],
           }) : '',
-          notes.length ? h('div', { class: 'qp-notes' }, h('h4', {}, 'Salesforce notları'),
+          notes.length ? h('div', { class: 'qp-notes' }, h('h4', {}, t('Salesforce notları')),
             h('ul', {}, notes.map((n) => h('li', {}, h('span', {}, n.description),
               n.fields.length || n.table ? h('small', { class: 'mono muted' }, ` — ${[n.table, n.fields.join(', ')].filter(Boolean).join(': ')}`) : '')))) : '',
-          h('ul', { class: 'qp-help muted small' }, PLAN_HELP.map((t) => h('li', {}, t)))));
+          h('ul', { class: 'qp-help muted small' }, PLAN_HELP.map((line) => h('li', {}, t(line))))));
       } catch (err) {
         results.replaceChildren(h('div', { class: 'card-pad' }, errorBox(err)));
       } finally {
@@ -630,7 +631,7 @@ export default {
       const { columns } = state.table;
       const rows = filteredRows();
       if (!rows.length) {
-        results.replaceChildren(emptyState('search', state.filter ? 'Eşleşen satır yok' : 'Kayıt bulunamadı', state.filter ? 'Arama terimini değiştirin.' : 'Sorgu boş sonuç döndürdü.'));
+        results.replaceChildren(emptyState('search', state.filter ? t('Eşleşen satır yok') : t('Kayıt bulunamadı'), state.filter ? t('Arama terimini değiştirin.') : t('Sorgu boş sonuç döndürdü.')));
         return;
       }
       results.replaceChildren(dataTable({
@@ -642,7 +643,7 @@ export default {
           value: (r) => r[c],
           render: (r) => {
             const v = r[c];
-            if (v && typeof v === 'object' && v.subquery) return pill(`${v.totalSize} kayıt`);
+            if (v && typeof v === 'object' && v.subquery) return pill(t('{n} kayıt', { n: v.totalSize }));
             if (looksLikeId(v) && !state.tooling) return h('a', { class: 'idlink', href: `#/record?id=${v}` }, v);
             if (typeof v === 'boolean') return v ? '✓' : '✗';
             return cellText(v);
@@ -654,10 +655,10 @@ export default {
     async function exportAs(kind) {
       const { columns } = state.table;
       const rows = filteredRows();
-      if (kind === 'tsv') return copyText(toDelimited(columns, rows, '\t'), 'Excel için kopyalandı');
+      if (kind === 'tsv') return copyText(toDelimited(columns, rows, '\t'), t('Excel için kopyalandı'));
       const csv = toDelimited(columns, rows, ',');
-      if (kind === 'csv') return copyText(csv, 'CSV kopyalandı');
-      downloadText(`${fromObject(textarea.value) ?? 'sorgu'}.csv`, csv);
+      if (kind === 'csv') return copyText(csv, t('CSV kopyalandı'));
+      downloadText(`${fromObject(textarea.value) ?? t('sorgu')}.csv`, csv);
     }
 
     loadObjects();

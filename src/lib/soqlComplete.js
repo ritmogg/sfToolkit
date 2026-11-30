@@ -1,8 +1,10 @@
 // SOQL autocomplete: context detection at the caret and suggestion ranking.
 // Pure logic (no DOM, no API): the query module resolves describes and renders the popup.
 
+import { t } from '../i18n/index.js';
+
 // Turkish-safe case folding (same as content/panelData.fold).
-export const fold = (s) => String(s ?? '').toLocaleLowerCase('tr').replace(/ı/g, 'i');
+export const fold = (s) => String(s ?? '').toLocaleLowerCase('tr').replace(/ı/g, 'i'); // i18n-ignore
 
 export const CLAUSE_KEYWORDS = ['SELECT', 'FROM', 'WHERE', 'WITH', 'GROUP BY', 'HAVING', 'ORDER BY', 'LIMIT', 'OFFSET', 'FOR', 'USING SCOPE'];
 export const WHERE_KEYWORDS = ['AND', 'OR', 'NOT', 'IN', 'NOT IN', 'LIKE', 'INCLUDES', 'EXCLUDES', 'NULL', 'TRUE', 'FALSE'];
@@ -191,7 +193,7 @@ export function fieldCandidates(describe, { clause = 'select', subquery = false 
   }
   if (clause === 'select' && !subquery) {
     for (const r of describe?.childRelationships ?? []) {
-      if (r.relationshipName) out.push({ value: r.relationshipName, label: `${r.childSObject} (alt sorgu)`, type: 'alt sorgu', kind: 'child', insert: `(SELECT Id FROM ${r.relationshipName})` });
+      if (r.relationshipName) out.push({ value: r.relationshipName, label: t('{name} (alt sorgu)', { name: r.childSObject }), type: t('alt sorgu'), kind: 'child', insert: `(SELECT Id FROM ${r.relationshipName})` });
     }
   }
   return out;

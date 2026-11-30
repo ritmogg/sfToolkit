@@ -10,6 +10,7 @@ import {
   userFindings, recordApiSnapshot, apiTrend, dayKey, NEVER_LOGGED_IN_QUERY, FROZEN_QUERY,
 } from '../src/lib/health.js';
 import { limitRows } from '../src/lib/records.js';
+import { setLang } from '../src/i18n/index.js';
 
 const NOW = new Date('2026-11-23T12:00:00Z');
 
@@ -42,6 +43,24 @@ test('describeCron: month days, L/W/#, months and years', () => {
   assert.equal(describeCron('0 0 12 25 12 ? 2026'), 'Her yıl 25 Aralık 12:00 (yalnızca 2026)');
   assert.equal(describeCron('0 0 * * * ?'), 'Her saat başı');
   assert.equal(describeCron('30 5 4 * * ?'), 'Her gün 04:05:30');
+});
+
+test('describeCron / durations in English', () => {
+  setLang('en');
+  try {
+    assert.equal(describeCron('0 0 2 * * ?'), 'Every day at 02:00');
+    assert.equal(describeCron('0 0 * ? * MON-FRI'), 'Weekdays, every hour on the hour');
+    assert.equal(describeCron('0 0 3 1,15 * ?'), 'Every month on the 1st and 15th at 03:00');
+    assert.equal(describeCron('0 0 10 ? * 2#1'), 'The 1st Monday of every month at 10:00');
+    assert.equal(describeCron('0 0 6 ? 1,7 MON'), 'Every Monday in January and July at 06:00');
+    assert.equal(describeCron('0 0 12 25 12 ? 2026'), 'Every year on December 25 at 12:00 (only in 2026)');
+    assert.equal(describeCron('0 0/15 * * * ?'), 'Every 15 minutes');
+    assert.equal(relativeTime('2026-11-23T15:05:00Z', NOW), 'in 3 h 5 min');
+    assert.equal(expiryText(-3), 'expired 3 days ago');
+    assert.equal(cronJobTypeLabel('P'), 'System / other (P)');
+  } finally {
+    setLang('tr');
+  }
 });
 
 test('describeCron: invalid or unsupported → null', () => {

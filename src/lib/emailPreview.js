@@ -5,6 +5,8 @@
 // templates use {{{Recipient.X}}} / {{{RelatedTo.X}}} / {{{Sender.X}}} / {{{Organization.X}}}.
 // Visualforce templates are rendered by the server and are never filled here.
 
+import { t, tk, locale } from '../i18n/index.js';
+
 export const TEMPLATE_LIST_SOQL = `SELECT Id, Name, DeveloperName, NamespacePrefix, TemplateType, UiType, Subject, RelatedEntityType,
 FolderName, IsActive, LastModifiedDate FROM EmailTemplate ORDER BY Name LIMIT 2000`;
 
@@ -23,11 +25,12 @@ export function toTemplateItem(rec) {
   };
 }
 
-export const TYPE_LABEL = { text: 'Metin', html: 'HTML (antetli)', custom: 'Özel HTML', visualforce: 'Visualforce' };
+export const TYPE_LABEL = { text: tk('Metin'), html: tk('HTML (antetli)'), custom: tk('Özel HTML'), visualforce: 'Visualforce' };
 
-export function templateKind(t) {
-  if (!t) return '';
-  return `${t.UiType === 'SFX' || t.lightning ? 'Lightning' : 'Classic'} · ${TYPE_LABEL[t.TemplateType ?? t.type] ?? (t.TemplateType ?? t.type ?? '')}`;
+export function templateKind(tpl) {
+  if (!tpl) return '';
+  const type = tpl.TemplateType ?? tpl.type;
+  return `${tpl.UiType === 'SFX' || tpl.lightning ? 'Lightning' : 'Classic'} · ${TYPE_LABEL[type] ? t(TYPE_LABEL[type]) : (type ?? '')}`;
 }
 
 const TOKEN_RE = /\{\{\{\s*([^{}]*?)\s*\}\}\}|\{!\s*([^{}]*?)\s*\}/g;
@@ -65,7 +68,7 @@ export function parseMergeFields(text) {
 /** Unique tokens (by syntax + expression) across several texts. */
 export function uniqueTokens(...texts) {
   const map = new Map();
-  for (const t of texts) for (const tok of parseMergeFields(t)) if (!map.has(tok.key)) map.set(tok.key, tok);
+  for (const txt of texts) for (const tok of parseMergeFields(txt)) if (!map.has(tok.key)) map.set(tok.key, tok);
   return [...map.values()];
 }
 
@@ -73,7 +76,7 @@ const lc = (s) => String(s ?? '').toLowerCase();
 
 /** Reference field on `describe` that points to `target` (prefers the standard <Target>Id field). */
 export function relationTo(describe, target) {
-  const refs = (describe?.fields ?? []).filter((f) => f.type === 'reference' && f.relationshipName && (f.referenceTo ?? []).some((t) => lc(t) === lc(target)));
+  const refs = (describe?.fields ?? []).filter((f) => f.type === 'reference' && f.relationshipName && (f.referenceTo ?? []).some((ref) => lc(ref) === lc(target)));
   if (!refs.length) return null;
   const pick = refs.find((f) => lc(f.name) === `${lc(target)}id`) ?? refs.find((f) => (f.referenceTo ?? []).length === 1) ?? refs[0];
   return pick.relationshipName;
@@ -167,8 +170,8 @@ export function resolvePath(sobject, path, getDescribe) {
     const targets = rel.referenceTo ?? [];
     if (isLast) {
       // {!Case.Account} → the related record's name
-      const t = targets.length === 1 ? lc(targets[0]) : '';
-      if (targets.length === 1 && NO_NAME.has(t)) {
+      const tgt = targets.length === 1 ? lc(targets[0]) : '';
+      if (targets.length === 1 && NO_NAME.has(tgt)) {
         soql.pop();
         soql.push(rel.name);
         return { ok: true, soql: soql.join('.'), type: 'reference' };
@@ -194,20 +197,22 @@ export function resolvePath(sobject, path, getDescribe) {
 }
 
 export const REASON_LABEL = {
-  formula: 'Formül ifadesi; önizlemede hesaplanmaz',
-  global: 'Global değişken ($…); önizlemede desteklenmez',
-  invalid: 'Geçersiz birleştirme alanı',
-  norecord: 'Kayıt seçilmedi',
-  norecipient: 'Alıcı yok (alıcı Id\'si girin ya da Contact/Lead kaydı seçin)',
-  unknownroot: 'Bilinmeyen kaynak',
-  unrelated: 'Seçilen kayıtla ilişkisi yok',
-  noobject: 'Nesne bulunamadı ya da erişim yok',
-  nofield: 'Alan bulunamadı',
-  polymorphic: 'Çok tipli lookup; yalnızca Name/Id okunabilir',
-  toodeep: 'İlişki zinciri çok derin',
-  noaccess: 'Kayıt okunamadı',
-  empty: 'Kayıtta boş',
+  formula: tk('Formül ifadesi; önizlemede hesaplanmaz'),
+  global: tk('Global değişken ($…); önizlemede desteklenmez'),
+  invalid: tk('Geçersiz birleştirme alanı'),
+  norecord: tk('Kayıt seçilmedi'),
+  norecipient: tk('Alıcı yok (alıcı Id\'si girin ya da Contact/Lead kaydı seçin)'),
+  unknownroot: tk('Bilinmeyen kaynak'),
+  unrelated: tk('Seçilen kayıtla ilişkisi yok'),
+  noobject: tk('Nesne bulunamadı ya da erişim yok'),
+  nofield: tk('Alan bulunamadı'),
+  polymorphic: tk('Çok tipli lookup; yalnızca Name/Id okunabilir'),
+  toodeep: tk('İlişki zinciri çok derin'),
+  noaccess: tk('Kayıt okunamadı'),
+  empty: tk('Kayıtta boş'),
 };
+/** Display text for an unresolved/empty reason in the current language. */
+export const reasonLabel = (reason) => (REASON_LABEL[reason] ? t(REASON_LABEL[reason]) : reason ?? '');
 
 /** SOQL statements (chunked) reading `fields` of one record. */
 export function recordQueries(sobject, id, fields, chunk = 80) {
@@ -233,19 +238,19 @@ export function getPath(row, soqlPath) {
   return v === undefined ? null : v;
 }
 
-/** Display text for a merged value (Turkish locale for numbers/dates). */
+/** Display text for a merged value (UI language locale for numbers/dates). */
 export function formatMergeValue(v, type) {
   if (v === null || v === undefined || v === '') return '';
   if (type === 'boolean') return v ? 'true' : 'false';
   if (type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
-    const [y, m, d] = v.split('-');
-    return `${d}.${m}.${y}`;
+    const [y, m, d] = v.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(locale(), { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' });
   }
   if (type === 'datetime') {
-    const t = Date.parse(v);
-    return Number.isFinite(t) ? new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : String(v);
+    const ms = Date.parse(v);
+    return Number.isFinite(ms) ? new Date(ms).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' }) : String(v);
   }
-  if (['currency', 'double', 'percent', 'int', 'long'].includes(type) && typeof v === 'number') return v.toLocaleString('tr-TR');
+  if (['currency', 'double', 'percent', 'int', 'long'].includes(type) && typeof v === 'number') return v.toLocaleString(locale());
   if (typeof v === 'object') {
     if ('street' in v || 'city' in v) return [v.street, [v.postalCode, v.city].filter(Boolean).join(' '), v.state, v.country].filter(Boolean).join(', ');
     return JSON.stringify(v);
@@ -325,7 +330,7 @@ export function fillHtml(html, values, { highlight = true } = {}) {
     if (v.status === 'ok') {
       out += inTag ? escapeHtml(v.value) : escapeHtml(v.value).replace(/\r?\n/g, '<br>');
     } else if (highlight && !inTag) {
-      out += `<mark class="${v.status === 'empty' ? 'sft-empty' : 'sft-miss'}" title="${escapeHtml(REASON_LABEL[v.reason] ?? '')}">${escapeHtml(tok.raw)}</mark>`;
+      out += `<mark class="${v.status === 'empty' ? 'sft-empty' : 'sft-miss'}" title="${escapeHtml(v.reason ? reasonLabel(v.reason) : '')}">${escapeHtml(tok.raw)}</mark>`;
     }
   }
   return out + s.slice(pos);

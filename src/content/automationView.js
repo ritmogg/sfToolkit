@@ -5,6 +5,7 @@
 import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { EVENTS, EVENT_LABELS, TYPE_LABELS, SOURCE_LABELS, STEP_SOURCE, buildPlan, planCount, loadAutomation, apiRunner } from '../lib/automation.js';
+import { t } from '../i18n/index.js';
 
 const CSS = `
 .au-plan { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; counter-reset: au; }
@@ -91,8 +92,8 @@ export function renderPlan(plan, { linkProps, compact = false, warnings = [] } =
       h('div', { class: 'au-step-head' },
         h('span', { class: 'au-step-title' }, s.title),
         items.length && s.id !== 'escalation' ? h('span', { class: 'au-count' }, String(items.length)) : '',
-        empty && !s.unavailable ? h('span', { class: 'au-none' }, '— bu nesnede yok') : '',
-        s.hidden ? h('span', { class: 'au-more' }, `+${s.hidden} pasif gizli`) : ''),
+        empty && !s.unavailable ? h('span', { class: 'au-none' }, t('— bu nesnede yok')) : '',
+        s.hidden ? h('span', { class: 'au-more' }, t('+{n} pasif gizli', { n: s.hidden })) : ''),
       s.note ? h('p', { class: 'au-note' }, s.note) : '',
       items.length ? h('ul', { class: 'au-items' }, items.map((i) => itemRow(i, linkProps))) : '',
       s.unavailable ? unavailableLine(reason(s)) : '');
@@ -101,30 +102,30 @@ export function renderPlan(plan, { linkProps, compact = false, warnings = [] } =
 
 function unavailableLine(w) {
   if (w?.toolingOnly) return h('div', { class: 'au-none au-tooling' }, w.message);
-  return h('div', { class: 'au-warn-line' }, 'Bu kaynak okunamadı', w?.message ? `: ${w.message}` : '.');
+  return h('div', { class: 'au-warn-line' }, w?.message ? t('Bu kaynak okunamadı: {message}', { message: w.message }) : t('Bu kaynak okunamadı.'));
 }
 
 function itemRow(i, linkProps) {
   return h('li', { class: `au-item${i.active === false ? ' off' : ''}` },
     h('div', { class: 'au-item-line' },
-      h('span', { class: `au-badge t-${i.type}` }, TYPE_LABELS[i.type] ?? i.type),
+      h('span', { class: `au-badge t-${i.type}` }, TYPE_LABELS[i.type] ? t(TYPE_LABELS[i.type]) : i.type),
       i.order != null ? h('span', { class: 'au-tag order', title: 'Trigger Order' }, `#${i.order}`) : '',
       h('span', { class: 'au-name', title: i.apiName ?? i.name }, i.name),
-      i.active === false ? h('span', { class: 'au-tag off' }, 'Pasif') : '',
-      i.active === null && i.type === 'workflow' ? h('span', { class: 'au-tag', title: 'Metadata okunamadı' }, 'durum ?') : '',
-      i.managed ? h('span', { class: 'au-tag', title: 'Yönetilen paket' }, 'Paket') : '',
-      i.onlyWhenChanged ? h('span', { class: 'au-tag', title: 'Yalnızca kayıt kriteri yeni sağladığında' }, 'değişince') : '',
+      i.active === false ? h('span', { class: 'au-tag off' }, t('Pasif')) : '',
+      i.active === null && i.type === 'workflow' ? h('span', { class: 'au-tag', title: t('Metadata okunamadı') }, t('durum ?')) : '',
+      i.managed ? h('span', { class: 'au-tag', title: t('Yönetilen paket') }, t('Paket')) : '',
+      i.onlyWhenChanged ? h('span', { class: 'au-tag', title: t('Yalnızca kayıt kriteri yeni sağladığında') }, t('değişince')) : '',
       linkProps && i.links?.length ? h('span', { class: 'au-links' }, i.links.map((l) => h('a', linkProps(l), icon('external', 11), l.label))) : ''),
     i.detail ? h('div', { class: 'au-detail' }, i.detail) : '',
-    i.criteria ? h('div', { class: 'au-crit', title: 'Giriş kriteri' }, i.criteria) : '');
+    i.criteria ? h('div', { class: 'au-crit', title: t('Giriş kriteri') }, i.criteria) : '');
 }
 
 export function warningsBox(all) {
   const warnings = (all ?? []).filter((w) => !w.toolingOnly);
   if (!warnings.length) return '';
   return h('div', { class: 'au-warnings', role: 'status' }, icon('alert', 15),
-    h('div', {}, h('strong', {}, 'Bazı kaynaklar okunamadı'),
-      h('ul', {}, warnings.map((w) => h('li', {}, h('b', {}, SOURCE_LABELS[w.source] ?? w.source), ': ', w.message)))));
+    h('div', {}, h('strong', {}, t('Bazı kaynaklar okunamadı')),
+      h('ul', {}, warnings.map((w) => h('li', {}, h('b', {}, SOURCE_LABELS[w.source] ? t(SOURCE_LABELS[w.source]) : w.source), ': ', w.message)))));
 }
 
 /**
@@ -139,30 +140,30 @@ export function automationView(container, { api, openApp, sobject, event = 'upda
   const state = { event, showInactive: false, data: null };
   const body = h('div', {});
   const sum = h('span', { class: 'au-sum' });
-  const seg = h('div', { class: 'au-seg', role: 'group', 'aria-label': 'Olay' });
+  const seg = h('div', { class: 'au-seg', role: 'group', 'aria-label': t('Olay') });
   const renderSeg = () => seg.replaceChildren(...EVENTS.map((ev) => h('button', {
     type: 'button', 'aria-pressed': String(ev === state.event), onclick: () => { state.event = ev; renderSeg(); render(); },
-  }, EVENT_LABELS[ev])));
+  }, t(EVENT_LABELS[ev]))));
   renderSeg();
   const inactive = h('input', { type: 'checkbox', onchange: (e) => { state.showInactive = e.target.checked; render(); } });
   container.replaceChildren(h('div', { class: 'au-pview' },
-    h('div', { class: 'au-pbar' }, seg, h('label', { class: 'au-check' }, inactive, 'Pasifler'),
-      h('a', { class: 'au-check', href: '#', title: 'Tam ekranda aç (validation ve workflow rule\'lar dahil)', onclick: (e) => { e.preventDefault(); openApp('automation', { obj: sobject, event: state.event }); } },
-        icon('external', 12), 'Tam ekran')),
+    h('div', { class: 'au-pbar' }, seg, h('label', { class: 'au-check' }, inactive, t('Pasifler')),
+      h('a', { class: 'au-check', href: '#', title: t('Tam ekranda aç (validation ve workflow rule\'lar dahil)'), onclick: (e) => { e.preventDefault(); openApp('automation', { obj: sobject, event: state.event }); } },
+        icon('external', 12), t('Tam ekran'))),
     sum, body));
 
   const linkProps = (l) => (l.route
-    ? { href: '#', title: 'SF Toolkit\'te aç', onclick: (e) => { e.preventDefault(); openApp(l.route, l.params ?? {}); } }
-    : { href: origin + l.setup, target: '_blank', rel: 'noopener', title: 'Salesforce\'ta aç' });
+    ? { href: '#', title: t('SF Toolkit\'te aç'), onclick: (e) => { e.preventDefault(); openApp(l.route, l.params ?? {}); } }
+    : { href: origin + l.setup, target: '_blank', rel: 'noopener', title: t('Salesforce\'ta aç') });
 
   function render() {
     if (!state.data) return;
     const plan = buildPlan(sobject, state.event, state.data.sources, { showInactive: state.showInactive, showSystem: false });
-    sum.textContent = `${sobject} · ${EVENT_LABELS[state.event]}: ${planCount(plan)} otomasyon, çalışma sırasıyla`;
+    sum.textContent = t('{obj} · {event}: {n} otomasyon, çalışma sırasıyla', { obj: sobject, event: t(EVENT_LABELS[state.event]), n: planCount(plan) });
     body.replaceChildren(warningsBox(state.data.warnings), renderPlan(plan, { linkProps, compact: true, warnings: state.data.warnings }));
   }
 
-  body.replaceChildren(h('div', { class: 'au-sum' }, 'Yükleniyor…'));
+  body.replaceChildren(h('div', { class: 'au-sum' }, t('Yükleniyor…')));
   loadAutomation(apiRunner(api, { tooling: true }), sobject).then((data) => {
     state.data = data;
     render();

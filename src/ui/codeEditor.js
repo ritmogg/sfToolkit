@@ -1,6 +1,7 @@
 // Lightweight formula editor: a transparent <textarea> over a highlighted <pre>,
 // with line numbers, bracket matching, auto-indent and auto-closing pairs.
 import { h } from './dom.js';
+import { t } from '../i18n/index.js';
 import { tokenize, matchParen, lint } from '../lib/formula.js';
 
 const PAIRS = { '(': ')', '"': '"', "'": "'" };
@@ -12,7 +13,7 @@ const INDENT = '    ';
 export function createCodeEditor({ value = '', readOnly = false, onChange, onSave, onFormat, onCursor } = {}) {
   const gutter = h('div', { class: 'ce-gutter', 'aria-hidden': 'true' });
   const pre = h('pre', { class: 'ce-highlight', 'aria-hidden': 'true' });
-  const ta = h('textarea', { class: 'ce-input', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', wrap: 'off', readOnly, 'aria-label': 'Formül' });
+  const ta = h('textarea', { class: 'ce-input', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', wrap: 'off', readOnly, 'aria-label': t('Formül') });
   const el = h('div', { class: `code-editor${readOnly ? ' readonly' : ''}` }, gutter, h('div', { class: 'ce-scroll' }, pre, ta));
   ta.value = value;
 

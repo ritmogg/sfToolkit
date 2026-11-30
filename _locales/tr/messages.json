@@ -1,0 +1,17 @@
+{
+  "extDescription": {
+    "message": "Salesforce araç seti: SOQL, kayıt detayı, Flow versiyon farkları, yetki ve org karşılaştırma, change set yardımcısı, kullanıcı olarak giriş, sayfada alan API adları."
+  },
+  "cmd_open_palette": {
+    "message": "Hızlı arama: Setup sayfaları, nesneler, flow'lar, Apex…"
+  },
+  "cmd_toggle_panel": {
+    "message": "Salesforce sayfasında yan paneli aç / kapat"
+  },
+  "cmd_show_shortcuts": {
+    "message": "Klavye kısayollarını göster"
+  },
+  "cmd_open_app": {
+    "message": "SF Toolkit uygulamasını aç"
+  }
+}

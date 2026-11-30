@@ -698,3 +698,12 @@ textarea.imp-paste.drag { border-color: var(--brand); background: var(--brand-so
 .imp-sample { display: inline-block; max-width: 360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .imp-err { color: var(--del); }
 .longtext, table.history-grid td { overflow-wrap: anywhere; }
+
+/* ---------- Language picker ---------- */
+.appbar-tools { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lang-switcher { display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.lang-select {
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  border-radius: 999px; padding: 4px 8px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.lang-select:hover { border-color: var(--brand); }

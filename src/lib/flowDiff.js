@@ -1,105 +1,108 @@
 // Structural diff for Salesforce Flow metadata (Tooling API `Flow.Metadata` JSON).
 // Pure functions only — no chrome.* APIs — so it can be unit tested in Node.
 
+// Labels are Turkish source text marked with tk(); t() translates them when a diff is built.
+import { t, tk } from '../i18n/index.js';
+
 export const CATEGORY_LABELS = {
-  settings: 'Flow Ayarları',
-  element: 'Akış Elemanları',
-  resource: 'Kaynaklar',
+  settings: tk('Flow Ayarları'),
+  element: tk('Akış Elemanları'),
+  resource: tk('Kaynaklar'),
 };
 
 // Order here is the order groups appear in the UI.
 export const ELEMENT_TYPES = {
-  start: { label: 'Başlangıç', category: 'element' },
-  screens: { label: 'Ekran', category: 'element' },
-  decisions: { label: 'Karar', category: 'element' },
-  assignments: { label: 'Atama', category: 'element' },
-  loops: { label: 'Döngü', category: 'element' },
-  recordLookups: { label: 'Kayıt Getir', category: 'element' },
-  recordCreates: { label: 'Kayıt Oluştur', category: 'element' },
-  recordUpdates: { label: 'Kayıt Güncelle', category: 'element' },
-  recordDeletes: { label: 'Kayıt Sil', category: 'element' },
-  recordRollbacks: { label: 'Geri Al', category: 'element' },
-  actionCalls: { label: 'Aksiyon', category: 'element' },
-  apexPluginCalls: { label: 'Apex Eklentisi', category: 'element' },
-  subflows: { label: 'Alt Flow', category: 'element' },
-  waits: { label: 'Bekle', category: 'element' },
-  collectionProcessors: { label: 'Koleksiyon İşlemi', category: 'element' },
-  transforms: { label: 'Dönüştür', category: 'element' },
-  customErrors: { label: 'Özel Hata', category: 'element' },
-  orchestratedStages: { label: 'Orkestrasyon Aşaması', category: 'element' },
-  steps: { label: 'Adım', category: 'element' },
-  variables: { label: 'Değişken', category: 'resource' },
-  constants: { label: 'Sabit', category: 'resource' },
-  formulas: { label: 'Formül', category: 'resource' },
-  textTemplates: { label: 'Metin Şablonu', category: 'resource' },
-  choices: { label: 'Seçenek', category: 'resource' },
-  dynamicChoiceSets: { label: 'Dinamik Seçenek Kümesi', category: 'resource' },
-  stages: { label: 'Aşama', category: 'resource' },
+  start: { label: tk('Başlangıç'), category: 'element' },
+  screens: { label: tk('Ekran'), category: 'element' },
+  decisions: { label: tk('Karar'), category: 'element' },
+  assignments: { label: tk('Atama'), category: 'element' },
+  loops: { label: tk('Döngü'), category: 'element' },
+  recordLookups: { label: tk('Kayıt Getir'), category: 'element' },
+  recordCreates: { label: tk('Kayıt Oluştur'), category: 'element' },
+  recordUpdates: { label: tk('Kayıt Güncelle'), category: 'element' },
+  recordDeletes: { label: tk('Kayıt Sil'), category: 'element' },
+  recordRollbacks: { label: tk('Geri Al'), category: 'element' },
+  actionCalls: { label: tk('Aksiyon'), category: 'element' },
+  apexPluginCalls: { label: tk('Apex Eklentisi'), category: 'element' },
+  subflows: { label: tk('Alt Flow'), category: 'element' },
+  waits: { label: tk('Bekle'), category: 'element' },
+  collectionProcessors: { label: tk('Koleksiyon İşlemi'), category: 'element' },
+  transforms: { label: tk('Dönüştür'), category: 'element' },
+  customErrors: { label: tk('Özel Hata'), category: 'element' },
+  orchestratedStages: { label: tk('Orkestrasyon Aşaması'), category: 'element' },
+  steps: { label: tk('Adım'), category: 'element' },
+  variables: { label: tk('Değişken'), category: 'resource' },
+  constants: { label: tk('Sabit'), category: 'resource' },
+  formulas: { label: tk('Formül'), category: 'resource' },
+  textTemplates: { label: tk('Metin Şablonu'), category: 'resource' },
+  choices: { label: tk('Seçenek'), category: 'resource' },
+  dynamicChoiceSets: { label: tk('Dinamik Seçenek Kümesi'), category: 'resource' },
+  stages: { label: tk('Aşama'), category: 'resource' },
 };
 
 export const PROP_LABELS = {
-  name: 'API Adı',
-  label: 'Etiket',
-  description: 'Açıklama',
-  connector: 'Bağlantı',
-  defaultConnector: 'Varsayılan Bağlantı',
-  defaultConnectorLabel: 'Varsayılan Yol Etiketi',
-  faultConnector: 'Hata Bağlantısı',
-  nextValueConnector: 'Sonraki Öğe Bağlantısı',
-  noMoreValuesConnector: 'Döngü Sonu Bağlantısı',
-  rules: 'Sonuçlar',
-  conditions: 'Koşullar',
-  conditionLogic: 'Koşul Mantığı',
-  leftValueReference: 'Kaynak',
-  operator: 'Operatör',
-  rightValue: 'Değer',
-  value: 'Değer',
-  assignmentItems: 'Atamalar',
-  assignToReference: 'Hedef Değişken',
-  inputAssignments: 'Alan Atamaları',
-  outputAssignments: 'Çıkış Atamaları',
-  field: 'Alan',
-  filters: 'Filtreler',
-  filterLogic: 'Filtre Mantığı',
-  object: 'Nesne',
-  queriedFields: 'Getirilen Alanlar',
-  inputReference: 'Giriş Kaydı',
-  outputReference: 'Çıkış Değişkeni',
-  inputParameters: 'Giriş Parametreleri',
-  outputParameters: 'Çıkış Parametreleri',
-  actionName: 'Aksiyon Adı',
-  actionType: 'Aksiyon Tipi',
-  flowName: 'Alt Flow',
-  expression: 'Formül',
-  dataType: 'Veri Tipi',
-  objectType: 'Nesne Tipi',
-  isCollection: 'Koleksiyon',
-  isInput: 'Girdi',
-  isOutput: 'Çıktı',
-  text: 'Metin',
-  fields: 'Alanlar',
-  fieldText: 'Alan Metni',
-  fieldType: 'Alan Tipi',
-  isRequired: 'Zorunlu',
-  collectionReference: 'Koleksiyon',
-  iterationOrder: 'Döngü Sırası',
-  scheduledPaths: 'Zamanlanmış Yollar',
-  triggerType: 'Tetikleyici Tipi',
-  recordTriggerType: 'Kayıt Tetikleme',
-  processType: 'Flow Tipi',
-  runInMode: 'Çalışma Modu',
-  apiVersion: 'API Versiyonu',
-  interviewLabel: 'Görüşme Etiketi',
-  startElementReference: 'Başlangıç Elemanı',
-  processMetadataValues: 'Süreç Metadatası',
-  allowBack: 'Geri Butonu',
-  allowFinish: 'Bitir Butonu',
-  allowPause: 'Duraklat Butonu',
-  showFooter: 'Alt Bilgi',
-  showHeader: 'Üst Bilgi',
-  getFirstRecordOnly: 'Sadece İlk Kayıt',
-  storeOutputAutomatically: 'Çıktıyı Otomatik Sakla',
-  doesRequireRecordChangedToMeetCriteria: 'Sadece Kriter Yeni Sağlandığında',
+  name: tk('@flow:API Adı'),
+  label: tk('Etiket'),
+  description: tk('Açıklama'),
+  connector: tk('Bağlantı'),
+  defaultConnector: tk('Varsayılan Bağlantı'),
+  defaultConnectorLabel: tk('Varsayılan Yol Etiketi'),
+  faultConnector: tk('Hata Bağlantısı'),
+  nextValueConnector: tk('Sonraki Öğe Bağlantısı'),
+  noMoreValuesConnector: tk('Döngü Sonu Bağlantısı'),
+  rules: tk('Sonuçlar'),
+  conditions: tk('Koşullar'),
+  conditionLogic: tk('Koşul Mantığı'),
+  leftValueReference: tk('Kaynak'),
+  operator: tk('Operatör'),
+  rightValue: tk('Değer'),
+  value: tk('Değer'),
+  assignmentItems: tk('Atamalar'),
+  assignToReference: tk('Hedef Değişken'),
+  inputAssignments: tk('Alan Atamaları'),
+  outputAssignments: tk('Çıkış Atamaları'),
+  field: tk('Alan'),
+  filters: tk('Filtreler'),
+  filterLogic: tk('Filtre Mantığı'),
+  object: tk('Nesne'),
+  queriedFields: tk('Getirilen Alanlar'),
+  inputReference: tk('Giriş Kaydı'),
+  outputReference: tk('Çıkış Değişkeni'),
+  inputParameters: tk('Giriş Parametreleri'),
+  outputParameters: tk('Çıkış Parametreleri'),
+  actionName: tk('Aksiyon Adı'),
+  actionType: tk('Aksiyon Tipi'),
+  flowName: tk('Alt Flow'),
+  expression: tk('Formül'),
+  dataType: tk('Veri Tipi'),
+  objectType: tk('Nesne Tipi'),
+  isCollection: tk('Koleksiyon'),
+  isInput: tk('Girdi'),
+  isOutput: tk('Çıktı'),
+  text: tk('Metin'),
+  fields: tk('Alanlar'),
+  fieldText: tk('Alan Metni'),
+  fieldType: tk('Alan Tipi'),
+  isRequired: tk('Zorunlu'),
+  collectionReference: tk('Koleksiyon'),
+  iterationOrder: tk('Döngü Sırası'),
+  scheduledPaths: tk('Zamanlanmış Yollar'),
+  triggerType: tk('Tetikleyici Tipi'),
+  recordTriggerType: tk('Kayıt Tetikleme'),
+  processType: tk('Flow Tipi'),
+  runInMode: tk('Çalışma Modu'),
+  apiVersion: tk('API Versiyonu'),
+  interviewLabel: tk('Görüşme Etiketi'),
+  startElementReference: tk('Başlangıç Elemanı'),
+  processMetadataValues: tk('Süreç Metadatası'),
+  allowBack: tk('Geri Butonu'),
+  allowFinish: tk('Bitir Butonu'),
+  allowPause: tk('Duraklat Butonu'),
+  showFooter: tk('Alt Bilgi'),
+  showHeader: tk('Üst Bilgi'),
+  getFirstRecordOnly: tk('Sadece İlk Kayıt'),
+  storeOutputAutomatically: tk('Çıktıyı Otomatik Sakla'),
+  doesRequireRecordChangedToMeetCriteria: tk('Sadece Kriter Yeni Sağlandığında'),
 };
 
 // Keys that only reflect the canvas position, not behaviour.
@@ -162,7 +165,7 @@ function pickIdKey(arr) {
 }
 
 function propLabel(key) {
-  return PROP_LABELS[key] ?? key;
+  return PROP_LABELS[key] ? t(PROP_LABELS[key]) : key;
 }
 
 // Flattens a normalized value into Map<path, {path, label, value, connector}>.
@@ -226,7 +229,7 @@ function collectTypes(a, b) {
 function elementsByName(meta, type) {
   const v = meta[type];
   if (v === undefined) return new Map();
-  if (type === 'start') return new Map([['Start', { name: 'Start', label: 'Başlangıç', ...v }]]);
+  if (type === 'start') return new Map([['Start', { name: 'Start', label: t('Başlangıç'), ...v }]]);
   return new Map(v.map((el) => [el.name, el]));
 }
 
@@ -256,9 +259,9 @@ export function diffFlows(metaA, metaB, opts = {}) {
     summary.modified++;
     groups.push({
       type: 'settings',
-      label: CATEGORY_LABELS.settings,
+      label: t(CATEGORY_LABELS.settings),
       category: 'settings',
-      items: [{ name: 'Flow', label: 'Flow özellikleri', status: 'modified', changes: settingsChanges }],
+      items: [{ name: 'Flow', label: t('Flow özellikleri'), status: 'modified', changes: settingsChanges }],
     });
   }
 
@@ -280,7 +283,7 @@ export function diffFlows(metaA, metaB, opts = {}) {
     }
     if (items.length) {
       const meta = ELEMENT_TYPES[type] ?? { label: type, category: 'element' };
-      groups.push({ type, label: meta.label, category: meta.category, items });
+      groups.push({ type, label: t(meta.label), category: meta.category, items });
     }
   }
 

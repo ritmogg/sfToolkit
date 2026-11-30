@@ -5,26 +5,27 @@ import { COMPARE_TYPES, mergeInventory, countStatuses } from '../lib/orgCompare.
 import { diffValues, normalize } from '../lib/flowDiff.js';
 import { diffLines, withContext } from '../lib/textDiff.js';
 import { mapLimit } from '../lib/sfApi.js';
+import { t, tk } from '../i18n/index.js';
 
 const STATUS = {
-  pending: { label: 'Kontrol ediliyor', tone: '' },
-  same: { label: 'Aynı', tone: 'ok' },
-  different: { label: 'Farklı', tone: 'warn' },
-  onlyA: { label: 'Sadece A\'da', tone: 'danger' },
-  onlyB: { label: 'Sadece B\'de', tone: 'info' },
-  error: { label: 'Hata', tone: 'danger' },
+  pending: { label: tk('Kontrol ediliyor'), tone: '' },
+  same: { label: tk('Aynı'), tone: 'ok' },
+  different: { label: tk('Farklı'), tone: 'warn' },
+  onlyA: { label: tk('Sadece A\'da'), tone: 'danger' },
+  onlyB: { label: tk('Sadece B\'de'), tone: 'info' },
+  error: { label: tk('Hata'), tone: 'danger' },
 };
 
 export default {
   id: 'orgCompare',
-  title: 'Org Karşılaştırma',
+  title: tk('Org Karşılaştırma'),
   icon: 'compare',
-  description: 'İki org arasında Flow, Apex, Validation Rule, profil ve permission set farklarını bulun.',
+  description: tk('İki org arasında Flow, Apex, Validation Rule, profil ve permission set farklarını bulun.'),
   async mount(el, ctx) {
     const orgs = await ctx.loadOrgs();
     if (orgs.length < 2) {
-      el.append(h('div', { class: 'card' }, emptyState('compare', 'İkinci bir org gerekli',
-        'Karşılaştırma için bu tarayıcıda en az iki Salesforce org\'una giriş yapmış olmalısınız (ör. sandbox ve prod).')));
+      el.append(h('div', { class: 'card' }, emptyState('compare', t('İkinci bir org gerekli'),
+        t('Karşılaştırma için bu tarayıcıda en az iki Salesforce org\'una giriş yapmış olmalısınız (ör. sandbox ve prod).'))));
       return;
     }
     const p = ctx.params;
@@ -51,8 +52,8 @@ export default {
     el.append(h('div', { class: 'stack' }, h('div', { class: 'card' }, controls), results));
     renderControls();
     if (p.get('run') === '1') compare();
-    else results.replaceChildren(h('div', { class: 'card' }, emptyState('compare', 'Karşılaştırmaya hazır',
-      'İki org ve bir metadata tipi seçip "Karşılaştır"a basın.')));
+    else results.replaceChildren(h('div', { class: 'card' }, emptyState('compare', t('Karşılaştırmaya hazır'),
+      t('İki org ve bir metadata tipi seçip "Karşılaştır"a basın.'))));
 
     function renderControls() {
       const side = (key, letter) => h('div', { class: 'org-side' },
@@ -62,13 +63,13 @@ export default {
         h('div', { class: 'card-pad stack' },
           h('div', { class: 'org-pair' },
             side('a', 'A'),
-            button('', { iconName: 'swap', title: 'Org\'ların yerini değiştir', onClick: () => { [state.a, state.b] = [state.b, state.a]; renderControls(); } }),
+            button('', { iconName: 'swap', title: t('Org\'ların yerini değiştir'), onClick: () => { [state.a, state.b] = [state.b, state.a]; renderControls(); } }),
             side('b', 'B')),
           h('div', { class: 'row' },
-            segmented(Object.entries(COMPARE_TYPES).map(([value, t]) => ({ value, label: t.label })), state.type, (v) => { state.type = v; }),
+            segmented(Object.entries(COMPARE_TYPES).map(([value, ct]) => ({ value, label: t(ct.label) })), state.type, (v) => { state.type = v; }),
             h('span', { class: 'spacer' }),
-            button('Karşılaştır', { kind: 'primary', iconName: 'compare', onClick: () => compare(), disabled: state.a === state.b }))),
-        state.a === state.b ? h('p', { class: 'muted card-pad' }, 'İki farklı org seçin.') : '');
+            button(t('Karşılaştır'), { kind: 'primary', iconName: 'compare', onClick: () => compare(), disabled: state.a === state.b }))),
+        state.a === state.b ? h('p', { class: 'muted card-pad' }, t('İki farklı org seçin.')) : '');
     }
 
     async function compare() {
@@ -77,7 +78,7 @@ export default {
       const type = COMPARE_TYPES[state.type];
       const ca = ctx.clientFor(state.a);
       const cb = ctx.clientFor(state.b);
-      results.replaceChildren(h('div', { class: 'card' }, loading(`${type.label} listeleri iki org'dan alınıyor…`)));
+      results.replaceChildren(h('div', { class: 'card' }, loading(t('{type} listeleri iki org\'dan alınıyor…', { type: t(type.label) }))));
       try {
         const [la, lb] = await Promise.all([type.list(ca), type.list(cb)]);
         if (run !== state.run || !alive) return;
@@ -127,34 +128,34 @@ export default {
 
       const header = h('div', { class: 'stack' },
         h('div', { class: 'stats' },
-          filterBtn('changed', counts.different + counts.onlyA + counts.onlyB, 'Toplam fark', 'warn'),
-          filterBtn('different', counts.different, 'İçeriği farklı', 'warn'),
-          filterBtn('onlyA', counts.onlyA, 'Sadece A\'da var', 'danger'),
-          filterBtn('onlyB', counts.onlyB, 'Sadece B\'de var', 'info'),
-          filterBtn('same', counts.same, 'Aynı', 'ok')),
+          filterBtn('changed', counts.different + counts.onlyA + counts.onlyB, t('Toplam fark'), 'warn'),
+          filterBtn('different', counts.different, t('İçeriği farklı'), 'warn'),
+          filterBtn('onlyA', counts.onlyA, t('Sadece A\'da var'), 'danger'),
+          filterBtn('onlyB', counts.onlyB, t('Sadece B\'de var'), 'info'),
+          filterBtn('same', counts.same, t('Aynı'), 'ok')),
         counts.pending ? h('div', { class: 'row' },
           h('div', { class: 'progress grow' }, h('i', { style: `width:${(done / state.rows.length) * 100}%` })),
-          h('span', { class: 'muted small' }, `${done} / ${state.rows.length} içerik karşılaştırıldı`)) : null);
+          h('span', { class: 'muted small' }, t('{done} / {total} içerik karşılaştırıldı', { done, total: state.rows.length }))) : null);
 
       const tableHost = h('div', {}, rows.length ? dataTable({
         rows,
         onRowClick: openDetail,
         rowClass: (r) => `st-${r.status}`,
         columns: [
-          { key: 'label', label: type.label, render: (r) => h('div', { class: 'cell-2' }, h('strong', {}, r.label), r.key !== r.label ? h('small', { class: 'mono muted' }, r.key) : null) },
-          { key: 'status', label: 'Durum', value: (r) => STATUS[r.status].label,
-            render: (r) => (r.status === 'pending' ? h('span', { class: 'row small muted' }, h('span', { class: 'spinner sm' }), 'Kontrol') : pill(STATUS[r.status].label, STATUS[r.status].tone)) },
+          { key: 'label', label: t(type.label), render: (r) => h('div', { class: 'cell-2' }, h('strong', {}, r.label), r.key !== r.label ? h('small', { class: 'mono muted' }, r.key) : null) },
+          { key: 'status', label: t('Durum'), value: (r) => t(STATUS[r.status].label),
+            render: (r) => (r.status === 'pending' ? h('span', { class: 'row small muted' }, h('span', { class: 'spinner sm' }), t('Kontrol')) : pill(t(STATUS[r.status].label), STATUS[r.status].tone)) },
           { key: 'a', label: `A · ${orgLabel(state.a)}`, value: (r) => r.a?.modified, render: (r) => sideCell(r.a) },
           { key: 'b', label: `B · ${orgLabel(state.b)}`, value: (r) => r.b?.modified, render: (r) => sideCell(r.b) },
         ],
       }) : emptyState(state.filter === 'changed' && !counts.pending ? 'check' : 'search',
-        state.filter === 'changed' && !counts.pending && !state.q ? 'Fark yok' : 'Eşleşen kayıt yok',
-        state.filter === 'changed' && !counts.pending && !state.q ? `${state.rows.length} ${type.label.toLowerCase()} iki org'da da aynı.` : 'Filtreyi veya aramayı değiştirin.'));
+        state.filter === 'changed' && !counts.pending && !state.q ? t('Fark yok') : t('Eşleşen kayıt yok'),
+        state.filter === 'changed' && !counts.pending && !state.q ? t('{n} {type} iki org\'da da aynı.', { n: state.rows.length, type: t(type.label).toLowerCase() }) : t('Filtreyi veya aramayı değiştirin.')));
 
-      const search = searchInput('Ada göre ara…', (v) => { state.q = v.toLowerCase(); renderResults(); }, { value: state.q });
+      const search = searchInput(t('Ada göre ara…'), (v) => { state.q = v.toLowerCase(); renderResults(); }, { value: state.q });
       results.replaceChildren(h('div', { class: 'stack' }, header,
         h('div', { class: 'card' },
-          h('div', { class: 'card-head' }, search, h('span', { class: 'muted small' }, 'Detay için satıra tıklayın')),
+          h('div', { class: 'card-head' }, search, h('span', { class: 'muted small' }, t('Detay için satıra tıklayın'))),
           tableHost)));
       if (state.q) {
         const input = search.querySelector('input');
@@ -175,7 +176,7 @@ export default {
         ctx.navigate('perms', { c: `${state.a}|${row.a.id},${state.b}|${row.b.id}` });
         return;
       }
-      const subtitle = `${STATUS[row.status].label} · A: ${orgLabel(state.a)} · B: ${orgLabel(state.b)}`;
+      const subtitle = `${t(STATUS[row.status].label)} · A: ${orgLabel(state.a)} · B: ${orgLabel(state.b)}`;
       const body = h('div', {}, loading());
       drawer(row.label, subtitle, body, { wide: state.type.startsWith('apex') });
       try {
@@ -183,7 +184,7 @@ export default {
         if (state.type.startsWith('apex') && (!row.a || !row.b)) body.replaceChildren(codeView(x ?? y ?? '', row.a ? 'A' : 'B'));
         else if (state.type.startsWith('apex')) body.replaceChildren(codeDiff(x ?? '', y ?? ''));
         else if (state.type === 'validationRule') body.replaceChildren(propDiff(x, y));
-        else body.replaceChildren(h('p', { class: 'muted' }, row.a ? 'Bu öğe yalnızca A org\'unda var.' : 'Bu öğe yalnızca B org\'unda var.'));
+        else body.replaceChildren(h('p', { class: 'muted' }, row.a ? t('Bu öğe yalnızca A org\'unda var.') : t('Bu öğe yalnızca B org\'unda var.')));
       } catch (err) {
         body.replaceChildren(errorBox(err));
       }
@@ -197,29 +198,29 @@ export default {
       const draw = (full) => {
         const shown = full ? lines : withContext(lines, 3);
         host.replaceChildren(h('div', { class: 'codediff' }, h('table', {}, h('tbody', {}, shown.map((l) => (l.op === 'skip'
-          ? h('tr', { class: 'skip' }, h('td', { colSpan: 4 }, `⋯ ${l.count} değişmeyen satır`))
+          ? h('tr', { class: 'skip' }, h('td', { colSpan: 4 }, t('⋯ {n} değişmeyen satır', { n: l.count })))
           : h('tr', { class: l.op }, h('td', { class: 'ln' }, l.a ?? ''), h('td', { class: 'ln' }, l.b ?? ''), h('td', { class: 'sign' }), h('td', {}, l.text))))))));
       };
       draw(false);
       return h('div', { class: 'stack' },
-        h('div', { class: 'row' }, pill(`+${added} satır`, 'ok'), pill(`−${removed} satır`, 'danger'),
-          h('span', { class: 'spacer' }), toggle('Tüm dosyayı göster', false, draw)),
-        added + removed ? host : emptyState('check', 'Kod aynı', 'Yalnızca boşluk veya satır sonu farkı var.'));
+        h('div', { class: 'row' }, pill(t('+{n} satır', { n: added }), 'ok'), pill(t('−{n} satır', { n: removed }), 'danger'),
+          h('span', { class: 'spacer' }), toggle(t('Tüm dosyayı göster'), false, draw)),
+        added + removed ? host : emptyState('check', t('Kod aynı'), t('Yalnızca boşluk veya satır sonu farkı var.')));
     }
 
     function codeView(text, letter) {
       const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
       return h('div', { class: 'stack' },
-        h('p', { class: 'muted' }, `Bu sınıf yalnızca ${letter} org'unda (${orgLabel(letter === 'A' ? state.a : state.b)}) var.`),
+        h('p', { class: 'muted' }, t('Bu sınıf yalnızca {letter} org\'unda ({org}) var.', { letter, org: orgLabel(letter === 'A' ? state.a : state.b) })),
         h('div', { class: 'codediff' }, h('table', {}, h('tbody', {}, lines.map((l, i) =>
           h('tr', {}, h('td', { class: 'ln' }, i + 1), h('td', {}, l)))))));
     }
 
     function propDiff(a, b) {
       const changes = diffValues(normalize(a), normalize(b));
-      if (!changes.length) return emptyState('check', 'Fark yok');
+      if (!changes.length) return emptyState('check', t('Fark yok'));
       return h('table', { class: 'changes' },
-        h('thead', {}, h('tr', {}, h('th', {}, 'Özellik'), h('th', {}, `A · ${orgLabel(state.a)}`), h('th', {}, `B · ${orgLabel(state.b)}`))),
+        h('thead', {}, h('tr', {}, h('th', {}, t('Özellik')), h('th', {}, `A · ${orgLabel(state.a)}`), h('th', {}, `B · ${orgLabel(state.b)}`))),
         h('tbody', {}, changes.map((c) => h('tr', {},
           h('td', { class: 'prop', title: c.path }, c.label),
           h('td', { class: `val before ${c.before === undefined ? 'empty' : 'has'}` }, c.before === undefined ? '—' : String(c.before)),

@@ -1,5 +1,7 @@
 // Turns SOQL results into flat tables and exports them. Pure functions.
 
+import { t } from '../i18n/index.js';
+
 /** Flattens relationship fields (Owner.Name) and summarises child subqueries. */
 export function flattenRecord(rec, prefix = '', out = {}) {
   for (const [k, v] of Object.entries(rec)) {
@@ -32,7 +34,7 @@ export function toTable(records) {
 
 export function cellText(v) {
   if (v === null || v === undefined) return '';
-  if (typeof v === 'object' && v.subquery) return `[${v.totalSize} kayıt]`;
+  if (typeof v === 'object' && v.subquery) return t('[{n} kayıt]', { n: v.totalSize });
   if (typeof v === 'object') return JSON.stringify(v);
   return String(v);
 }

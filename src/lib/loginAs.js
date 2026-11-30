@@ -1,6 +1,8 @@
 // "Login as" another user, optionally in an incognito window so the admin's own
 // session in the normal window stays untouched.
 
+import { t } from '../i18n/index.js';
+
 /** Salesforce's login-as servlet path (relative, so it can be a frontdoor retURL). */
 export function loginAsPath({ orgId, userId, retPath = '/lightning/setup/ManageUsers/home', target = '/lightning/page/home' }) {
   const q = new URLSearchParams({ oid: orgId.slice(0, 15), suorgadminid: userId, retURL: retPath, targetURL: target });
@@ -26,6 +28,6 @@ export async function openLoginAs(session, userId, { incognito = true } = {}) {
   try {
     await chrome.windows.create({ url: frontdoorUrl(session.apiHost, session.sid, path), incognito: true, focused: true });
   } catch (err) {
-    throw new Error(`Gizli pencere açılamadı (${err.message}). Gizli mod tarayıcıda kapalı olabilir; "Yeni sekmede" seçeneğini deneyin.`);
+    throw new Error(t('Gizli pencere açılamadı ({error}). Gizli mod tarayıcıda kapalı olabilir; "Yeni sekmede" seçeneğini deneyin.', { error: err.message }));
   }
 }

@@ -1,24 +1,25 @@
 // Field history of one record (read-only). Pure helpers: which history object belongs to an
 // sObject, how it points to its parent, the query, and row normalisation / grouping.
 import { escapeSoql } from './sfApi.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 export const HISTORY_LIMIT = 500;
 
 // Special values Salesforce writes into History.Field instead of a field name.
 export const SPECIAL_FIELDS = {
-  created: 'Kayıt oluşturuldu',
-  locked: 'Kayıt kilitlendi',
-  unlocked: 'Kaydın kilidi açıldı',
-  feedEvent: 'Feed olayı',
-  ownerAccepted: 'Sahip (kabul edildi)',
-  ownerAssignment: 'Sahip (atandı)',
-  customPersonMerged: 'Kişi birleştirildi',
-  individualMerged: 'Birey birleştirildi',
-  contactMerged: 'Kişi birleştirildi',
-  accountMerged: 'Hesap birleştirildi',
-  leadMerged: 'Lead birleştirildi',
-  leadConverted: 'Lead dönüştürüldü',
-  personAccountUnconverted: 'Kişi hesabı dönüştürmesi geri alındı',
+  created: tk('Kayıt oluşturuldu'),
+  locked: tk('Kayıt kilitlendi'),
+  unlocked: tk('Kaydın kilidi açıldı'),
+  feedEvent: tk('Feed olayı'),
+  ownerAccepted: tk('Sahip (kabul edildi)'),
+  ownerAssignment: tk('Sahip (atandı)'),
+  customPersonMerged: tk('Kişi birleştirildi'),
+  individualMerged: tk('Birey birleştirildi'),
+  contactMerged: tk('Kişi birleştirildi'),
+  accountMerged: tk('Hesap birleştirildi'),
+  leadMerged: tk('Lead birleştirildi'),
+  leadConverted: tk('Lead dönüştürüldü'),
+  personAccountUnconverted: tk('Kişi hesabı dönüştürmesi geri alındı'),
 };
 
 /**
@@ -68,7 +69,7 @@ export function fieldLabelMap(describe, historyDescribe) {
     // History stores lookups by relationship-less names: Owner for OwnerId, Account for AccountId.
     if (f.type === 'reference' && f.relationshipName && !map.has(f.relationshipName)) map.set(f.relationshipName, f.label.replace(/ ID$/, ''));
   }
-  for (const [k, v] of Object.entries(SPECIAL_FIELDS)) map.set(k, v);
+  for (const [k, v] of Object.entries(SPECIAL_FIELDS)) map.set(k, t(v));
   return map;
 }
 
@@ -116,14 +117,14 @@ const pad = (n) => String(n).padStart(2, '0');
 /** Display text for a history value; dates and numbers in Turkish format. */
 export function formatHistoryValue(v, dataType = '') {
   if (v === null || v === undefined || v === '') return '';
-  if (typeof v === 'boolean' || dataType === 'Boolean') return v === true || v === 'true' ? 'Evet' : 'Hayır';
-  if (typeof v === 'number') return v.toLocaleString('tr-TR', { maximumFractionDigits: 6 });
+  if (typeof v === 'boolean' || dataType === 'Boolean') return v === true || v === 'true' ? t('Evet') : t('Hayır');
+  if (typeof v === 'number') return v.toLocaleString(locale(), { maximumFractionDigits: 6 });
   const s = String(v);
   const d = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (d) return `${d[3]}.${d[2]}.${d[1]}`;
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) {
-    const t = new Date(s);
-    if (!Number.isNaN(t.getTime())) return `${pad(t.getDate())}.${pad(t.getMonth() + 1)}.${t.getFullYear()} ${pad(t.getHours())}:${pad(t.getMinutes())}`;
+    const dt = new Date(s);
+    if (!Number.isNaN(dt.getTime())) return `${pad(dt.getDate())}.${pad(dt.getMonth() + 1)}.${dt.getFullYear()} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
   }
   return s;
 }

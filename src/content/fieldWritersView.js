@@ -5,6 +5,7 @@ import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { loadFieldWriters, panelRunner, writerCount, WRITE_KIND_LABELS, SOURCE_LABELS } from '../lib/fieldWriters.js';
 import { formatHistoryValue } from '../lib/fieldHistory.js';
+import { t } from '../i18n/index.js';
 
 const CSS = `
 .fw { margin-top: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); padding: 10px; display: grid; gap: 10px; font-size: 12px; }
@@ -62,16 +63,16 @@ const val = (v, type) => { const s = formatHistoryValue(v, type); return s === '
  */
 export function fieldWritersView(container, { api, sobject, field, recordId, describe, origin = location.origin }) {
   ensureStyle(container);
-  const link = (path, label) => h('a', { class: 'fw-link', href: origin + path, target: '_blank', rel: 'noopener', title: 'Salesforce\'ta aç' }, icon('external', 11), label);
-  const sum = h('span', { class: 'fw-sum' }, 'Taranıyor…');
-  const body = h('div', { class: 'fw-sec' }, h('div', { class: 'fw-none' }, 'Geçmiş, flow\'lar, workflow ve trigger\'lar taranıyor…'));
-  const box = h('div', { class: 'fw', role: 'region', 'aria-label': `${field.label} alanını değiştirenler` },
-    h('div', { class: 'fw-head' }, icon('bolt', 14), 'Bu alanı ne değiştiriyor?', sum), body);
+  const link = (path, label) => h('a', { class: 'fw-link', href: origin + path, target: '_blank', rel: 'noopener', title: t('Salesforce\'ta aç') }, icon('external', 11), label);
+  const sum = h('span', { class: 'fw-sum' }, t('Taranıyor…'));
+  const body = h('div', { class: 'fw-sec' }, h('div', { class: 'fw-none' }, t('Geçmiş, flow\'lar, workflow ve trigger\'lar taranıyor…')));
+  const box = h('div', { class: 'fw', role: 'region', 'aria-label': t('{field} alanını değiştirenler', { field: field.label }) },
+    h('div', { class: 'fw-head' }, icon('bolt', 14), t('Bu alanı ne değiştiriyor?'), sum), body);
   container.replaceChildren(box);
 
   loadFieldWriters(panelRunner(api), { sobject, field, recordId, describe }).then((res) => {
     const n = writerCount(res);
-    sum.textContent = n ? `${n} otomasyon yazıyor` : 'Otomasyon bulunamadı';
+    sum.textContent = n ? t('{n} otomasyon yazıyor', { n }) : t('Otomasyon bulunamadı');
     body.replaceWith(...render(res));
   }, (err) => {
     sum.textContent = '';
@@ -80,17 +81,17 @@ export function fieldWritersView(container, { api, sobject, field, recordId, des
 
   function render(res) {
     const failed = new Map(res.warnings.map((w) => [w.source, w.message]));
-    const failLine = (src) => h('div', { class: 'fw-warn' }, icon('alert', 13), `${SOURCE_LABELS[src]} okunamadı: ${failed.get(src)}`);
+    const failLine = (src) => h('div', { class: 'fw-warn' }, icon('alert', 13), t('{source} okunamadı: {message}', { source: t(SOURCE_LABELS[src]), message: failed.get(src) }));
     const out = [];
 
     // History of this record
     const hst = res.history;
-    out.push(sec('Son değişiklikler · bu kayıt', hst?.entries?.length ?? null,
+    out.push(sec(t('Son değişiklikler · bu kayıt'), hst?.entries?.length ?? null,
       failed.has('history') ? failLine('history')
-        : !hst ? none('Kayıt yok.')
-          : hst.status === 'untracked' ? none('Bu alan için geçmiş izleme (field history) açık değil.')
-            : hst.status === 'noHistory' ? none('Bu nesnede alan geçmişi yok.')
-              : hst.status === 'empty' ? none('Bu kayıtta bu alan için değişiklik kaydı yok.')
+        : !hst ? none(t('Kayıt yok.'))
+          : hst.status === 'untracked' ? none(t('Bu alan için geçmiş izleme (field history) açık değil.'))
+            : hst.status === 'noHistory' ? none(t('Bu nesnede alan geçmişi yok.'))
+              : hst.status === 'empty' ? none(t('Bu kayıtta bu alan için değişiklik kaydı yok.'))
                 : h('div', { class: 'fw-hist' }, hst.entries.map((e) => h('div', { class: 'fw-hrow' },
                   h('span', { class: 'fw-when' }, val(e.date)),
                   h('span', { class: 'fw-who', title: e.userName }, e.userName || e.userId),
@@ -99,50 +100,50 @@ export function fieldWritersView(container, { api, sobject, field, recordId, des
 
     // Flows (and Process Builder)
     const fl = res.flows;
-    out.push(sec('Flow\'lar ve Process Builder', fl ? fl.items.length : null,
+    out.push(sec(t('Flow\'lar ve Process Builder'), fl ? fl.items.length : null,
       failed.has('flows') ? failLine('flows') : '',
-      fl && !fl.items.length ? none('Aktif flow\'larda bu alana yazan öğe yok.') : '',
+      fl && !fl.items.length ? none(t('Aktif flow\'larda bu alana yazan öğe yok.')) : '',
       ...(fl?.items ?? []).map((f) => h('div', { class: 'fw-item' },
         h('div', { class: 'fw-line' },
-          h('span', { class: 'fw-badge' }, f.process ? 'Process Builder' : f.trigger ? `Flow · ${f.trigger}` : 'Flow'),
+          h('span', { class: 'fw-badge' }, f.process ? 'Process Builder' : f.trigger ? `Flow · ${t(f.trigger)}` : 'Flow'),
           h('span', { class: 'fw-name', title: f.apiName }, f.name),
           link(f.setup, 'Flow Builder')),
-        f.writes.map((w) => h('div', { class: 'fw-write' }, h('b', {}, WRITE_KIND_LABELS[w.kind]), ' · ', w.label,
+        f.writes.map((w) => h('div', { class: 'fw-write' }, h('b', {}, WRITE_KIND_LABELS[w.kind] ? t(WRITE_KIND_LABELS[w.kind]) : w.kind), ' · ', w.label,
           w.target && w.target !== sobject ? ` (${w.target})` : '', w.value ? [' = ', h('code', {}, w.value)] : '')))),
-      fl ? h('div', { class: 'fw-note' }, `${fl.scanned} aktif flow tarandı`,
-        fl.total > fl.scanned ? ` (toplam ${fl.total}; önce bu nesnede tetiklenenler)` : '',
-        fl.skipped ? ` · ${fl.skipped} yönetilen paket flow'u okunamaz` : '',
-        fl.failed ? ` · ${fl.failed} flow'un metadata'sı alınamadı` : '', '.') : '',
+      fl ? h('div', { class: 'fw-note' }, t('{n} aktif flow tarandı', { n: fl.scanned }),
+        fl.total > fl.scanned ? t(' (toplam {n}; önce bu nesnede tetiklenenler)', { n: fl.total }) : '',
+        fl.skipped ? t(' · {n} yönetilen paket flow\'u okunamaz', { n: fl.skipped }) : '',
+        fl.failed ? t(' · {n} flow\'un metadata\'sı alınamadı', { n: fl.failed }) : '', '.') : '',
     ));
 
     // Workflow field updates
     const fu = res.fieldUpdates;
-    out.push(sec('Workflow alan güncellemeleri', fu ? fu.length : null,
+    out.push(sec(t('Workflow alan güncellemeleri'), fu ? fu.length : null,
       failed.has('fieldUpdates') ? failLine('fieldUpdates') : '',
-      fu && !fu.length ? none('Bu alanı güncelleyen workflow field update yok.') : '',
+      fu && !fu.length ? none(t('Bu alanı güncelleyen workflow field update yok.')) : '',
       ...(fu ?? []).map((u) => h('div', { class: 'fw-item' },
         h('div', { class: 'fw-line' }, h('span', { class: 'fw-badge wf' }, 'Field Update'), h('span', { class: 'fw-name' }, u.name), link(u.setup, 'Setup')),
-        u.operation ? h('div', { class: 'fw-write' }, h('b', {}, u.operation), u.value ? [' · ', h('code', {}, String(u.value))] : '',
-          u.reevaluate ? ' · değişince kuralları yeniden değerlendirir' : '') : '')),
-      fu?.length ? h('div', { class: 'fw-note' }, 'Yalnızca aktif bir workflow rule\'a bağlıysa çalışır.') : '',
+        u.operation ? h('div', { class: 'fw-write' }, h('b', {}, t(u.operation)), u.value ? [' · ', h('code', {}, String(u.value))] : '',
+          u.reevaluate ? t(' · değişince kuralları yeniden değerlendirir') : '') : '')),
+      fu?.length ? h('div', { class: 'fw-note' }, t('Yalnızca aktif bir workflow rule\'a bağlıysa çalışır.')) : '',
     ));
 
     // Apex triggers
     const tr = res.triggers;
-    out.push(sec('Apex trigger\'lar', tr ? tr.length : null,
+    out.push(sec(t('Apex trigger\'lar'), tr ? tr.length : null,
       failed.has('triggers') ? failLine('triggers') : '',
-      tr && !tr.length ? none('Bu nesnenin trigger\'larında alan adı geçmiyor.') : '',
-      ...(tr ?? []).map((t) => h('div', { class: 'fw-item' },
+      tr && !tr.length ? none(t('Bu nesnenin trigger\'larında alan adı geçmiyor.')) : '',
+      ...(tr ?? []).map((tg) => h('div', { class: 'fw-item' },
         h('div', { class: 'fw-line' },
-          h('span', { class: `fw-badge ${t.assigns ? 'trig' : 'ref'}`, title: t.assigns ? 'Kodda atama var (x.Alan = …)' : 'Yalnızca okunuyor / karşılaştırılıyor olabilir' }, t.assigns ? 'Atama' : 'Geçiyor'),
-          h('span', { class: 'fw-name' }, t.name),
-          t.active ? '' : h('span', { class: 'fw-badge off' }, 'Pasif'),
-          link(t.setup, 'Setup')),
-        t.hidden ? none('Kod gizli (yönetilen paket).') : h('div', { class: 'fw-code' }, t.lines.map((l) => h('div', {}, h('i', {}, String(l.n)), l.text))),
-        t.count > t.lines.length ? h('div', { class: 'fw-note' }, `+${t.count - t.lines.length} satır daha`) : '')),
+          h('span', { class: `fw-badge ${tg.assigns ? 'trig' : 'ref'}`, title: tg.assigns ? t('Kodda atama var (x.Alan = …)') : t('Yalnızca okunuyor / karşılaştırılıyor olabilir') }, tg.assigns ? t('Atama') : t('Geçiyor')),
+          h('span', { class: 'fw-name' }, tg.name),
+          tg.active ? '' : h('span', { class: 'fw-badge off' }, t('Pasif')),
+          link(tg.setup, 'Setup')),
+        tg.hidden ? none(t('Kod gizli (yönetilen paket).')) : h('div', { class: 'fw-code' }, tg.lines.map((l) => h('div', {}, h('i', {}, String(l.n)), l.text))),
+        tg.count > tg.lines.length ? h('div', { class: 'fw-note' }, t('+{n} satır daha', { n: tg.count - tg.lines.length })) : '')),
     ));
 
-    out.push(h('div', { class: 'fw-note' }, 'Apex sınıfları, entegrasyonlar ve kullanıcı düzenlemeleri taranmaz; onları alan geçmişinde görürsünüz. Trigger araması metin eşleşmesidir.'));
+    out.push(h('div', { class: 'fw-note' }, t('Apex sınıfları, entegrasyonlar ve kullanıcı düzenlemeleri taranmaz; onları alan geçmişinde görürsünüz. Trigger araması metin eşleşmesidir.')));
     return out;
   }
 }

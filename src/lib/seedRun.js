@@ -2,6 +2,7 @@
 // through dataImport.runRest (toolingWrite.dataWrite) and rolls back. The target is
 // re-checked (sandbox / Developer Edition only) right before every write.
 import { runRest } from './dataImport.js';
+import { t } from '../i18n/index.js';
 import { escapeSoql, mapLimit } from './sfApi.js';
 import { loadAutomation, clientRunner, buildPlan as automationPlan } from './automation.js';
 import {
@@ -67,13 +68,13 @@ export async function collect(source, config, { onProgress } = {}) {
   };
 
   const root = config.root;
-  onProgress?.(`${root.sobject} kayıtları okunuyor…`);
+  onProgress?.(t('{object} kayıtları okunuyor…', { object: root.sobject }));
   const rootIds = (await source.query(rootQuery(root))).map((r) => r.Id);
   await add(root.sobject, rootIds, null, 'root');
   const nodes = [{ key: 'root', label: root.sobject, sobject: root.sobject, depth: 0, count: rootIds.length, capped: rootIds.length >= clampLimit(root.limit) }];
   const idsAt = new Map([['root', rootIds]]);
   for (const n of flattenTree(config)) {
-    onProgress?.(`${n.relationshipName} okunuyor…`);
+    onProgress?.(t('{name} okunuyor…', { name: n.relationshipName }));
     const where = checkClause(n.where);
     const found = [];
     for (const part of chunk(idsAt.get(n.parentKey) ?? [], ID_CHUNK)) {
@@ -104,13 +105,13 @@ export async function collect(source, config, { onProgress } = {}) {
     }
     if (!need.size) break;
     for (const [obj, set] of need) {
-      onProgress?.(`Üst kayıtlar: ${obj}…`);
+      onProgress?.(t('Üst kayıtlar: {object}…', { object: obj }));
       await add(obj, [...set], null, 'parent');
     }
   }
   const parentNodes = {};
   for (const e of records.values()) if (e.node === 'parent') parentNodes[e.sobject] = (parentNodes[e.sobject] ?? 0) + 1;
-  for (const [sobject, count] of Object.entries(parentNodes)) nodes.push({ key: `parent/${sobject}`, label: `Üst kayıt: ${sobject}`, sobject, depth: 0, count, parent: true });
+  for (const [sobject, count] of Object.entries(parentNodes)) nodes.push({ key: `parent/${sobject}`, label: t('Üst kayıt: {object}', { object: sobject }), sobject, depth: 0, count, parent: true });
 
   // References resolved by mapping in the target (users, groups, record types, reference data).
   const refs = new Map();
@@ -134,7 +135,7 @@ export async function collect(source, config, { onProgress } = {}) {
     for (const [o, set] of refs) {
       const todo = [...set].filter((id) => !fetched.get(o)?.has(id));
       if (!todo.length) continue;
-      onProgress?.(`Eşlenecek kayıtlar: ${o}…`);
+      onProgress?.(t('Eşlenecek kayıtlar: {object}…', { object: o }));
       if (!fetched.has(o)) fetched.set(o, new Set());
       todo.forEach((id) => fetched.get(o).add(id));
       let fields;
@@ -166,7 +167,7 @@ export async function resolveTarget(target, data, config, { onProgress } = {}) {
   const idMap = new Map();
   const q = (soql) => target.query(soql);
 
-  onProgress?.('Kullanıcılar eşleniyor…');
+  onProgress?.(t('Kullanıcılar eşleniyor…'));
   const org = await target.orgInfo().catch(() => null);
   const me = await target.currentUser().catch(() => null);
   const [meRow] = me?.user_id ? await q(`SELECT Id, Username, Email, Name FROM User WHERE Id = '${escapeSoql(me.user_id)}'`) : [];
@@ -187,7 +188,7 @@ export async function resolveTarget(target, data, config, { onProgress } = {}) {
     }
     mapByKey(rows, tRows, keyFn).forEach((t, s) => idMap.set(s, t));
   };
-  onProgress?.('Kayıt tipleri ve kuyruklar eşleniyor…');
+  onProgress?.(t('Kayıt tipleri ve kuyruklar eşleniyor…'));
   await byKey('Group', data.refRows.Group, groupKey, 'Type');
   await byKey('RecordType', data.refRows.RecordType, rtKey, 'SobjectType');
 
@@ -202,7 +203,7 @@ export async function resolveTarget(target, data, config, { onProgress } = {}) {
       const blocked = rows.some((r) => refKeys.some((k) => r[k] && data.objectOf(r[k]) && pending.includes(data.objectOf(r[k])) && data.objectOf(r[k]) !== o));
       if (blocked && pass < 3) continue;
       pending.splice(pending.indexOf(o), 1);
-      onProgress?.(`${o} eşleniyor…`);
+      onProgress?.(t('{object} eşleniyor…', { object: o }));
       const tRows = [];
       if (o === 'Pricebook2' && rows.some((r) => r.IsStandard)) tRows.push(...await q('SELECT Id, Name, IsStandard FROM Pricebook2 WHERE IsStandard = true'));
       const first = keys[0];
@@ -266,13 +267,13 @@ export async function executeSeed(target, plan, data, mapping, { onProgress, onC
     const ctx = { fields: o.fields, deferred: new Set(o.deferred), masks: masksOf(o), idMap, inSet: data.records, failed, sameOrg: mapping.sameOrg };
     const items = [];
     o.ids.forEach((id, row) => {
-      const t = transformRecord(data.records.get(id), ctx);
-      if (t.skip) {
-        failed.set(id, t.skip);
-        log.results.push({ sobject: o.sobject, sourceId: id, status: 'skipped', message: t.skip });
+      const tr = transformRecord(data.records.get(id), ctx);
+      if (tr.skip) {
+        failed.set(id, tr.skip);
+        log.results.push({ sobject: o.sobject, sourceId: id, status: 'skipped', message: tr.skip });
       } else {
-        items.push({ row, id, record: t.record });
-        t.second.forEach((s) => second.push({ sobject: o.sobject, sourceId: id, ...s }));
+        items.push({ row, id, record: tr.record });
+        tr.second.forEach((s) => second.push({ sobject: o.sobject, sourceId: id, ...s }));
       }
     });
     onProgress?.({ sobject: o.sobject, done, total });
@@ -285,7 +286,7 @@ export async function executeSeed(target, plan, data, mapping, { onProgress, onC
         ids.push(r.id);
         log.results.push({ sobject: o.sobject, sourceId: it.id, targetId: r.id, status: 'ok' });
       } else {
-        const message = r?.message ?? 'İşlenmedi';
+        const message = r?.message ?? t('İşlenmedi');
         failed.set(it.id, message);
         log.results.push({ sobject: o.sobject, sourceId: it.id, status: r ? 'error' : 'skipped', message });
       }
@@ -307,14 +308,14 @@ export async function executeSeed(target, plan, data, mapping, { onProgress, onC
   }
   for (const [sobject, byId] of updates) {
     if (log.stopped) break;
-    onProgress?.({ sobject: `${sobject} (2. geçiş)`, done, total });
+    onProgress?.({ sobject: t('{object} (2. geçiş)', { object: sobject }), done, total });
     const items = [...byId.values()].map((record, row) => ({ row, record }));
     const res = await runRest(target, { op: 'update', sobject, items });
     for (const it of items) {
       if (res[it.row]?.status === 'ok') log.second.ok++;
       else {
         log.second.error++;
-        log.results.push({ sobject, sourceId: '', targetId: it.record.Id, status: 'error', message: `2. geçiş: ${res[it.row]?.message ?? 'İşlenmedi'}` });
+        log.results.push({ sobject, sourceId: '', targetId: it.record.Id, status: 'error', message: t('2. geçiş: {message}', { message: res[it.row]?.message ?? t('İşlenmedi') }) });
       }
     }
   }
@@ -325,7 +326,7 @@ export async function executeSeed(target, plan, data, mapping, { onProgress, onC
 /** Deletes what a run created, children first. Refuses another org or production. */
 export async function rollbackRun(target, run, { onProgress } = {}) {
   const org = await targetGuard(target);
-  if (run.targetOrgId && org.Id !== run.targetOrgId) throw new Error('Bu çalıştırma başka bir org\'a ait; geri alma yapılmadı.');
+  if (run.targetOrgId && org.Id !== run.targetOrgId) throw new Error(t('Bu çalıştırma başka bir org\'a ait; geri alma yapılmadı.'));
   const out = { deleted: 0, failed: [] };
   for (const o of [...run.objects].reverse()) {
     onProgress?.(o.sobject);
@@ -335,7 +336,7 @@ export async function rollbackRun(target, run, { onProgress } = {}) {
       const r = res[it.row];
       // Master-detail children vanish with their parent: already deleted counts as done.
       if (r?.status === 'ok' || /ENTITY_IS_DELETED|INVALID_CROSS_REFERENCE_KEY/.test(r?.message ?? '')) out.deleted++;
-      else out.failed.push({ sobject: o.sobject, id: it.record.Id, message: r?.message ?? 'İşlenmedi' });
+      else out.failed.push({ sobject: o.sobject, id: it.record.Id, message: r?.message ?? t('İşlenmedi') });
     }
   }
   return out;

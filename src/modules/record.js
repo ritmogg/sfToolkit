@@ -3,6 +3,7 @@ import { icon } from '../ui/icons.js';
 import { button, searchInput, segmented, toggle, errorBox, emptyState, loading, pill, copyText } from '../ui/components.js';
 import { dataTable } from '../ui/table.js';
 import { looksLikeId } from '../lib/records.js';
+import { t, tk, locale } from '../i18n/index.js';
 import { fold } from '../content/panelData.js';
 import {
   resolveHistoryObject, historyParentField, isFieldHistoryDescribe, historyQuery, trackedFieldsQuery, fieldLabelMap,
@@ -11,7 +12,7 @@ import {
 
 function formatValue(field, v) {
   if (v === null || v === undefined || v === '') return null;
-  if (field.type === 'boolean') return v ? '✓ Evet' : '✗ Hayır';
+  if (field.type === 'boolean') return v ? t('✓ Evet') : t('✗ Hayır');
   if (field.type === 'reference' && looksLikeId(v)) return h('a', { class: 'idlink', href: `#/record?id=${v}` }, v);
   if (field.type === 'datetime') return h('span', { title: v }, formatDate(v));
   if (field.type === 'address' && typeof v === 'object') {
@@ -24,19 +25,19 @@ function formatValue(field, v) {
 
 function typeLabel(f) {
   if (f.type === 'reference') return `→ ${f.referenceTo?.join(', ') ?? ''}`;
-  if (f.calculated) return `${f.type} · formül`;
+  if (f.calculated) return t('{type} · formül', { type: f.type });
   if (['string', 'textarea'].includes(f.type)) return `${f.type}(${f.length})`;
   return f.type;
 }
 
 export default {
   id: 'record',
-  title: 'Kayıt Detayı',
+  title: tk('Kayıt Detayı'),
   icon: 'record',
-  description: 'Bir kaydın tüm alanlarını etiket, API adı, tip ve değerleriyle görün.',
+  description: tk('Bir kaydın tüm alanlarını etiket, API adı, tip ve değerleriyle görün.'),
   async mount(el, ctx) {
     const id = ctx.params.get('id') ?? '';
-    const input = h('input', { class: 'input id-input', value: id, placeholder: 'Kayıt Id (15 veya 18 karakter)', 'aria-label': 'Kayıt Id' });
+    const input = h('input', { class: 'input id-input', value: id, placeholder: t('Kayıt Id (15 veya 18 karakter)'), 'aria-label': t('Kayıt Id') });
     const open = () => {
       const v = input.value.trim();
       if (v) ctx.navigate('record', { id: v });
@@ -44,19 +45,19 @@ export default {
     input.addEventListener('keydown', (e) => e.key === 'Enter' && open());
     const body = h('div', { class: 'stack' });
     el.append(h('div', { class: 'stack' },
-      h('div', { class: 'card card-pad row' }, icon('record', 18), input, button('Göster', { kind: 'primary', onClick: open })),
+      h('div', { class: 'card card-pad row' }, icon('record', 18), input, button(t('Göster'), { kind: 'primary', onClick: open })),
       body));
 
     if (!id) {
-      body.append(h('div', { class: 'card' }, emptyState('record', 'Bir kayıt Id\'si girin',
-        'Salesforce\'ta bir kayıt sayfasındayken sağ kenardaki sekmeden "Kaydın tüm alanları"nı seçerek de açabilirsiniz.')));
+      body.append(h('div', { class: 'card' }, emptyState('record', t('Bir kayıt Id\'si girin'),
+        t('Salesforce\'ta bir kayıt sayfasındayken sağ kenardaki sekmeden "Kaydın tüm alanları"nı seçerek de açabilirsiniz.'))));
       return;
     }
 
-    body.append(h('div', { class: 'card' }, loading('Kayıt getiriliyor…')));
+    body.append(h('div', { class: 'card' }, loading(t('Kayıt getiriliyor…'))));
     try {
       const sobject = await ctx.client.sobjectForId(id);
-      if (!sobject) throw new Error('Bu Id hiçbir nesneye ait değil ya da erişiminiz yok.');
+      if (!sobject) throw new Error(t('Bu Id hiçbir nesneye ait değil ya da erişiminiz yok.'));
       const [describe, rec] = await Promise.all([ctx.client.describe(sobject), ctx.client.getRecord(sobject, id)]);
       render(sobject, describe, rec);
     } catch (err) {
@@ -71,26 +72,26 @@ export default {
 
       body.replaceChildren(
         h('div', { class: 'card card-pad record-head' },
-          h('div', { class: 'row' }, pill(describe.label, 'info'), describe.custom ? pill('Özel nesne') : null),
+          h('div', { class: 'row' }, pill(describe.label, 'info'), describe.custom ? pill(t('Özel nesne')) : null),
           h('h2', {}, (nameField && rec[nameField]) || rec.Id),
           h('div', { class: 'row muted' },
             h('span', { class: 'mono' }, rec.Id),
-            rec.LastModifiedDate ? h('span', {}, `· Son değişiklik ${formatDate(rec.LastModifiedDate)}`) : null,
+            rec.LastModifiedDate ? h('span', {}, t('· Son değişiklik {date}', { date: formatDate(rec.LastModifiedDate) })) : null,
             h('span', { class: 'spacer' }),
-            button('Id kopyala', { iconName: 'copy', onClick: () => copyText(rec.Id) }),
-            h('a', { class: 'btn2', href: `#/recordCompare?a=${encodeURIComponent(`${ctx.session.apiHost}|${rec.Id}`)}`, title: 'Bu kaydı başka bir kayıtla (aynı ya da başka org) karşılaştır' }, icon('compare', 16), 'Karşılaştır'),
-            h('a', { class: 'btn2', href: `#/similar?id=${rec.Id}`, title: 'Bu kaydın olası kopyalarını bul' }, icon('search', 16), 'Benzer kayıtlar'),
-            h('a', { class: 'btn2', href: ctx.client.orgUrl(`/${rec.Id}`), target: '_blank', rel: 'noopener' }, icon('external', 16), 'Salesforce\'ta aç')),
+            button(t('Id kopyala'), { iconName: 'copy', onClick: () => copyText(rec.Id) }),
+            h('a', { class: 'btn2', href: `#/recordCompare?a=${encodeURIComponent(`${ctx.session.apiHost}|${rec.Id}`)}`, title: t('Bu kaydı başka bir kayıtla (aynı ya da başka org) karşılaştır') }, icon('compare', 16), t('Karşılaştır')),
+            h('a', { class: 'btn2', href: `#/similar?id=${rec.Id}`, title: t('Bu kaydın olası kopyalarını bul') }, icon('search', 16), t('Benzer kayıtlar')),
+            h('a', { class: 'btn2', href: ctx.client.orgUrl(`/${rec.Id}`), target: '_blank', rel: 'noopener' }, icon('external', 16), t('Salesforce\'ta aç'))),
           h('div', { class: 'stats' },
-            h('div', { class: 'mini-stat' }, h('strong', {}, describe.fields.length), h('span', { class: 'muted' }, 'alan')),
-            h('div', { class: 'mini-stat' }, h('strong', {}, filled), h('span', { class: 'muted' }, 'dolu')),
-            h('div', { class: 'mini-stat' }, h('strong', {}, describe.fields.filter((f) => f.custom).length), h('span', { class: 'muted' }, 'özel alan')))),
+            h('div', { class: 'mini-stat' }, h('strong', {}, describe.fields.length), h('span', { class: 'muted' }, t('alan'))),
+            h('div', { class: 'mini-stat' }, h('strong', {}, filled), h('span', { class: 'muted' }, t('dolu'))),
+            h('div', { class: 'mini-stat' }, h('strong', {}, describe.fields.filter((f) => f.custom).length), h('span', { class: 'muted' }, t('özel alan'))))),
         h('div', { class: 'card' },
           h('div', { class: 'card-head' },
             h('div', { class: 'row' },
-              searchInput('Alan adı veya değer ara…', (v) => { state.q = v.toLowerCase(); renderTable(); }),
-              segmented([{ value: 'all', label: 'Tümü' }, { value: 'standard', label: 'Standart' }, { value: 'custom', label: 'Özel' }], 'all', (v) => { state.kind = v; renderTable(); })),
-            toggle('Boş alanları gizle', false, (v) => { state.hideEmpty = v; renderTable(); })),
+              searchInput(t('Alan adı veya değer ara…'), (v) => { state.q = v.toLowerCase(); renderTable(); }),
+              segmented([{ value: 'all', label: t('Tümü') }, { value: 'standard', label: t('Standart') }, { value: 'custom', label: t('Özel') }], 'all', (v) => { state.kind = v; renderTable(); })),
+            toggle(t('Boş alanları gizle'), false, (v) => { state.hideEmpty = v; renderTable(); })),
           tableHost));
       const fieldsCard = body.lastChild;
       const historyHost = h('div', { class: 'card', hidden: true });
@@ -106,8 +107,8 @@ export default {
         }
       };
       fieldsCard.before(h('div', { class: 'row' }, segmented([
-        { value: 'fields', label: 'Alanlar', count: describe.fields.length },
-        { value: 'history', label: 'Alan geçmişi' },
+        { value: 'fields', label: t('Alanlar'), count: describe.fields.length },
+        { value: 'history', label: t('Alan geçmişi') },
       ], state.tab, showTab)));
       fieldsCard.after(historyHost);
       if (state.tab === 'history') showTab('history');
@@ -125,12 +126,12 @@ export default {
           rows,
           pageSize: 1000,
           columns: [
-            { key: 'label', label: 'Etiket', render: (f) => h('span', {}, f.label, f.custom ? h('span', { class: 'dot', title: 'Özel alan' }) : null) },
-            { key: 'name', label: 'API Adı', class: 'mono' },
-            { key: 'type', label: 'Tip', render: (f) => pill(typeLabel(f)) },
-            { key: 'value', label: 'Değer', value: (f) => rec[f.name], render: (f) => formatValue(f, rec[f.name]) },
+            { key: 'label', label: t('Etiket'), render: (f) => h('span', {}, f.label, f.custom ? h('span', { class: 'dot', title: t('Özel alan') }) : null) },
+            { key: 'name', label: t('API Adı'), class: 'mono' },
+            { key: 'type', label: t('Tip'), render: (f) => pill(typeLabel(f)) },
+            { key: 'value', label: t('Değer'), value: (f) => rec[f.name], render: (f) => formatValue(f, rec[f.name]) },
           ],
-        }) : emptyState('search', 'Eşleşen alan yok', 'Filtreleri değiştirin.'));
+        }) : emptyState('search', t('Eşleşen alan yok'), t('Filtreleri değiştirin.')));
       }
       renderTable();
     }
@@ -143,17 +144,17 @@ function historyValue(v, dataType, refId) {
   const text = formatHistoryValue(v, dataType);
   const id = refId ?? (dataType === 'EntityId' && looksLikeId(v) ? v : null);
   // Salesforce keeps no values for long text areas: the row only says the field changed.
-  if (!text && !id) return h('span', { class: 'muted' }, /Clob|LongText|RichText|TextArea/i.test(dataType) ? 'değer tutulmaz' : 'boş');
+  if (!text && !id) return h('span', { class: 'muted' }, /Clob|LongText|RichText|TextArea/i.test(dataType) ? t('değer tutulmaz') : t('boş'));
   if (id) return h('a', { class: 'idlink', href: `#/record?id=${id}`, title: id }, text || id);
   return text.length > 120 ? h('div', { class: 'longtext' }, text) : text;
 }
 
-const notTracked = (describe) => emptyState('history', 'Alan geçmişi izlenmiyor',
-  `${describe.label} (${describe.name}) nesnesinde izlenen alan yok. Setup → Object Manager → ${describe.label} → Fields & Relationships → Set History Tracking ile açılır.`);
+const notTracked = (describe) => emptyState('history', t('Alan geçmişi izlenmiyor'),
+  t('{label} ({name}) nesnesinde izlenen alan yok. Setup → Object Manager → {label} → Fields & Relationships → Set History Tracking ile açılır.', { label: describe.label, name: describe.name }));
 
 async function loadHistory(ctx, host, sobject, describe, recordId) {
-  const head = (...extra) => h('div', { class: 'card-head' }, h('div', { class: 'row' }, h('h3', {}, 'Alan geçmişi'), ...extra));
-  host.replaceChildren(head(), loading('Alan geçmişi alınıyor…'));
+  const head = (...extra) => h('div', { class: 'card-head' }, h('div', { class: 'row' }, h('h3', {}, t('Alan geçmişi')), ...extra));
+  host.replaceChildren(head(), loading(t('Alan geçmişi alınıyor…')));
   try {
     const historyObject = resolveHistoryObject(sobject, await ctx.client.describeGlobal());
     const historyDescribe = historyObject ? await ctx.client.describe(historyObject).catch(() => null) : null;
@@ -176,7 +177,7 @@ async function loadHistory(ctx, host, sobject, describe, recordId) {
 function renderHistory(host, head, { historyObject, describe, historyDescribe, rows, tracked }) {
   const labels = fieldLabelMap(describe, historyDescribe);
   const entries = normalizeHistory(rows, labels);
-  const trackedLabels = (tracked ?? []).map((n) => describe.fields.find((f) => f.name === n)?.label ?? n).sort((a, b) => a.localeCompare(b, 'tr'));
+  const trackedLabels = (tracked ?? []).map((n) => describe.fields.find((f) => f.name === n)?.label ?? n).sort((a, b) => a.localeCompare(b, locale()));
   const tableHost = h('div', {});
   let q = '';
   if (!entries.length && tracked?.length === 0) {
@@ -186,17 +187,17 @@ function renderHistory(host, head, { historyObject, describe, historyDescribe, r
 
   const trackedLine = tracked === null ? ''
     : tracked.length
-      ? h('div', { class: 'card-pad small muted' }, h('strong', {}, `İzlenen alanlar (${tracked.length}): `), trackedLabels.join(', '))
+      ? h('div', { class: 'card-pad small muted' }, h('strong', {}, t('İzlenen alanlar ({n}): ', { n: tracked.length })), trackedLabels.join(', '))
       : h('div', { class: 'card-pad' }, h('div', { class: 'callout warn' }, icon('alert', 16),
-        h('span', {}, 'Bu nesnede şu an izlenen alan yok; aşağıdakiler izleme kapatılmadan önce kaydedilmiş olabilir.')));
+        h('span', {}, t('Bu nesnede şu an izlenen alan yok; aşağıdakiler izleme kapatılmadan önce kaydedilmiş olabilir.'))));
 
   const renderTable = () => {
     const shown = q ? entries.filter((e) => [e.label, e.field, e.userName, formatHistoryValue(e.oldValue, e.dataType), formatHistoryValue(e.newValue, e.dataType)]
       .some((s) => fold(s).includes(q))) : entries;
     if (!shown.length) {
       tableHost.replaceChildren(entries.length
-        ? emptyState('search', 'Eşleşen değişiklik yok', 'Aramayı değiştirin.')
-        : emptyState('history', 'Kayıtlı değişiklik yok', tracked?.length ? 'Bu kayıtta izlenen alanlar henüz değişmemiş.' : 'Bu kayıt için geçmiş kaydı bulunamadı.'));
+        ? emptyState('search', t('Eşleşen değişiklik yok'), t('Aramayı değiştirin.'))
+        : emptyState('history', t('Kayıtlı değişiklik yok'), tracked?.length ? t('Bu kayıtta izlenen alanlar henüz değişmemiş.') : t('Bu kayıt için geçmiş kaydı bulunamadı.')));
       return;
     }
     const body = [];
@@ -209,14 +210,14 @@ function renderHistory(host, head, { historyObject, describe, historyDescribe, r
         h('td', {}, e.special ? '' : historyValue(e.newValue, e.dataType, e.newId)))));
     }
     tableHost.replaceChildren(h('div', { class: 'table-wrap' }, h('table', { class: 'grid history-grid' },
-      h('thead', {}, h('tr', {}, ['Tarih', 'Değiştiren', 'Alan', 'Eski değer', 'Yeni değer'].map((t) => h('th', {}, t)))),
+      h('thead', {}, h('tr', {}, [t('Tarih'), t('Değiştiren'), t('Alan'), t('Eski değer'), t('Yeni değer')].map((label) => h('th', {}, label)))),
       h('tbody', {}, body))));
   };
 
   host.replaceChildren(
-    head(pill(`${entries.length.toLocaleString('tr-TR')} değişiklik`), h('span', { class: 'muted small mono' }, historyObject),
-      rows.length >= HISTORY_LIMIT ? pill(`Son ${HISTORY_LIMIT} kayıt`, 'warn') : ''),
-    entries.length ? h('div', { class: 'card-pad row' }, searchInput('Alan, değer veya kullanıcı ara…', (v) => { q = fold(v); renderTable(); })) : '',
+    head(pill(t('{n} değişiklik', { n: entries.length.toLocaleString(locale()) })), h('span', { class: 'muted small mono' }, historyObject),
+      rows.length >= HISTORY_LIMIT ? pill(t('Son {n} kayıt', { n: HISTORY_LIMIT }), 'warn') : ''),
+    entries.length ? h('div', { class: 'card-pad row' }, searchInput(t('Alan, değer veya kullanıcı ara…'), (v) => { q = fold(v); renderTable(); })) : '',
     trackedLine,
     tableHost);
   renderTable();

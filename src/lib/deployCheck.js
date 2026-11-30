@@ -8,6 +8,7 @@ import { missingDependencies } from './csDependencies.js';
 import { PACKAGE_TYPES, setupPath, fmtDateTime, mdCell } from './changes.js';
 import { coverageRows, COVERAGE_TARGET, formatPct, orgWidePercent, ORG_WIDE_QUERY } from './coverage.js';
 import { escapeSoql } from './sfApi.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 export const id15 = (id) => String(id ?? '').slice(0, 15);
 const quoted = (values) => values.map((v) => `'${escapeSoql(v)}'`).join(',');
@@ -15,11 +16,11 @@ const quoted = (values) => values.map((v) => `'${escapeSoql(v)}'`).join(',');
 // --- Levels --------------------------------------------------------------------------------
 
 export const LEVELS = {
-  sorun: { label: 'Sorun', tone: 'danger', rank: 4 },
-  hata: { label: 'Hata', tone: 'danger', rank: 3 },
-  dikkat: { label: 'Dikkat', tone: 'warn', rank: 2 },
-  tamam: { label: 'Tamam', tone: 'ok', rank: 1 },
-  atlandi: { label: 'Uygulanamaz', tone: '', rank: 0 },
+  sorun: { label: tk('Sorun'), tone: 'danger', rank: 4 },
+  hata: { label: tk('Hata'), tone: 'danger', rank: 3 },
+  dikkat: { label: tk('Dikkat'), tone: 'warn', rank: 2 },
+  tamam: { label: tk('Tamam'), tone: 'ok', rank: 1 },
+  atlandi: { label: tk('Uygulanamaz'), tone: '', rank: 0 },
 };
 
 /** Worst level of the rows (sorun > hata > dikkat > tamam); `empty` when there are none. */
@@ -68,7 +69,7 @@ const xmlText = (s) => String(s ?? '').replace(/&lt;/g, '<').replace(/&gt;/g, '>
  */
 export function parsePackageXml(xml) {
   const src = String(xml ?? '').replace(/<!--[\s\S]*?-->/g, '');
-  if (!/<types>/i.test(src)) throw new Error('package.xml içinde <types> bulunamadı');
+  if (!/<types>/i.test(src)) throw new Error(t('package.xml içinde <types> bulunamadı'));
   const types = [];
   for (const block of src.matchAll(/<types>([\s\S]*?)<\/types>/gi)) {
     const name = xmlText(block[1].match(/<name>([\s\S]*?)<\/name>/i)?.[1]);
@@ -101,32 +102,32 @@ export function memberSpec(type, member) {
   const base = { type, member };
   if (type === 'Profile') return { ...base, profile: true };
   const prefix = TYPE_PREFIX[type];
-  if (!prefix) return { ...base, error: 'Bu tür desteklenmiyor' };
-  if (member.includes('*')) return { ...base, prefix, error: 'Joker (*) desteklenmiyor; bileşenleri tek tek yazın' };
+  if (!prefix) return { ...base, error: t('Bu tür desteklenmiyor') };
+  if (member.includes('*')) return { ...base, prefix, error: t('Joker (*) desteklenmiyor; bileşenleri tek tek yazın') };
   const dot = member.indexOf('.');
   switch (prefix) {
     case '00N': {
-      if (dot < 1) return { ...base, prefix, error: 'Alan Nesne.Alan__c biçiminde olmalı' };
+      if (dot < 1) return { ...base, prefix, error: t('Alan Nesne.Alan__c biçiminde olmalı') };
       const field = member.slice(dot + 1);
-      if (!/__c$/i.test(field)) return { ...base, prefix, error: 'Standart alan; change set\'le taşınmaz' };
+      if (!/__c$/i.test(field)) return { ...base, prefix, error: t('Standart alan; change set\'le taşınmaz') };
       return { ...base, prefix, local: stripNs(field.replace(/__c$/i, '')), key: member };
     }
     case '01I':
-      if (!/__c$/i.test(member)) return { ...base, prefix, error: 'Standart nesne; yalnızca özel nesneler aranır' };
+      if (!/__c$/i.test(member)) return { ...base, prefix, error: t('Standart nesne; yalnızca özel nesneler aranır') };
       return { ...base, prefix, local: stripNs(member.replace(/__c$/i, '')), key: member };
     case '03d': case '012':
-      if (dot < 1) return { ...base, prefix, error: 'Nesne.Ad biçiminde olmalı' };
+      if (dot < 1) return { ...base, prefix, error: t('Nesne.Ad biçiminde olmalı') };
       return { ...base, prefix, local: stripNs(member.slice(dot + 1)), key: member };
     case '00h': {
       const dash = member.indexOf('-');
-      if (dash < 1) return { ...base, prefix, error: 'Sayfa düzeni Nesne-Ad biçiminde olmalı' };
+      if (dash < 1) return { ...base, prefix, error: t('Sayfa düzeni Nesne-Ad biçiminde olmalı') };
       const obj = member.slice(0, dash);
       const name = decode(member.slice(dash + 1));
       return { ...base, prefix, local: name, key: `${obj}.${name}` };
     }
     case '00X': case '00O': case '01Z': {
       const local = member.split('/').pop();
-      if (!local || !member.includes('/')) return { ...base, prefix, error: 'Klasör/Ad biçiminde olmalı' };
+      if (!local || !member.includes('/')) return { ...base, prefix, error: t('Klasör/Ad biçiminde olmalı') };
       return { ...base, prefix, local, key: local, folder: true };
     }
     default:
@@ -204,28 +205,28 @@ export function classifyDependencies(deps, compared) {
   const rows = deps.items.map((it) => {
     const c = state.get(id15(it.id));
     const base = { type: it.type, name: it.name, id: it.id, prefix: it.prefix, extra: refNames(it.refs), targetId: c?.targetId ?? null };
-    if (!compared) return { ...base, level: 'dikkat', detail: 'Set\'te yok; hedef org seçilmediği için hedefte olup olmadığı bilinmiyor.' };
-    if (!c || c.status === 'error') return { ...base, level: 'hata', detail: `Hedefte aranamadı${c?.message ? `: ${c.message}` : ''}.` };
-    if (c.status === 'missing') return { ...base, level: 'sorun', detail: 'Set\'te yok ve hedefte de yok — deploy bu bileşen olmadan başarısız olur. Set\'e ekleyin.' };
-    const diff = c.status === 'different' ? ' İçeriği kaynaktan farklı.' : c.status === 'same' ? ' İçeriği aynı.' : '';
-    return { ...base, level: 'dikkat', detail: `Set\'te yok ama hedefte var — hedefteki sürümle çalışacak.${diff}` };
+    if (!compared) return { ...base, level: 'dikkat', detail: t('Set\'te yok; hedef org seçilmediği için hedefte olup olmadığı bilinmiyor.') };
+    if (!c || c.status === 'error') return { ...base, level: 'hata', detail: c?.message ? t('Hedefte aranamadı: {error}.', { error: c.message }) : t('Hedefte aranamadı.') };
+    if (c.status === 'missing') return { ...base, level: 'sorun', detail: t('Set\'te yok ve hedefte de yok — deploy bu bileşen olmadan başarısız olur. Set\'e ekleyin.') };
+    const diff = c.status === 'different' ? ` ${t('İçeriği kaynaktan farklı.')}` : c.status === 'same' ? ` ${t('İçeriği aynı.')}` : '';
+    return { ...base, level: 'dikkat', detail: `${t('Set\'te yok ama hedefte var — hedefteki sürümle çalışacak.')}${diff}` };
   });
   for (const m of deps.manual ?? []) {
     rows.push({ type: m.label, name: m.name, id: m.id, extra: refNames(m.refs), level: 'dikkat',
-      detail: 'Bu tür otomatik aranamıyor; hedefte olup olmadığını elle kontrol edin ya da set\'e ekleyin.' });
+      detail: t('Bu tür otomatik aranamıyor; hedefte olup olmadığını elle kontrol edin ya da set\'e ekleyin.') });
   }
   const notes = [];
   const sk = deps.skipped ?? {};
-  if (sk.standard || sk.managed) notes.push(`Standart (${sk.standard ?? 0}) ve yönetilen paket (${sk.managed ?? 0}) referansları sayılmadı; bunlar hedefte de olmalı.`);
-  if (deps.truncated) notes.push('Bağımlılık sorgusu 2000 satır sınırına ulaştı; liste eksik olabilir.');
-  (deps.errors ?? []).forEach((e) => notes.push(`${e.type} okunamadı: ${e.message}`));
-  notes.push('Kaynak: Tooling MetadataComponentDependency (beta) — Apex içindeki dinamik referanslar görünmez.');
+  if (sk.standard || sk.managed) notes.push(t('Standart ({standard}) ve yönetilen paket ({managed}) referansları sayılmadı; bunlar hedefte de olmalı.', { standard: sk.standard ?? 0, managed: sk.managed ?? 0 }));
+  if (deps.truncated) notes.push(t('Bağımlılık sorgusu 2000 satır sınırına ulaştı; liste eksik olabilir.'));
+  (deps.errors ?? []).forEach((e) => notes.push(t('{type} okunamadı: {error}', { type: t(e.type), error: e.message })));
+  notes.push(t('Kaynak: Tooling MetadataComponentDependency (beta) — Apex içindeki dinamik referanslar görünmez.'));
   const sorun = rows.filter((r) => r.level === 'sorun').length;
   return {
     level: worstLevel(rows),
     summary: rows.length
-      ? `${rows.length} bağımlılık set'te yok${sorun ? `; ${sorun} tanesi hedefte de yok` : ''}.`
-      : 'Set\'teki bileşenlerin kullandığı tüm özel bileşenler set\'te.',
+      ? (sorun ? t('{n} bağımlılık set\'te yok; {missing} tanesi hedefte de yok.', { n: rows.length, missing: sorun }) : t('{n} bağımlılık set\'te yok.', { n: rows.length }))
+      : t('Set\'teki bileşenlerin kullandığı tüm özel bileşenler set\'te.'),
     rows, notes,
   };
 }
@@ -244,27 +245,29 @@ export function classifyOverwrite(items, compared) {
   const rows = items.map((it) => {
     const c = state.get(id15(it.id));
     const base = { type: it.type, name: it.name, id: it.id, prefix: it.prefix, targetId: c?.targetId ?? null,
-      extra: c?.targetModified ? `hedef: ${when(c.targetModified, c.targetBy)} · kaynak: ${when(it.modified, it.by)}` : '' };
-    if (!c || c.status === 'error') return { ...base, level: 'hata', detail: `Karşılaştırılamadı${c?.message ? `: ${c.message}` : ''}.` };
+      extra: c?.targetModified ? t('hedef: {target} · kaynak: {source}', { target: when(c.targetModified, c.targetBy), source: when(it.modified, it.by) }) : '' };
+    if (!c || c.status === 'error') return { ...base, level: 'hata', detail: c?.message ? t('Karşılaştırılamadı: {error}.', { error: c.message }) : t('Karşılaştırılamadı.') };
     const targetNewer = newer(c.targetModified, it.modified);
     switch (c.status) {
-      case 'missing': return { ...base, level: 'tamam', state: 'Yeni', detail: 'Hedefte yok — yeni bileşen olarak eklenecek.' };
-      case 'same': return { ...base, level: 'tamam', state: 'Aynı', detail: 'İçerik aynı — deploy bir şey değiştirmez.' };
+      case 'missing': return { ...base, level: 'tamam', state: tk('Yeni'), detail: t('Hedefte yok — yeni bileşen olarak eklenecek.') };
+      case 'same': return { ...base, level: 'tamam', state: tk('Aynı'), detail: t('İçerik aynı — deploy bir şey değiştirmez.') };
       case 'different': return targetNewer
-        ? { ...base, level: 'sorun', state: 'Farklı', detail: 'Hedefte kaynaktan daha yeni bir değişiklik var — üzerine yazılır, hedefteki değişiklik kaybolur.' }
-        : { ...base, level: 'dikkat', state: 'Farklı', detail: 'İçerik farklı — hedefteki sürümün üzerine yazılacak.' };
+        ? { ...base, level: 'sorun', state: tk('Farklı'), detail: t('Hedefte kaynaktan daha yeni bir değişiklik var — üzerine yazılır, hedefteki değişiklik kaybolur.') }
+        : { ...base, level: 'dikkat', state: tk('Farklı'), detail: t('İçerik farklı — hedefteki sürümün üzerine yazılacak.') };
       default: return targetNewer
-        ? { ...base, level: 'dikkat', state: 'Var', detail: 'Hedefte var ve kaynaktan daha yeni değiştirilmiş; bu tür için içerik karşılaştırılamadı.' }
-        : { ...base, level: 'tamam', state: 'Var', detail: 'Hedefte var; bu tür için içerik karşılaştırılamadı, üzerine yazılır.' };
+        ? { ...base, level: 'dikkat', state: tk('Var'), detail: t('Hedefte var ve kaynaktan daha yeni değiştirilmiş; bu tür için içerik karşılaştırılamadı.') }
+        : { ...base, level: 'tamam', state: tk('Var'), detail: t('Hedefte var; bu tür için içerik karşılaştırılamadı, üzerine yazılır.') };
     }
   });
   const count = (s) => rows.filter((r) => r.state === s).length;
   const sorun = rows.filter((r) => r.level === 'sorun').length;
   return {
     level: worstLevel(rows),
-    summary: `${count('Yeni')} yeni, ${count('Farklı')} farklı${sorun ? ` (${sorun} tanesi hedefte daha yeni)` : ''}, ${count('Aynı')} aynı, ${count('Var')} karşılaştırılamayan.`,
+    summary: sorun
+      ? t('{added} yeni, {different} farklı ({newer} tanesi hedefte daha yeni), {same} aynı, {unknown} karşılaştırılamayan.', { added: count('Yeni'), different: count('Farklı'), newer: sorun, same: count('Aynı'), unknown: count('Var') })
+      : t('{added} yeni, {different} farklı, {same} aynı, {unknown} karşılaştırılamayan.', { added: count('Yeni'), different: count('Farklı'), same: count('Aynı'), unknown: count('Var') }),
     rows,
-    notes: ['İçerik karşılaştırması: Apex/Visualforce kodu, flow (aktif ya da en yeni versiyon) ve validation rule metadata\'sı. Diğer türlerde yalnızca varlık ve tarih bakılır.'],
+    notes: [t('İçerik karşılaştırması: Apex/Visualforce kodu, flow (aktif ya da en yeni versiyon) ve validation rule metadata\'sı. Diğer türlerde yalnızca varlık ve tarih bakılır.')],
   };
 }
 
@@ -283,9 +286,9 @@ export function isTestClass(body, name = '') {
  */
 export function classifyCoverage({ items, aggregates = [], bodies = new Map(), orgWide = null, targetOrgWide = null, targetEnv = null }) {
   const apex = items.filter((it) => it.prefix === '01p' || it.prefix === '01q');
-  const notes = ['Kapsam kaynak org\'un son test çalıştırmasından gelir (ApexCodeCoverageAggregate); testler burada çalıştırılmaz ve hedefteki sonuç farklı olabilir.',
-    'Production\'a deploy\'da testler çalışır: org geneli en az %75 kapsam ve her trigger\'da en az bir kapsanan satır gerekir.'];
-  if (!apex.length) return { level: 'atlandi', summary: 'Set\'te Apex sınıfı ya da trigger yok.', rows: [], notes: [] };
+  const notes = [t('Kapsam kaynak org\'un son test çalıştırmasından gelir (ApexCodeCoverageAggregate); testler burada çalıştırılmaz ve hedefteki sonuç farklı olabilir.'),
+    t('Production\'a deploy\'da testler çalışır: org geneli en az %75 kapsam ve her trigger\'da en az bir kapsanan satır gerekir.')];
+  if (!apex.length) return { level: 'atlandi', summary: t('Set\'te Apex sınıfı ya da trigger yok.'), rows: [], notes: [] };
   const cov = new Map(coverageRows(aggregates).map((r) => [id15(r.id), r]));
   const rows = [];
   let tests = 0;
@@ -294,36 +297,38 @@ export function classifyCoverage({ items, aggregates = [], bodies = new Map(), o
     const isTrigger = it.prefix === '01q';
     if (!isTrigger && isTestClass(bodies.get(id15(it.id)), it.name)) {
       tests++;
-      rows.push({ ...base, level: 'tamam', extra: 'test sınıfı', detail: 'Test sınıfı (@isTest).' });
+      rows.push({ ...base, level: 'tamam', extra: t('test sınıfı'), detail: t('Test sınıfı (@isTest).') });
       continue;
     }
     const c = cov.get(id15(it.id));
     if (!c) {
-      rows.push({ ...base, level: 'sorun', extra: '%0', detail: isTrigger ? 'Hiç test edilmemiş — production deploy engeli.' : 'Kapsam verisi yok (hiçbir test çalıştırmamış).' });
+      rows.push({ ...base, level: 'sorun', extra: t('%0'), detail: isTrigger ? t('Hiç test edilmemiş — production deploy engeli.') : t('Kapsam verisi yok (hiçbir test çalıştırmamış).') });
       continue;
     }
     const pct = formatPct(c.pct);
-    if (!c.total) rows.push({ ...base, level: 'tamam', extra: '—', detail: 'Çalıştırılabilir satır yok.' });
-    else if (!c.covered) rows.push({ ...base, level: 'sorun', extra: pct, detail: isTrigger ? 'Trigger %0 kapsanıyor — production deploy engeli.' : 'Hiç kapsanmıyor (%75 altı).' });
-    else if (c.pct < COVERAGE_TARGET) rows.push({ ...base, level: isTrigger ? 'dikkat' : 'sorun', extra: pct, detail: `%75 altı (${c.covered}/${c.total} satır).` });
-    else rows.push({ ...base, level: 'tamam', extra: pct, detail: `Yeterli (${c.covered}/${c.total} satır).` });
+    if (!c.total) rows.push({ ...base, level: 'tamam', extra: '—', detail: t('Çalıştırılabilir satır yok.') });
+    else if (!c.covered) rows.push({ ...base, level: 'sorun', extra: pct, detail: isTrigger ? t('Trigger %0 kapsanıyor — production deploy engeli.') : t('Hiç kapsanmıyor (%75 altı).') });
+    else if (c.pct < COVERAGE_TARGET) rows.push({ ...base, level: isTrigger ? 'dikkat' : 'sorun', extra: pct, detail: t('%75 altı ({covered}/{total} satır).', { covered: c.covered, total: c.total }) });
+    else rows.push({ ...base, level: 'tamam', extra: pct, detail: t('Yeterli ({covered}/{total} satır).', { covered: c.covered, total: c.total }) });
   }
   const code = apex.length - tests;
   if (code && !tests) {
-    rows.push({ type: 'Not', name: 'Test sınıfı yok', level: 'dikkat', extra: '',
-      detail: 'Set\'te test sınıfı yok. Hedefte "belirtilen testleri çalıştır" seçilecekse bu kodu kapsayan test sınıflarını da set\'e ekleyin.' });
+    rows.push({ type: tk('Not'), name: t('Test sınıfı yok'), level: 'dikkat', extra: '',
+      detail: t('Set\'te test sınıfı yok. Hedefte "belirtilen testleri çalıştır" seçilecekse bu kodu kapsayan test sınıflarını da set\'e ekleyin.') });
   }
-  if (orgWide != null) notes.push(`Kaynak org geneli kapsam: %${orgWide}.`);
+  if (orgWide != null) notes.push(t('Kaynak org geneli kapsam: %{p}.', { p: orgWide }));
   if (targetOrgWide != null) {
-    notes.push(`Hedef org geneli kapsam: %${targetOrgWide}.`);
+    notes.push(t('Hedef org geneli kapsam: %{p}.', { p: targetOrgWide }));
     if (targetEnv === 'prod' && targetOrgWide < COVERAGE_TARGET * 100) {
-      rows.push({ type: 'Org', name: 'Hedef org geneli kapsam', level: 'sorun', extra: `%${targetOrgWide}`, detail: 'Production\'da org geneli kapsam %75\'in altında; deploy testleri geçemez.' });
+      rows.push({ type: 'Org', name: t('Hedef org geneli kapsam'), level: 'sorun', extra: t('%{p}', { p: targetOrgWide }), detail: t('Production\'da org geneli kapsam %75\'in altında; deploy testleri geçemez.') });
     }
   }
   const low = rows.filter((r) => r.level === 'sorun').length;
   return {
     level: worstLevel(rows),
-    summary: `${code} kod bileşeni, ${tests} test sınıfı${low ? `; ${low} sorunlu` : ''}.`,
+    summary: low
+      ? t('{code} kod bileşeni, {tests} test sınıfı; {low} sorunlu.', { code, tests, low })
+      : t('{code} kod bileşeni, {tests} test sınıfı.', { code, tests }),
     rows, notes,
   };
 }
@@ -339,31 +344,32 @@ const ver = (def, rel) => def?.[rel]?.VersionNumber ?? null;
  */
 export function classifyFlows(items, sourceDefs, targetDefs) {
   const flows = items.filter((it) => it.prefix === '300');
-  if (!flows.length) return { level: 'atlandi', summary: 'Set\'te flow yok.', rows: [], notes: [] };
+  if (!flows.length) return { level: 'atlandi', summary: t('Set\'te flow yok.'), rows: [], notes: [] };
   const rows = flows.map((it) => {
     const s = sourceDefs.get(id15(it.id));
-    const t = targetDefs ? targetDefs.get(String(it.localName ?? s?.DeveloperName ?? '').toLowerCase()) : undefined;
+    const td = targetDefs ? targetDefs.get(String(it.localName ?? s?.DeveloperName ?? '').toLowerCase()) : undefined;
     const sa = ver(s, 'ActiveVersion');
     const sl = ver(s, 'LatestVersion');
-    const ta = ver(t, 'ActiveVersion');
-    const parts = [`kaynak: ${sa ? `aktif v${sa}` : 'aktif yok'}${sl && sl !== sa ? ` · en yeni v${sl}` : ''}`];
-    if (targetDefs) parts.push(`hedef: ${!t ? 'yok' : ta ? `aktif v${ta}` : 'aktif yok'}`);
-    const base = { type: it.type, name: it.name, id: it.id, prefix: it.prefix, targetId: t?.Id ?? null, extra: parts.join(' → ') };
-    if (!s) return { ...base, level: 'hata', detail: 'Kaynakta flow tanımı okunamadı.' };
-    if (!sa) return { ...base, level: 'dikkat', detail: `Kaynakta aktif versiyon yok; en yeni versiyon (v${sl ?? '?'}) taşınır ve hedefte pasif kalır.` };
-    if (sl && sl > sa) return { ...base, level: 'dikkat', detail: `Kaynakta aktif v${sa}'den yeni bir taslak (v${sl}) var; change set aktif versiyonu taşır, taslak gitmez.` };
-    if (!targetDefs) return { ...base, level: 'tamam', detail: `Aktif v${sa} taşınır.` };
-    if (!t) return { ...base, level: 'tamam', detail: 'Hedefte yok; yeni flow olarak gelir. Deploy sonrası etkinleştirmeyi kontrol edin.' };
-    if (ta) return { ...base, level: 'tamam', detail: `Hedefte v${ta} aktif; gelen sürüm yeni bir versiyon olarak eklenir. Etkinleştirmeyi kontrol edin.` };
-    return { ...base, level: 'dikkat', detail: 'Hedefte bu flow\'un aktif versiyonu yok; gelen versiyon da pasif gelebilir.' };
+    const ta = ver(td, 'ActiveVersion');
+    const active = (v) => (v ? t('aktif v{n}', { n: v }) : t('aktif yok'));
+    const parts = [t('kaynak: {state}', { state: `${active(sa)}${sl && sl !== sa ? ` · ${t('en yeni v{n}', { n: sl })}` : ''}` })];
+    if (targetDefs) parts.push(t('hedef: {state}', { state: !td ? t('yok') : active(ta) }));
+    const base = { type: it.type, name: it.name, id: it.id, prefix: it.prefix, targetId: td?.Id ?? null, extra: parts.join(' → ') };
+    if (!s) return { ...base, level: 'hata', detail: t('Kaynakta flow tanımı okunamadı.') };
+    if (!sa) return { ...base, level: 'dikkat', detail: t('Kaynakta aktif versiyon yok; en yeni versiyon (v{n}) taşınır ve hedefte pasif kalır.', { n: sl ?? '?' }) };
+    if (sl && sl > sa) return { ...base, level: 'dikkat', detail: t('Kaynakta aktif v{active}\'den yeni bir taslak (v{latest}) var; change set aktif versiyonu taşır, taslak gitmez.', { active: sa, latest: sl }) };
+    if (!targetDefs) return { ...base, level: 'tamam', detail: t('Aktif v{n} taşınır.', { n: sa }) };
+    if (!td) return { ...base, level: 'tamam', detail: t('Hedefte yok; yeni flow olarak gelir. Deploy sonrası etkinleştirmeyi kontrol edin.') };
+    if (ta) return { ...base, level: 'tamam', detail: t('Hedefte v{n} aktif; gelen sürüm yeni bir versiyon olarak eklenir. Etkinleştirmeyi kontrol edin.', { n: ta }) };
+    return { ...base, level: 'dikkat', detail: t('Hedefte bu flow\'un aktif versiyonu yok; gelen versiyon da pasif gelebilir.') };
   });
   return {
     level: worstLevel(rows),
-    summary: `${flows.length} flow; ${rows.filter((r) => r.level !== 'tamam').length} tanesi dikkat istiyor.`,
+    summary: t('{n} flow; {attention} tanesi dikkat istiyor.', { n: flows.length, attention: rows.filter((r) => r.level !== 'tamam').length }),
     rows,
     notes: [
-      'Change set flow\'un aktif versiyonunu, aktif versiyon yoksa en yeni versiyonunu taşır; hedefte yeni bir versiyon olarak eklenir.',
-      'Production\'da flow\'lar varsayılan olarak pasif gelir. Process Automation Settings\'te "Deploy processes and flows as active" açıksa aktif gelir; bu durumda flow test kapsamı da istenir.',
+      t('Change set flow\'un aktif versiyonunu, aktif versiyon yoksa en yeni versiyonunu taşır; hedefte yeni bir versiyon olarak eklenir.'),
+      t('Production\'da flow\'lar varsayılan olarak pasif gelir. Process Automation Settings\'te "Deploy processes and flows as active" açıksa aktif gelir; bu durumda flow test kapsamı da istenir.'),
     ],
   };
 }
@@ -377,21 +383,21 @@ export function classifyFlows(items, sourceDefs, targetDefs) {
 export function classifyFls(items, { profiles = [] } = {}) {
   const needs = items.filter((it) => it.prefix === '00N' || it.prefix === '01I');
   const permSets = items.filter((it) => it.prefix === '0PS' || it.prefix === '0PG');
-  if (!needs.length) return { level: 'atlandi', summary: 'Set\'te özel alan ya da nesne yok.', rows: [], notes: [] };
+  if (!needs.length) return { level: 'atlandi', summary: t('Set\'te özel alan ya da nesne yok.'), rows: [], notes: [] };
   const holders = [...permSets.map((p) => p.name), ...profiles];
   const covered = holders.length > 0;
   const rows = needs.map((it) => ({
     type: it.type, name: it.name, id: it.id, prefix: it.prefix, extra: '',
     level: covered ? 'tamam' : 'dikkat',
-    detail: covered ? 'Set\'teki profil/permission set bu bileşenin yetkisini taşıyabilir.' : 'FLS / nesne yetkisi taşınmaz; hedefte kimse göremeyebilir.',
+    detail: covered ? t('Set\'teki profil/permission set bu bileşenin yetkisini taşıyabilir.') : t('FLS / nesne yetkisi taşınmaz; hedefte kimse göremeyebilir.'),
   }));
   return {
     level: covered ? 'tamam' : 'dikkat',
     summary: covered
-      ? `${needs.length} alan/nesne; yetki için set'te: ${holders.slice(0, 5).join(', ')}${holders.length > 5 ? '…' : ''}.`
-      : `${needs.length} alan/nesne var ama set'te profil ya da permission set yok — FLS taşınmaz.`,
+      ? t('{n} alan/nesne; yetki için set\'te: {holders}.', { n: needs.length, holders: `${holders.slice(0, 5).join(', ')}${holders.length > 5 ? '…' : ''}` })
+      : t('{n} alan/nesne var ama set\'te profil ya da permission set yok — FLS taşınmaz.', { n: needs.length }),
     rows,
-    notes: ['Change set\'teki profil/permission set yalnızca set\'teki bileşenlere ait yetkileri (FLS, nesne, Apex sınıfı, sekme) taşır.'],
+    notes: [t('Change set\'teki profil/permission set yalnızca set\'teki bileşenlere ait yetkileri (FLS, nesne, Apex sınıfı, sekme) taşır.')],
   };
 }
 
@@ -405,33 +411,33 @@ export function orgEnv(org) {
   return 'prod';
 }
 
-export const ENV_LABELS = { prod: 'Production', sandbox: 'Sandbox', dev: 'Developer Edition', unknown: 'Bilinmiyor' };
+export const ENV_LABELS = { prod: 'Production', sandbox: 'Sandbox', dev: 'Developer Edition', unknown: tk('Bilinmiyor') };
 
 export function classifyTarget(org, { error = null, selected = true } = {}) {
-  if (!selected) return { level: 'atlandi', summary: 'Hedef org seçilmedi; hedefe bağlı kontroller atlandı.', rows: [], notes: [], env: null };
-  if (error || !org) return { level: 'hata', summary: `Hedef org okunamadı${error ? `: ${error.message ?? error}` : ''}.`, rows: [], notes: [], env: 'unknown' };
+  if (!selected) return { level: 'atlandi', summary: t('Hedef org seçilmedi; hedefe bağlı kontroller atlandı.'), rows: [], notes: [], env: null };
+  if (error || !org) return { level: 'hata', summary: error ? t('Hedef org okunamadı: {error}.', { error: error.message ?? error }) : t('Hedef org okunamadı.'), rows: [], notes: [], env: 'unknown' };
   const env = orgEnv(org);
-  const row = { type: 'Org', name: org.Name ?? '', id: '', targetId: org.Id ?? null, extra: `${ENV_LABELS[env]} · ${org.OrganizationType ?? ''}${org.InstanceName ? ` · ${org.InstanceName}` : ''}` };
+  const row = { type: 'Org', name: org.Name ?? '', id: '', targetId: org.Id ?? null, extra: `${t(ENV_LABELS[env])} · ${org.OrganizationType ?? ''}${org.InstanceName ? ` · ${org.InstanceName}` : ''}` };
   if (env === 'prod') {
     return {
       env, level: 'dikkat',
-      summary: 'Hedef production. Önce "Validate" ile doğrulayın; testler çalışır.',
-      rows: [{ ...row, level: 'dikkat', detail: 'Production: deploy öncesi Validate çalıştırın (RunLocalTests ya da belirtilen testler), başarılı doğrulamadan sonra Quick Deploy kullanılabilir.' }],
-      notes: ['Production deploy\'unda Apex testleri çalışır; org geneli %75 kapsam ve her trigger için kapsam gerekir.', 'Kullanıcıların az olduğu bir saatte deploy edin; flow\'lar ve Apex anında devreye girer.'],
+      summary: t('Hedef production. Önce "Validate" ile doğrulayın; testler çalışır.'),
+      rows: [{ ...row, level: 'dikkat', detail: t('Production: deploy öncesi Validate çalıştırın (RunLocalTests ya da belirtilen testler), başarılı doğrulamadan sonra Quick Deploy kullanılabilir.') }],
+      notes: [t('Production deploy\'unda Apex testleri çalışır; org geneli %75 kapsam ve her trigger için kapsam gerekir.'), t('Kullanıcıların az olduğu bir saatte deploy edin; flow\'lar ve Apex anında devreye girer.')],
     };
   }
-  return { env, level: 'tamam', summary: `Hedef ${ENV_LABELS[env].toLowerCase()} org.`, rows: [{ ...row, level: 'tamam', detail: 'Production değil; testler yalnızca istenirse çalışır.' }], notes: [] };
+  return { env, level: 'tamam', summary: t('Hedef {env} org.', { env: t(ENV_LABELS[env]).toLowerCase() }), rows: [{ ...row, level: 'tamam', detail: t('Production değil; testler yalnızca istenirse çalışır.') }], notes: [] };
 }
 
 // --- Report -------------------------------------------------------------------------------------
 
 export const CHECKS = [
-  { id: 'target', title: 'Hedef org türü' },
-  { id: 'deps', title: 'Eksik bağımlılıklar' },
-  { id: 'overwrite', title: 'Hedefte üzerine yazma' },
-  { id: 'coverage', title: 'Test kapsamı' },
-  { id: 'flows', title: 'Flow\'lar' },
-  { id: 'fls', title: 'Profil / permission set (FLS)' },
+  { id: 'target', title: tk('Hedef org türü') },
+  { id: 'deps', title: tk('Eksik bağımlılıklar') },
+  { id: 'overwrite', title: tk('Hedefte üzerine yazma') },
+  { id: 'coverage', title: tk('Test kapsamı') },
+  { id: 'flows', title: tk('Flow\'lar') },
+  { id: 'fls', title: tk('Profil / permission set (FLS)') },
 ];
 
 /** Check-level and row-level counts. */
@@ -448,22 +454,26 @@ export function summarizeChecks(checks) {
 /** Overall verdict for the banner. */
 export function verdict(checks) {
   const s = summarizeChecks(checks);
-  if (s.checks.sorun) return { level: 'sorun', text: `${s.rows.sorun} sorun var — deploy başarısız olabilir ya da hedefteki değişiklikler kaybolabilir.` };
-  if (s.checks.hata) return { level: 'hata', text: 'Bazı kontroller çalışmadı; sonuç eksik.' };
-  if (s.checks.dikkat) return { level: 'dikkat', text: `Engelleyici sorun yok; ${s.rows.dikkat} madde dikkat istiyor.` };
-  return { level: 'tamam', text: 'Engelleyici bir şey bulunmadı.' };
+  if (s.checks.sorun) return { level: 'sorun', text: t('{n} sorun var — deploy başarısız olabilir ya da hedefteki değişiklikler kaybolabilir.', { n: s.rows.sorun }) };
+  if (s.checks.hata) return { level: 'hata', text: t('Bazı kontroller çalışmadı; sonuç eksik.') };
+  if (s.checks.dikkat) return { level: 'dikkat', text: t('Engelleyici sorun yok; {n} madde dikkat istiyor.', { n: s.rows.dikkat }) };
+  return { level: 'tamam', text: t('Engelleyici bir şey bulunmadı.') };
 }
 
-export const CSV_COLUMNS = ['Kontrol', 'Kontrol durumu', 'Durum', 'Tür', 'Ad', 'Ayrıntı', 'Açıklama', 'Id', 'Hedef Id'];
+// Turkish keys; csvColumns() / csvRows() return them in the UI language.
+export const CSV_COLUMNS = [tk('Kontrol'), tk('Kontrol durumu'), tk('Durum'), tk('Tür'), tk('Ad'), tk('Ayrıntı'), tk('Açıklama'), 'Id', tk('Hedef Id')];
+export const csvColumns = () => CSV_COLUMNS.map((c) => t(c));
 
 export function csvRows(checks) {
+  const [kontrol, kontrolDurumu, durum, tur, ad, ayrinti, aciklama, id, hedefId] = csvColumns();
+  const tr = (s) => (s ? t(s) : '');
   const out = [];
   for (const c of checks) {
     if (!c?.level) continue;
-    const head = { Kontrol: c.title, 'Kontrol durumu': LEVELS[c.level].label };
-    if (!c.rows?.length) out.push({ ...head, Durum: '', Tür: '', Ad: '', Ayrıntı: '', Açıklama: c.summary, Id: '', 'Hedef Id': '' });
+    const head = { [kontrol]: t(c.title), [kontrolDurumu]: t(LEVELS[c.level].label) };
+    if (!c.rows?.length) out.push({ ...head, [durum]: '', [tur]: '', [ad]: '', [ayrinti]: '', [aciklama]: c.summary, [id]: '', [hedefId]: '' });
     for (const r of c.rows ?? []) {
-      out.push({ ...head, Durum: LEVELS[r.level]?.label ?? '', Tür: r.type ?? '', Ad: r.name ?? '', Ayrıntı: r.extra ?? '', Açıklama: r.detail ?? '', Id: r.id ?? '', 'Hedef Id': r.targetId ?? '' });
+      out.push({ ...head, [durum]: tr(LEVELS[r.level]?.label), [tur]: tr(r.type), [ad]: r.name ?? '', [ayrinti]: r.extra ?? '', [aciklama]: r.detail ?? '', [id]: r.id ?? '', [hedefId]: r.targetId ?? '' });
     }
   }
   return out;
@@ -477,27 +487,28 @@ const box = (level) => (level === 'tamam' || level === 'atlandi' ? '[x]' : '[ ]'
  */
 export function buildMarkdown({ source, target, items, checks, generatedAt = new Date(), notes = [] }) {
   const v = verdict(checks);
-  const out = ['# Deploy Öncesi Kontrol', ''];
-  out.push(`- **Kaynak:** ${[source?.name, source?.host ? `(${source.host})` : ''].filter(Boolean).join(' ')}`);
-  out.push(`- **Hedef:** ${target ? `${[target.name, target.host ? `(${target.host})` : ''].filter(Boolean).join(' ')}${target.env ? ` — ${ENV_LABELS[target.env] ?? target.env}` : ''}` : '_seçilmedi_'}`);
-  out.push(`- **Bileşen:** ${items.length}`, `- **Hazırlanma:** ${fmtDateTime(generatedAt)}`, `- **Sonuç:** ${LEVELS[v.level].label} — ${v.text}`, '');
-  out.push('## Kontrol listesi', '');
-  for (const c of checks) if (c?.level) out.push(`- ${box(c.level)} **${c.title}** — ${LEVELS[c.level].label}: ${mdCell(c.summary)}`);
+  const lv = (level) => t(LEVELS[level]?.label ?? '');
+  const out = [`# ${t('Deploy Öncesi Kontrol')}`, ''];
+  out.push(`- **${t('Kaynak:')}** ${[source?.name, source?.host ? `(${source.host})` : ''].filter(Boolean).join(' ')}`);
+  out.push(`- **${t('Hedef:')}** ${target ? `${[target.name, target.host ? `(${target.host})` : ''].filter(Boolean).join(' ')}${target.env ? ` — ${t(ENV_LABELS[target.env] ?? target.env)}` : ''}` : `_${t('seçilmedi')}_`}`);
+  out.push(`- **${t('Bileşen:')}** ${items.length}`, `- **${t('Hazırlanma:')}** ${fmtDateTime(generatedAt)}`, `- **${t('Sonuç:')}** ${lv(v.level)} — ${v.text}`, '');
+  out.push(`## ${t('Kontrol listesi')}`, '');
+  for (const c of checks) if (c?.level) out.push(`- ${box(c.level)} **${t(c.title)}** — ${lv(c.level)}: ${mdCell(c.summary)}`);
   out.push('');
   for (const c of checks) {
     if (!c?.level || !c.rows?.length) continue;
-    out.push(`## ${c.title} (${LEVELS[c.level].label})`, '', '| Durum | Tür | Ad | Ayrıntı | Açıklama |', '|---|---|---|---|---|');
+    out.push(`## ${t(c.title)} (${lv(c.level)})`, '', `| ${t('Durum')} | ${t('Tür')} | ${t('Ad')} | ${t('Ayrıntı')} | ${t('Açıklama')} |`, '|---|---|---|---|---|');
     const sorted = [...c.rows].sort((a, b) => (LEVELS[b.level]?.rank ?? 0) - (LEVELS[a.level]?.rank ?? 0));
-    sorted.forEach((r) => out.push(`| ${LEVELS[r.level]?.label ?? ''} | ${mdCell(r.type)} | \`${mdCell(r.name)}\` | ${mdCell(r.extra)} | ${mdCell(r.detail)} |`));
+    sorted.forEach((r) => out.push(`| ${lv(r.level)} | ${mdCell(r.type ? t(r.type) : r.type)} | \`${mdCell(r.name)}\` | ${mdCell(r.extra)} | ${mdCell(r.detail)} |`));
     (c.notes ?? []).forEach((n) => out.push('', `_${mdCell(n)}_`));
     out.push('');
   }
-  out.push('## Bileşenler', '', '| Tür | Ad | Son değiştiren | Tarih |', '|---|---|---|---|');
-  [...items].sort((a, b) => a.type.localeCompare(b.type, 'tr') || a.name.localeCompare(b.name, 'en'))
-    .forEach((it) => out.push(`| ${mdCell(it.type)} | \`${mdCell(it.name)}\` | ${mdCell(it.by ?? '—')} | ${it.modified ? fmtDateTime(it.modified) : ''} |`));
+  out.push(`## ${t('Bileşenler')}`, '', `| ${t('Tür')} | ${t('Ad')} | ${t('Son değiştiren')} | ${t('Tarih')} |`, '|---|---|---|---|');
+  [...items].sort((a, b) => t(a.type).localeCompare(t(b.type), locale()) || a.name.localeCompare(b.name, 'en'))
+    .forEach((it) => out.push(`| ${mdCell(t(it.type))} | \`${mdCell(it.name)}\` | ${mdCell(it.by ?? '—')} | ${it.modified ? fmtDateTime(it.modified) : ''} |`));
   out.push('');
   notes.filter(Boolean).forEach((n) => out.push(`_${mdCell(n)}_`, ''));
-  out.push('_SF Toolkit — salt-okunur kontrol; hiçbir şey deploy edilmedi ya da doğrulanmadı._');
+  out.push(`_${t('SF Toolkit — salt-okunur kontrol; hiçbir şey deploy edilmedi ya da doğrulanmadı.')}_`);
   return `${out.join('\n')}\n`;
 }
 

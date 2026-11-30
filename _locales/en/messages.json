@@ -1,0 +1,17 @@
+{
+  "extDescription": {
+    "message": "Salesforce toolkit: SOQL, record details, Flow version diffs, permission and org compare, change set helper, log in as user, field API names on the page."
+  },
+  "cmd_open_palette": {
+    "message": "Quick search: Setup pages, objects, flows, Apex…"
+  },
+  "cmd_toggle_panel": {
+    "message": "Open / close the side panel on a Salesforce page"
+  },
+  "cmd_show_shortcuts": {
+    "message": "Show keyboard shortcuts"
+  },
+  "cmd_open_app": {
+    "message": "Open the SF Toolkit app"
+  }
+}

@@ -120,6 +120,10 @@ Bunların dışında eklenti org'a hiçbir şey yazmaz. Tüm yazmalar `src/lib/t
 
 **Okuma istisnası:** Paylaşım Kuralları, kural tanımlarını Metadata API `readMetadata` ile okur. Bu API yalnızca POST kabul ettiği için ayrı bir geçitten gider ([metadataRead.js](src/lib/metadataRead.js)). Geçit yalnızca bu işlemi ve `SharingRules` tipini kabul eder; org'da hiçbir şey değiştirmez.
 
+## Dil
+
+Arayüz dili seçilebilir: **Türkçe** veya **English**. Uygulamanın üst çubuğundaki dil seçiciden, eklenti popup'ından ya da Salesforce sayfasındaki panelin **Org** sekmesindeki "Dil / Language" bölümünden değiştirilir; tercih Chrome profilinizle senkronlanır ve tüm sayfalara uygulanır. Seçim yapılmadıysa tarayıcı dili kullanılır.
+
 ## Kurulum
 1. `chrome://extensions` → **Geliştirici modu** açık
 2. **Paketlenmemiş öğe yükle** → bu klasör

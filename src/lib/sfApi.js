@@ -1,6 +1,8 @@
 // Salesforce REST/Tooling API access using the browser's existing Salesforce sessions.
 // Read-only by design: the client only issues GET requests.
 
+import { t } from '../i18n/index.js';
+
 export const API_VERSION = 'v62.0';
 
 /** Cached responses are re-fetched after this long (Setup edits must show up). */
@@ -64,7 +66,7 @@ export async function getSession(host) {
   const sessions = await listSessions();
   const mapped = toApiHost(host);
   const match = sessions.find((s) => s.apiHost === mapped) ?? (orgId && sessions.find((s) => s.orgId === orgId));
-  if (!match) throw new Error('Salesforce oturumu bulunamadı. Org\'a giriş yapıp sayfayı yenileyin.');
+  if (!match) throw new Error(t('Salesforce oturumu bulunamadı. Org\'a giriş yapıp sayfayı yenileyin.'));
   return match;
 }
 
@@ -94,10 +96,10 @@ export class SalesforceClient {
       cache: 'no-store',
       headers: { Authorization: `Bearer ${this.sid}`, Accept: 'application/json' },
     });
-    if (res.status === 401) throw new Error('Oturum süresi dolmuş. Bu org\'un Salesforce sekmesini yenileyip tekrar deneyin.');
+    if (res.status === 401) throw new Error(t('Oturum süresi dolmuş. Bu org\'un Salesforce sekmesini yenileyip tekrar deneyin.'));
     if (!res.ok) {
       const body = await res.json().catch(() => null);
-      const err = new Error(body?.[0]?.message ?? `Salesforce API hatası (${res.status})`);
+      const err = new Error(body?.[0]?.message ?? t('Salesforce API hatası ({status})', { status: res.status }));
       err.status = res.status;
       err.code = body?.[0]?.errorCode;
       throw err;
@@ -108,8 +110,8 @@ export class SalesforceClient {
   /** GET returning text (e.g. ApexLog bodies). */
   async requestText(path) {
     const res = await fetch(this.base + path, { cache: 'no-store', headers: { Authorization: `Bearer ${this.sid}` } });
-    if (res.status === 401) throw new Error('Oturum süresi dolmuş. Bu org\'un Salesforce sekmesini yenileyip tekrar deneyin.');
-    if (!res.ok) throw new Error(`Salesforce API hatası (${res.status})`);
+    if (res.status === 401) throw new Error(t('Oturum süresi dolmuş. Bu org\'un Salesforce sekmesini yenileyip tekrar deneyin.'));
+    if (!res.ok) throw new Error(t('Salesforce API hatası ({status})', { status: res.status }));
     return res.text();
   }
 
@@ -230,7 +232,7 @@ export class SalesforceClient {
 
   /** Picklist values (with dependencies) for one record type, as Lightning shows them. */
   picklistValues(sobject, recordTypeId) {
-    if (!/^\w+$/.test(sobject) || !/^012[a-zA-Z0-9]{12}(?:[a-zA-Z0-9]{3})?$/.test(recordTypeId)) return Promise.reject(new Error('Geçersiz nesne ya da kayıt tipi.'));
+    if (!/^\w+$/.test(sobject) || !/^012[a-zA-Z0-9]{12}(?:[a-zA-Z0-9]{3})?$/.test(recordTypeId)) return Promise.reject(new Error(t('Geçersiz nesne ya da kayıt tipi.')));
     return this.cached(`picklists:${sobject}:${recordTypeId}`, () => this.rest(`/ui-api/object-info/${sobject}/picklist-values/${recordTypeId}`));
   }
 
@@ -243,7 +245,7 @@ export class SalesforceClient {
   async resolveDefinitionId(id) {
     if (id.startsWith('300')) return id;
     const [flow] = await this.toolingQuery(`SELECT DefinitionId FROM Flow WHERE Id = '${escapeSoql(id)}'`);
-    if (!flow) throw new Error('Flow versiyonu bulunamadı.');
+    if (!flow) throw new Error(t('Flow versiyonu bulunamadı.'));
     return flow.DefinitionId;
   }
 
@@ -252,7 +254,7 @@ export class SalesforceClient {
       `SELECT Id, DeveloperName, MasterLabel, NamespacePrefix, ActiveVersionId, LatestVersionId
        FROM FlowDefinition WHERE Id = '${escapeSoql(definitionId)}'`,
     );
-    if (!def) throw new Error('Flow tanımı bulunamadı.');
+    if (!def) throw new Error(t('Flow tanımı bulunamadı.'));
     return def;
   }
 

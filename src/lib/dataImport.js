@@ -3,19 +3,20 @@
 // toolingWrite.dataWrite (sObject Collections or Bulk API 2.0).
 import { dataWrite } from './toolingWrite.js';
 import { API_VERSION } from './sfApi.js';
+import { t, tk } from '../i18n/index.js';
 
 export const OPERATIONS = {
-  insert: { label: 'Ekle', verb: 'eklenecek', describeFlag: 'createable' },
-  update: { label: 'Güncelle', verb: 'güncellenecek', describeFlag: 'updateable' },
-  upsert: { label: 'Upsert', verb: 'eklenecek/güncellenecek', describeFlag: 'updateable' },
-  delete: { label: 'Sil', verb: 'silinecek', describeFlag: 'deletable' },
+  insert: { label: tk('Ekle'), verb: tk('eklenecek'), describeFlag: 'createable' },
+  update: { label: tk('Güncelle'), verb: tk('güncellenecek'), describeFlag: 'updateable' },
+  upsert: { label: 'Upsert', verb: tk('eklenecek/güncellenecek'), describeFlag: 'updateable' },
+  delete: { label: tk('Sil'), verb: tk('silinecek'), describeFlag: 'deletable' },
 };
 
 export const REST_CHUNK = 200;
 export const BULK_THRESHOLD = 2000;
 const BULK_NULL = '#N/A';
 
-const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ı/g, 'i').replace(/[\s_-]+/g, '');
+const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ı/g, 'i').replace(/[\s_-]+/g, ''); // i18n-ignore
 
 // --- Parsing ------------------------------------------------------------------
 
@@ -88,8 +89,8 @@ export function autoMapping(columns, fields) {
 
 // --- Value conversion -----------------------------------------------------------
 
-const TRUE = new Set(['true', '1', 'yes', 'y', 'evet', 'e', 'doğru', 'dogru', 'x']);
-const FALSE = new Set(['false', '0', 'no', 'n', 'hayır', 'hayir', 'h', 'yanlış', 'yanlis']);
+const TRUE = new Set(['true', '1', 'yes', 'y', 'evet', 'e', 'doğru', 'dogru', 'x']); // i18n-ignore (input values)
+const FALSE = new Set(['false', '0', 'no', 'n', 'hayır', 'hayir', 'h', 'yanlış', 'yanlis']); // i18n-ignore (input values)
 const pad = (n) => String(n).padStart(2, '0');
 
 function toNumber(s) {
@@ -146,33 +147,33 @@ export function convertValue(raw, field) {
       const k = s.toLocaleLowerCase('tr');
       if (TRUE.has(k)) return { value: true };
       if (FALSE.has(k)) return { value: false };
-      return { error: `"${s}" doğru/yanlış değil` };
+      return { error: t('"{s}" doğru/yanlış değil', { s }) };
     }
     case 'int': case 'double': case 'currency': case 'percent': {
       // Integers never have decimals, so 1.234 is the Turkish thousands separator there.
       const n = field.type === 'int' && /^[-+]?\d{1,3}(\.\d{3})+$/.test(s.replace(/\s/g, '')) ? Number(s.replace(/[\s.]/g, '')) : toNumber(s);
-      if (Number.isNaN(n)) return { error: `"${s}" sayı değil` };
-      if (field.type === 'int' && !Number.isInteger(n)) return { error: `"${s}" tam sayı değil` };
+      if (Number.isNaN(n)) return { error: t('"{s}" sayı değil', { s }) };
+      if (field.type === 'int' && !Number.isInteger(n)) return { error: t('"{s}" tam sayı değil', { s }) };
       return { value: n };
     }
     case 'date': {
       const d = toDate(s);
-      return d && validDate(d) ? { value: d } : { error: `"${s}" tarih değil (YYYY-AA-GG veya GG.AA.YYYY)` };
+      return d && validDate(d) ? { value: d } : { error: t('"{s}" tarih değil (YYYY-AA-GG veya GG.AA.YYYY)', { s }) };
     }
     case 'datetime': {
       const d = toDateTime(s);
-      return d ? { value: d } : { error: `"${s}" tarih/saat değil` };
+      return d ? { value: d } : { error: t('"{s}" tarih/saat değil', { s }) };
     }
     case 'time': {
       const m = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
-      return m && Number(m[1]) < 24 ? { value: `${pad(m[1])}:${m[2]}:${pad(m[3] ?? 0)}.000Z` } : { error: `"${s}" saat değil (SS:DD)` };
+      return m && Number(m[1]) < 24 ? { value: `${pad(m[1])}:${m[2]}:${pad(m[3] ?? 0)}.000Z` } : { error: t('"{s}" saat değil (SS:DD)', { s }) };
     }
     case 'multipicklist':
       return { value: s.split(/\s*[;,]\s*/).filter(Boolean).join(';') };
     case 'id': case 'reference':
-      return /^[a-zA-Z0-9]{15}([a-zA-Z0-9]{3})?$/.test(s) ? { value: s } : { error: `"${s}" geçerli bir Salesforce ID değil` };
+      return /^[a-zA-Z0-9]{15}([a-zA-Z0-9]{3})?$/.test(s) ? { value: s } : { error: t('"{s}" geçerli bir Salesforce ID değil', { s }) };
     default:
-      if (field.length && s.length > field.length) return { error: `${s.length} karakter; en fazla ${field.length}` };
+      if (field.length && s.length > field.length) return { error: t('{n} karakter; en fazla {max}', { n: s.length, max: field.length }) };
       return { value: s };
   }
 }
@@ -188,9 +189,9 @@ export function buildRecords({ rows, mapping, fields, op, extIdField, blankToNul
   const fieldNames = mapped.map((m) => m.field.name);
   const keyField = op === 'upsert' ? extIdField : op === 'insert' ? null : 'Id';
   const missing = [];
-  if (keyField && !fieldNames.includes(keyField)) missing.push(`"${keyField}" alanına eşlenmiş bir sütun gerekli.`);
-  if (!mapped.length) missing.push('En az bir sütunu bir alana eşleyin.');
-  if (new Set(fieldNames).size !== fieldNames.length) missing.push('Aynı alana birden fazla sütun eşlenmiş.');
+  if (keyField && !fieldNames.includes(keyField)) missing.push(t('"{field}" alanına eşlenmiş bir sütun gerekli.', { field: keyField }));
+  if (!mapped.length) missing.push(t('En az bir sütunu bir alana eşleyin.'));
+  if (new Set(fieldNames).size !== fieldNames.length) missing.push(t('Aynı alana birden fazla sütun eşlenmiş.'));
   if (missing.length) return { items: [], errors: missing.map((message) => ({ row: -1, message })), fieldNames };
 
   const items = [];
@@ -203,7 +204,7 @@ export function buildRecords({ rows, mapping, fields, op, extIdField, blankToNul
       const r = convertValue(cells[col], field);
       if (r.error) problems.push(`${field.name}: ${r.error}`);
       else if (r.blank) {
-        if (field.name === keyField) problems.push(`${field.name} boş`);
+        if (field.name === keyField) problems.push(t('{field} boş', { field: field.name }));
         else if (blankToNull && op !== 'insert') record[field.name] = null;
       } else record[field.name] = r.value;
     }
@@ -226,11 +227,11 @@ export function chunk(list, size) {
 /** Original rows + outcome columns, for download. `results[row] = {status, id?, message?}`. */
 export function resultsCsv(columns, rows, results, { onlyFailed = false } = {}) {
   const esc = (s) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-  const lines = [['Sonuç', 'Kayıt Id', 'Hata', ...columns].map(esc).join(',')];
+  const lines = [[t('Sonuç'), t('Kayıt Id'), t('Hata'), ...columns].map(esc).join(',')];
   rows.forEach((cells, i) => {
     const r = results[i] ?? { status: 'skipped' };
     if (onlyFailed && r.status === 'ok') return;
-    const label = { ok: 'Başarılı', error: 'Hatalı', skipped: 'İşlenmedi' }[r.status];
+    const label = { ok: t('Başarılı'), error: t('Hatalı'), skipped: t('İşlenmedi') }[r.status];
     lines.push([label, r.id ?? '', r.message ?? '', ...cells].map((v) => esc(String(v ?? ''))).join(','));
   });
   return lines.join('\r\n');
@@ -280,7 +281,7 @@ export async function runRest(client, { op, sobject, extIdField, items }, { onPr
       const r = res?.[k];
       results[i.row] = r?.success
         ? { status: 'ok', id: r.id ?? i.record.Id, created: Boolean(r.created ?? op === 'insert') }
-        : { status: 'error', id: r?.id ?? i.record.Id, message: errText(r?.errors) || 'Bilinmeyen hata' };
+        : { status: 'error', id: r?.id ?? i.record.Id, message: errText(r?.errors) || t('Bilinmeyen hata') };
     });
     onProgress?.(done += part.length);
   }
@@ -337,7 +338,7 @@ export function matchBulkResults(items, keyFields, { successCsv = '', failedCsv 
   });
   each(unprocessedCsv, (cols, cells) => {
     const row = take(cols, cells);
-    if (row !== undefined) results[row] = { status: 'skipped', message: 'İş durdu; kayıt işlenmedi' };
+    if (row !== undefined) results[row] = { status: 'skipped', message: t('İş durdu; kayıt işlenmedi') };
   });
   return results;
 }

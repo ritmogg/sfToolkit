@@ -4,10 +4,12 @@
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import * as qs from '../lib/quickSearch.js';
+import { t, tk } from '../i18n/index.js';
 import { SHORTCUTS, PALETTE_KEYS, CHROME_COMMANDS, SHORTCUT_SETTINGS_URL, comboParts, chromeShortcutLabel, isMac } from '../lib/shortcuts.js';
 
-const SOURCE_LABEL = { setup: 'Setup', toolkit: 'SF Toolkit', objects: 'Nesne', objectPage: 'Object Manager', objectTool: 'SF Toolkit', fields: 'Alan', flows: 'Flow', code: 'Apex', security: 'Yetki', users: 'Kullanıcı', labels: 'Etiket/CMDT' };
-const LOAD_LABEL = { objects: 'nesneler', flows: 'flow\'lar', code: 'Apex', security: 'profil ve yetkiler', labels: 'etiketler', fields: 'alanlar', users: 'kullanıcılar' };
+// Labels are Turkish source keys, translated where shown (the panel switches language without reload).
+const SOURCE_LABEL = { setup: 'Setup', toolkit: 'SF Toolkit', objects: tk('Nesne'), objectPage: 'Object Manager', objectTool: 'SF Toolkit', fields: tk('Alan'), flows: 'Flow', code: 'Apex', security: tk('Yetki'), users: tk('Kullanıcı'), labels: tk('Etiket/CMDT') };
+const LOAD_LABEL = { objects: tk('nesneler'), flows: tk('flow\'lar'), code: 'Apex', security: tk('profil ve yetkiler'), labels: tk('etiketler'), fields: tk('alanlar'), users: tk('kullanıcılar') };
 const BULK_SOURCES = ['objects', 'flows', 'code', 'security', 'labels'];
 const POPULAR = ['setup:ManageUsers', 'setup:EnhancedProfiles', 'setup:PermSets', 'setup:ObjectManager', 'setup:Flows', 'setup:ApexClasses', 'setup:DeployStatus', 'setup:ApexDebugLogs'];
 
@@ -33,18 +35,29 @@ export function createPalette(o) {
     orgKey: null, data: new Map(), status: new Map(), fieldCache: new Map(), userCache: new Map(), recent: [], seq: 0,
   };
 
-  const input = h('input', { class: 'cp-input', type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Hızlı arama',
-    placeholder: 'Setup sayfası, nesne, alan (Account.), flow, Apex, profil, kullanıcı…', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'cp-list' });
+  const input = h('input', { class: 'cp-input', type: 'text', spellcheck: 'false', autocomplete: 'off',
+    role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'cp-list' });
   const chips = h('div', { class: 'cp-filters', role: 'tablist' });
   const list = h('div', { class: 'cp-list', id: 'cp-list', role: 'listbox' });
   const status = h('div', { class: 'cp-status' });
   const hint = h('div', { class: 'cp-hints' });
-  const dialog = h('div', { class: 'cp', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Hızlı arama' },
+  const helpBtn = h('button', { class: 'cp-iconbtn', type: 'button', onclick: () => showHelp(true) }, icon('keyboard', 16));
+  const dialog = h('div', { class: 'cp', role: 'dialog', 'aria-modal': 'true' },
     h('div', { class: 'cp-head' }, icon('search', 18), input,
-      h('button', { class: 'cp-iconbtn', type: 'button', title: 'Kısayollar (?)', 'aria-label': 'Kısayol listesi', onclick: () => showHelp(true) }, icon('keyboard', 16)),
+      helpBtn,
       h('kbd', { class: 'cp-kbd' }, mac ? 'esc' : 'Esc')),
     chips, list, h('div', { class: 'cp-foot' }, status, hint));
-  const help = h('div', { class: 'cp cp-help', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Klavye kısayolları', hidden: true });
+  const help = h('div', { class: 'cp cp-help', role: 'dialog', 'aria-modal': 'true', hidden: true });
+  // Static texts are (re)applied on every open: the language can change while the palette exists.
+  function applyTexts() {
+    input.setAttribute('aria-label', t('Hızlı arama'));
+    input.placeholder = t('Setup sayfası, nesne, alan (Account.), flow, Apex, profil, kullanıcı…');
+    dialog.setAttribute('aria-label', t('Hızlı arama'));
+    helpBtn.title = t('Kısayollar (?)');
+    helpBtn.setAttribute('aria-label', t('Kısayol listesi'));
+    help.setAttribute('aria-label', t('Klavye kısayolları'));
+  }
+  applyTexts();
   const backdrop = h('div', { class: 'cp-backdrop', hidden: true, onmousedown: (e) => { if (e.target === backdrop) close(); } }, dialog, help);
   const toastEl = h('div', { class: 'cp-toast', role: 'status' });
   const layer = h('div', { class: `cp-layer ${mac ? 'mac' : 'pc'}` }, backdrop, toastEl);
@@ -79,7 +92,7 @@ export function createPalette(o) {
       refresh();
     }, (err) => {
       if (key !== st.orgKey) return;
-      st.status.set(name, err?.message ?? 'hata');
+      st.status.set(name, err?.message ?? t('hata'));
       refresh();
     });
   }
@@ -92,7 +105,7 @@ export function createPalette(o) {
       st.fieldCache.set(obj.name, entry);
       const key = st.orgKey;
       o.load('fields', obj.name).then((raw) => { entry.status = 'ok'; entry.items = qs.fieldItems(obj, raw); if (key === st.orgKey) refresh(); },
-        (err) => { entry.status = err?.message ?? 'hata'; if (key === st.orgKey) refresh(); });
+        (err) => { entry.status = err?.message ?? t('hata'); if (key === st.orgKey) refresh(); });
     }
     return st.fieldCache.get(obj.name);
   }
@@ -132,7 +145,7 @@ export function createPalette(o) {
       const pool = [...sub, ...f.items];
       const filtered = st.filter === 'all' || st.filter === 'objects' ? pool : [];
       const results = rest ? qs.rank(filtered, rest, { recent: recentIds, limit: 80 }) : filtered.slice(0, 120);
-      return { groups: [{ title: `${obj.label} · ${obj.name}`, items: results }], loading: f.status === 'loading' ? ['alanlar'] : [] };
+      return { groups: [{ title: `${obj.label} · ${obj.name}`, items: results }], loading: f.status === 'loading' ? [t('alanlar')] : [] };
     }
     if (object && st.status.get('objects') !== 'ok') ensure('objects');
 
@@ -140,15 +153,15 @@ export function createPalette(o) {
     if (!q) {
       const groups = [];
       const recent = st.recent.filter((r) => st.filter === 'all' || r.filter === st.filter).slice(0, 8);
-      if (recent.length) groups.push({ title: 'Son kullanılanlar', items: recent });
+      if (recent.length) groups.push({ title: t('Son kullanılanlar'), items: recent });
       const ctx = o.context?.() ?? {};
       const ctxObj = ctx.object && qs.findObject(objects(), ctx.object);
       if (ctxObj && (st.filter === 'all' || st.filter === 'objects')) {
-        groups.push({ title: `Bu sayfa · ${ctxObj.label}`, items: qs.objectSubItems(ctxObj).filter((it) => /:(Details|FieldsAndRelationships|ValidationRules|LightningPages|query)$/.test(it.id)) });
+        groups.push({ title: `${t('Bu sayfa')} · ${ctxObj.label}`, items: qs.objectSubItems(ctxObj).filter((it) => /:(Details|FieldsAndRelationships|ValidationRules|LightningPages|query)$/.test(it.id)) });
       }
       const all = itemsForFilter();
       const popular = st.filter === 'all' ? POPULAR.map((id) => all.find((it) => it.id === id)).filter(Boolean) : all.slice(0, 30);
-      groups.push({ title: st.filter === 'all' ? 'Sık kullanılan Setup sayfaları' : filterLabel(st.filter), items: popular.filter((it) => !recent.some((r) => r.id === it.id)) });
+      groups.push({ title: st.filter === 'all' ? t('Sık kullanılan Setup sayfaları') : filterLabel(st.filter), items: popular.filter((it) => !recent.some((r) => r.id === it.id)) });
       return { groups, loading: loadingNames() };
     }
 
@@ -167,7 +180,7 @@ export function createPalette(o) {
     const items = qs.rank(pool, q, { recent: st.recent.map((r) => r.id), limit: 60 });
     const loading = loadingNames();
     const u = usersFor(q);
-    if (u && u.status !== 'ok' && (st.filter === 'all' || st.filter === 'users')) loading.push('kullanıcılar');
+    if (u && u.status !== 'ok' && (st.filter === 'all' || st.filter === 'users')) loading.push(t('kullanıcılar'));
     return { groups: [{ title: null, items }], loading };
   }
 
@@ -178,9 +191,9 @@ export function createPalette(o) {
     return st.filter === 'all' ? all : all.filter((it) => it.filter === st.filter);
   }
 
-  const loadingNames = () => [...st.status].filter(([, v]) => v === 'loading').map(([k]) => LOAD_LABEL[k] ?? k);
-  const errors = () => [...st.status].filter(([, v]) => v !== 'loading' && v !== 'ok').map(([k, v]) => `${LOAD_LABEL[k] ?? k}: ${v}`);
-  const filterLabel = (id) => qs.FILTERS.find(([f]) => f === id)?.[1] ?? id;
+  const loadingNames = () => [...st.status].filter(([, v]) => v === 'loading').map(([k]) => (LOAD_LABEL[k] ? t(LOAD_LABEL[k]) : k));
+  const errors = () => [...st.status].filter(([, v]) => v !== 'loading' && v !== 'ok').map(([k, v]) => `${LOAD_LABEL[k] ? t(LOAD_LABEL[k]) : k}: ${v}`);
+  const filterLabel = (id) => { const label = qs.FILTERS.find(([f]) => f === id)?.[1]; return label ? t(label) : id; };
 
   function refresh() {
     if (!st.open) return;
@@ -195,13 +208,13 @@ export function createPalette(o) {
       ...g.items.map((it) => row(it, n++, tokens)),
     ] : []));
     if (!st.results.length) {
-      nodes.push(h('div', { class: 'cp-empty' }, loading.length ? 'Aranıyor…' : st.q.trim() ? 'Eşleşen sonuç yok.' : ''));
+      nodes.push(h('div', { class: 'cp-empty' }, loading.length ? t('Aranıyor…') : st.q.trim() ? t('Eşleşen sonuç yok.') : ''));
     }
     list.replaceChildren(...nodes);
     const errs = errors();
     status.replaceChildren(
-      loading.length ? h('span', { class: 'cp-loading' }, h('span', { class: 'cp-spin' }), `Yükleniyor: ${loading.join(', ')}`) : '',
-      errs.length ? h('span', { class: 'cp-err', title: errs.join('\n') }, icon('alert', 13), `${errs.length} kaynak alınamadı`) : '');
+      loading.length ? h('span', { class: 'cp-loading' }, h('span', { class: 'cp-spin' }), t('Yükleniyor: {list}', { list: loading.join(', ') })) : '',
+      errs.length ? h('span', { class: 'cp-err', title: errs.join('\n') }, icon('alert', 13), t('{n} kaynak alınamadı', { n: errs.length })) : '');
     renderHints();
     list.querySelector('.cp-row.sel')?.scrollIntoView({ block: 'nearest' });
   }
@@ -236,9 +249,9 @@ export function createPalette(o) {
     },
       h('span', { class: 'cp-ico' }, icon(it.icon ?? 'search', 16)),
       h('span', { class: 'cp-text' }, h('span', { class: 'cp-title' }, highlight(it.title, tokens)), h('small', {}, it.subtitle ?? '')),
-      it.drill ? h('button', { class: 'cp-drill', type: 'button', title: 'Alanlar ve Object Manager sayfaları (→)', tabindex: '-1',
+      it.drill ? h('button', { class: 'cp-drill', type: 'button', title: t('Alanlar ve Object Manager sayfaları (→)'), tabindex: '-1',
         onmousedown: (e) => e.preventDefault(), onclick: (e) => { e.stopPropagation(); drill(it.drill); } }, icon('chevron', 14)) : '',
-      h('span', { class: `cp-tag ${it.source}` }, SOURCE_LABEL[it.source] ?? it.source));
+      h('span', { class: `cp-tag ${it.source}` }, SOURCE_LABEL[it.source] ? t(SOURCE_LABEL[it.source]) : it.source));
   }
 
   function markSel() {
@@ -255,19 +268,19 @@ export function createPalette(o) {
     chips.replaceChildren(...qs.FILTERS.map(([id, label]) => h('button', {
       type: 'button', role: 'tab', class: `cp-chip${st.filter === id ? ' on' : ''}`, 'aria-selected': String(st.filter === id), tabindex: '-1',
       onmousedown: (e) => e.preventDefault(), onclick: () => setFilter(id),
-    }, label)));
+    }, t(label))));
   }
 
   const kbd = (combo) => h('kbd', {}, comboParts(combo, o.platform).join(mac ? '' : '+'));
   function renderHints() {
     const it = st.results[st.sel];
     hint.replaceChildren(
-      h('span', {}, kbd({ key: 'Enter' }), it?.route ? 'SF Toolkit\'te aç' : 'Aç'),
-      h('span', {}, kbd({ mod: true, key: 'Enter' }), 'Yeni sekme'),
+      h('span', {}, kbd({ key: 'Enter' }), it?.route ? t('SF Toolkit\'te aç') : t('Aç')),
+      h('span', {}, kbd({ mod: true, key: 'Enter' }), t('Yeni sekme')),
       it?.alt ? h('span', {}, kbd({ shift: true, key: 'Enter' }), it.alt.label) : '',
-      it?.drill ? h('span', {}, kbd({ key: 'ArrowRight' }), 'Alanlar') : '',
-      h('span', {}, kbd({ key: 'Tab' }), 'Filtre'),
-      h('span', {}, h('kbd', {}, '?'), 'Kısayollar'));
+      it?.drill ? h('span', {}, kbd({ key: 'ArrowRight' }), t('Alanlar')) : '',
+      h('span', {}, kbd({ key: 'Tab' }), t('Filtre')),
+      h('span', {}, h('kbd', {}, '?'), t('Kısayollar')));
   }
 
   // --- Actions ------------------------------------------------------------------------
@@ -334,6 +347,7 @@ export function createPalette(o) {
 
   function open(initial) {
     resetForOrg();
+    applyTexts();
     st.open = true;
     st.helpOpen = false;
     help.hidden = true;
@@ -376,28 +390,34 @@ export function createPalette(o) {
     const mine = SHORTCUTS.filter((s) => s.scope === 'all' || s.scope === o.scope);
     const other = SHORTCUTS.filter((s) => s.scope !== 'all' && s.scope !== o.scope);
     help.replaceChildren(
-      h('div', { class: 'cp-hhead' }, icon('keyboard', 18), h('strong', {}, 'Klavye kısayolları'),
+      h('div', { class: 'cp-hhead' }, icon('keyboard', 18), h('strong', {}, t('Klavye kısayolları')),
         h('span', { class: 'cp-platform' }, mac ? 'macOS' : o.platform === 'win' ? 'Windows' : o.platform === 'linux' ? 'Linux' : 'PC'),
-        h('button', { class: 'cp-iconbtn', type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat', onclick: () => showHelp(false) }, icon('close', 16))),
+        h('button', { class: 'cp-iconbtn', type: 'button', title: t('Kapat (Esc)'), 'aria-label': t('Kapat'), onclick: () => showHelp(false) }, icon('close', 16))),
       h('div', { class: 'cp-hbody' },
-        h('div', { class: 'cp-hsec' }, h('div', { class: 'cp-group' }, o.scope === 'page' ? 'Salesforce sayfalarında' : 'SF Toolkit uygulamasında'),
-          mine.map((s) => line(s.title, keys(comboParts(s.combo, o.platform)), s.typing ? null : 'Metin yazarken çalışmaz'))),
-        other.length ? h('div', { class: 'cp-hsec' }, h('div', { class: 'cp-group' }, o.scope === 'page' ? 'Yalnızca SF Toolkit uygulamasında' : 'Yalnızca Salesforce sayfalarında'),
-          other.map((s) => line(s.title, keys(comboParts(s.combo, o.platform))))) : '',
-        h('div', { class: 'cp-hsec' }, h('div', { class: 'cp-group' }, 'Hızlı arama penceresinde'),
-          PALETTE_KEYS.map((p) => line(p.title, keys([...comboParts(p.combo, o.platform), ...(p.alt ? comboParts(p.alt, o.platform) : [])])))),
-        h('div', { class: 'cp-hsec' }, h('div', { class: 'cp-group' }, 'Chrome kısayolları (her sekmede, değiştirilebilir)'),
+        h('div', { class: 'cp-hsec' }, h('div', { class: 'cp-group' }, o.scope === 'page' ? t('Salesforce sayfalarında') : t('SF Toolkit uygulamasında')),
+          mine.map((s) => line(t(s.title), keys(comboParts(s.combo, o.platform)), s.typing ? null : t('Metin yazarken çalışmaz')))),
+        other.length ? h('div', { class: 'cp-hsec' }, h('div', { class: 'cp-group' }, o.scope === 'page' ? t('Yalnızca SF Toolkit uygulamasında') : t('Yalnızca Salesforce sayfalarında')),
+          other.map((s) => line(t(s.title), keys(comboParts(s.combo, o.platform))))) : '',
+        h('div', { class: 'cp-hsec' }, h('div', { class: 'cp-group' }, t('Hızlı arama penceresinde')),
+          PALETTE_KEYS.map((p) => line(t(p.title), keys([...comboParts(p.combo, o.platform), ...(p.alt ? comboParts(p.alt, o.platform) : [])])))),
+        h('div', { class: 'cp-hsec' }, h('div', { class: 'cp-group' }, t('Chrome kısayolları (her sekmede, değiştirilebilir)')),
           Object.entries(CHROME_COMMANDS).map(([name, c]) => {
             const label = keyOfCommand(name);
-            return line(c.title, label ? h('span', { class: 'cp-keys' }, h('kbd', {}, label)) : h('small', { class: 'cp-unset' }, 'atanmamış'));
+            return line(t(c.title), label ? h('span', { class: 'cp-keys' }, h('kbd', {}, label)) : h('small', { class: 'cp-unset' }, t('atanmamış')));
           }),
           h('div', { class: 'cp-settings' },
-            h('span', {}, 'Değiştirmek için adres çubuğuna ', h('code', {}, SHORTCUT_SETTINGS_URL), ' yazın.'),
-            o.openShortcutSettings ? h('button', { class: 'cp-btn', type: 'button', onclick: () => o.openShortcutSettings() }, icon('external', 14), 'Kısayol ayarlarını aç') : '')),
+            h('span', {}, ...settingsHint()),
+            o.openShortcutSettings ? h('button', { class: 'cp-btn', type: 'button', onclick: () => o.openShortcutSettings() }, icon('external', 14), t('Kısayol ayarlarını aç')) : '')),
         h('p', { class: 'cp-note' }, mac
-          ? '⌥ (Option) tuşu harfleri değiştirdiği için kısayollar fiziksel tuşa göre algılanır. Salesforce\'un kendi kısayolları (⌘/ listesi, /, e, ⌘S) ile çakışmaz.'
-          : 'AltGr (Ctrl+Alt) Türkçe klavyede @ # { [ yazdığı için hiçbir kısayol Ctrl+Alt kullanmaz. Salesforce\'un kendi kısayolları (Ctrl+/ listesi, /, e, Ctrl+S) ile çakışmaz.')));
+          ? t('⌥ (Option) tuşu harfleri değiştirdiği için kısayollar fiziksel tuşa göre algılanır. Salesforce\'un kendi kısayolları (⌘/ listesi, /, e, ⌘S) ile çakışmaz.')
+          : t('AltGr (Ctrl+Alt) Türkçe klavyede @ # { [ yazdığı için hiçbir kısayol Ctrl+Alt kullanmaz. Salesforce\'un kendi kısayolları (Ctrl+/ listesi, /, e, Ctrl+S) ile çakışmaz.'))));
     help.querySelector('button')?.focus();
+  }
+
+  // "Type {url} in the address bar": the URL goes in a <code> element wherever the sentence puts it.
+  function settingsHint() {
+    const [before, after = ''] = t('Değiştirmek için adres çubuğuna {url} yazın.').split('{url}');
+    return [before, h('code', {}, SHORTCUT_SETTINGS_URL), after];
   }
 
   let toastTimer;

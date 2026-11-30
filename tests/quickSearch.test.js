@@ -216,3 +216,19 @@ test('isTypingTarget', () => {
   assert.ok(!isTypingTarget({ localName: 'button', getAttribute: () => null }));
   assert.ok(!isTypingTarget(null));
 });
+
+test('İngilizce: modül ve Setup alt başlıkları çevrilir, Türkçe adlar aranabilir kalır', async () => {
+  const { setLang } = await import('../src/i18n/index.js');
+  setLang('en');
+  try {
+    const mod = qs.moduleItems().find((it) => it.id === 'toolkit:query');
+    assert.equal(mod.title, 'Data Query');
+    assert.ok(mod.keys.includes('Veri Sorgula'));
+    const users = qs.setupItems().find((it) => it.id === 'setup:ManageUsers');
+    assert.equal(users.subtitle, 'Setup · Users');
+    assert.equal(qs.rank(qs.moduleItems(), 'veri sorgula')[0].id, 'toolkit:query');
+  } finally {
+    setLang('tr');
+  }
+  assert.equal(qs.setupItems().find((it) => it.id === 'setup:ManageUsers').subtitle, 'Setup · Kullanıcılar · Kullanıcılar');
+});

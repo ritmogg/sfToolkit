@@ -7,6 +7,7 @@ import { CS_TYPES, describeRecord, chunk } from './changeSet.js';
 import { escapeSoql, API_VERSION, mapLimit } from './sfApi.js';
 import { parseDay, auditQuery, auditKind, userName, mergeRows, AUDIT_PAGE } from './auditTrail.js';
 import { fold } from '../content/panelData.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 const DAY = 86400000;
 export const PRESET_DAYS = [1, 7, 14, 30];
@@ -23,10 +24,10 @@ export const AUDIT_MAX_ROWS = 10000;
 export function changeRange({ days, from, to, now = new Date() } = {}) {
   if (from || to) {
     const f = parseDay(from);
-    const t = parseDay(to);
-    if (!f && !t) return null;
+    const ty = parseDay(to);
+    if (!f && !ty) return null;
     const start = f ?? new Date(now.getTime() - 30 * DAY);
-    const end = t ? new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1) : now;
+    const end = ty ? new Date(ty.getFullYear(), ty.getMonth(), ty.getDate() + 1) : now;
     if (end <= start) return null;
     return { from: start, to: end > now ? now : end, days: null, custom: true };
   }
@@ -45,14 +46,15 @@ export const fmtDateTime = (d) => { const x = new Date(d); return `${fmtDay(x)} 
 export function rangeLabel(range) {
   if (!range) return '';
   const lastDay = range.custom ? new Date(range.to.getTime() - 1) : range.to;
-  return `${fmtDay(range.from)} – ${fmtDay(lastDay)}${range.days ? ` (son ${range.days} gün)` : ''}`;
+  const span = `${fmtDay(range.from)} – ${fmtDay(lastDay)}`;
+  return range.days ? t('{span} (son {n} gün)', { span, n: range.days }) : span;
 }
 
 // --- Metadata types --------------------------------------------------------------------------
 
 /** Profiles are not change set components by id prefix, but they matter in a change report. */
 export const EXTRA_TYPES = {
-  '00e': { label: 'Profil', sobject: 'Profile', name: 'Name', ns: false },
+  '00e': { label: tk('Profil'), sobject: 'Profile', name: 'Name', ns: false },
 };
 export const SCAN_TYPES = { ...CS_TYPES, ...EXTRA_TYPES };
 
@@ -90,35 +92,35 @@ const quoted = (values) => values.map((v) => `'${escapeSoql(v)}'`).join(',');
 const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const soqlDt = (d) => new Date(d).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
-export function scanSelect(prefix, t) {
-  const fields = ['Id', t.name, 'CreatedDate', 'LastModifiedDate'];
-  if (!t.noBy) fields.push('LastModifiedById', 'LastModifiedBy.Name');
-  if (t.ns !== false) fields.push('NamespacePrefix');
-  if (t.parent) fields.push(t.parent);
-  if (t.latest) fields.push(`${t.latest}.LastModifiedDate`, `${t.latest}.LastModifiedById`, `${t.latest}.LastModifiedBy.Name`);
+export function scanSelect(prefix, ty) {
+  const fields = ['Id', ty.name, 'CreatedDate', 'LastModifiedDate'];
+  if (!ty.noBy) fields.push('LastModifiedById', 'LastModifiedBy.Name');
+  if (ty.ns !== false) fields.push('NamespacePrefix');
+  if (ty.parent) fields.push(ty.parent);
+  if (ty.latest) fields.push(`${ty.latest}.LastModifiedDate`, `${ty.latest}.LastModifiedById`, `${ty.latest}.LastModifiedBy.Name`);
   fields.push(...(EXTRA_FIELDS[prefix] ?? []));
   return fields.join(', ');
 }
 
 /** WHERE for one type: changed in [from, to), optionally only unmanaged. */
-export function scanWhere(prefix, t, { from, to, hideManaged = true } = {}) {
+export function scanWhere(prefix, ty, { from, to, hideManaged = true } = {}) {
   const f = soqlDt(from);
   const e = soqlDt(to);
-  if (!DATETIME.test(f) || !DATETIME.test(e)) throw new Error('Geçersiz tarih aralığı');
+  if (!DATETIME.test(f) || !DATETIME.test(e)) throw new Error(t('Geçersiz tarih aralığı'));
   const parts = [`LastModifiedDate >= ${f}`, `LastModifiedDate < ${e}`];
-  if (hideManaged && t.ns !== false) parts.push('NamespacePrefix = null');
+  if (hideManaged && ty.ns !== false) parts.push('NamespacePrefix = null');
   if (EXTRA_WHERE[prefix]) parts.push(EXTRA_WHERE[prefix]);
   return parts.join(' AND ');
 }
 
-export function scanQuery(prefix, t, opts, limit = 500) {
-  return `SELECT ${scanSelect(prefix, t)} FROM ${t.sobject} WHERE ${scanWhere(prefix, t, opts)} ORDER BY LastModifiedDate DESC LIMIT ${limit + 1}`;
+export function scanQuery(prefix, ty, opts, limit = 500) {
+  return `SELECT ${scanSelect(prefix, ty)} FROM ${ty.sobject} WHERE ${scanWhere(prefix, ty, opts)} ORDER BY LastModifiedDate DESC LIMIT ${limit + 1}`;
 }
 
 /** Last change (date, user name, user id) — for flows the newer of the definition and its latest version. */
-export function lastChange(t, rec) {
+export function lastChange(ty, rec) {
   const own = { modified: rec.LastModifiedDate ?? null, by: rec.LastModifiedBy?.Name ?? null, byId: rec.LastModifiedById ?? null };
-  const latest = t.latest ? rec[t.latest] : null;
+  const latest = ty.latest ? rec[ty.latest] : null;
   if (!latest?.LastModifiedDate) return own;
   if (own.modified && Date.parse(own.modified) >= Date.parse(latest.LastModifiedDate)) return own;
   return { modified: latest.LastModifiedDate, by: latest.LastModifiedBy?.Name ?? null, byId: latest.LastModifiedById ?? null };
@@ -150,23 +152,23 @@ export function packageMember(prefix, { name, parent, local, rec = {}, folder = 
 }
 
 /** Normalized report item from a scanned record. */
-export function toChangeItem(prefix, t, rec, { entities = new Map(), folders = new Map(), from } = {}) {
-  const { name } = describeRecord(t, rec, entities);
-  const parentRaw = t.parent ? pick(rec, t.parent) : null;
+export function toChangeItem(prefix, ty, rec, { entities = new Map(), folders = new Map(), from } = {}) {
+  const { name } = describeRecord(ty, rec, entities);
+  const parentRaw = ty.parent ? pick(rec, ty.parent) : null;
   const parent = parentRaw ? entities.get(parentRaw) ?? parentRaw : null;
   const ns = rec.NamespacePrefix ? `${rec.NamespacePrefix}__` : '';
-  const local = `${ns}${pick(rec, t.name)}${t.suffix ?? ''}`;
-  const last = lastChange(t, rec);
+  const local = `${ns}${pick(rec, ty.name)}${ty.suffix ?? ''}`;
+  const last = lastChange(ty, rec);
   const created = rec.CreatedDate ?? null;
   const folder = folderOf(prefix, rec, folders);
   return {
-    source: 'metadata', id: rec.Id, prefix, type: t.label, sobject: t.sobject, name, parent, local,
+    source: 'metadata', id: rec.Id, prefix, type: ty.label, sobject: ty.sobject, name, parent, local,
     namespace: rec.NamespacePrefix ?? null,
     created, modified: last.modified, by: last.by, byId: last.byId,
     isNew: Boolean(created && from && Date.parse(created) >= new Date(from).getTime()),
     packageType: packageTypeOf(prefix, rec),
     member: packageMember(prefix, { name, parent, local, rec, folder }),
-    devName: pick(rec, t.name),
+    devName: pick(rec, ty.name),
   };
 }
 
@@ -192,7 +194,7 @@ async function folderNames(client, prefix, recs) {
   return out;
 }
 
-const runQuery = (client, t, soql) => (t.tooling ? client.toolingQuery(soql) : client.query(soql));
+const runQuery = (client, ty, soql) => (ty.tooling ? client.toolingQuery(soql) : client.query(soql));
 
 /**
  * Every supported metadata component changed in [from, to).
@@ -204,27 +206,27 @@ export async function scanMetadata(client, { from, to, hideManaged = true, limit
   const items = [];
   const errors = [];
   const truncated = [];
-  await mapLimit(Object.entries(SCAN_TYPES), concurrency, async ([prefix, t]) => {
+  await mapLimit(Object.entries(SCAN_TYPES), concurrency, async ([prefix, ty]) => {
     try {
-      let recs = await runQuery(client, t, scanQuery(prefix, t, opts, limit));
-      if (t.latest) {
+      let recs = await runQuery(client, ty, scanQuery(prefix, ty, opts, limit));
+      if (ty.latest) {
         const f = soqlDt(from);
         const e = soqlDt(to);
         const versions = await client.toolingQuery(`SELECT DefinitionId FROM Flow WHERE LastModifiedDate >= ${f} AND LastModifiedDate < ${e} LIMIT 2000`);
         const have = new Set(recs.map((r) => r.Id));
         const more = [...new Set(versions.map((v) => v.DefinitionId).filter((id) => id && !have.has(id)))];
         const own = hideManaged ? ' AND NamespacePrefix = null' : '';
-        for (const part of chunk(more)) recs.push(...await runQuery(client, t, `SELECT ${scanSelect(prefix, t)} FROM ${t.sobject} WHERE Id IN (${quoted(part)})${own}`));
+        for (const part of chunk(more)) recs.push(...await runQuery(client, ty, `SELECT ${scanSelect(prefix, ty)} FROM ${ty.sobject} WHERE Id IN (${quoted(part)})${own}`));
       }
-      if (recs.length > limit) { truncated.push(t.label); recs = recs.slice(0, limit); }
-      const parentIds = t.parent ? recs.map((r) => pick(r, t.parent)) : [];
+      if (recs.length > limit) { truncated.push(ty.label); recs = recs.slice(0, limit); }
+      const parentIds = ty.parent ? recs.map((r) => pick(r, ty.parent)) : [];
       const [entities, folders] = await Promise.all([
-        entityNames(client, t.entity ? recs.map((r) => r.Id) : parentIds),
+        entityNames(client, ty.entity ? recs.map((r) => r.Id) : parentIds),
         folderNames(client, prefix, recs).catch(() => new Map()),
       ]);
-      recs.forEach((r) => items.push(toChangeItem(prefix, t, r, { entities, folders, from })));
+      recs.forEach((r) => items.push(toChangeItem(prefix, ty, r, { entities, folders, from })));
     } catch (err) {
-      errors.push({ type: t.label, message: err.message });
+      errors.push({ type: ty.label, message: err.message });
     }
   });
   items.sort((a, b) => (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0));
@@ -265,7 +267,7 @@ export function filterMeta(items, { userId = '', type = '', q = '' } = {}) {
   const needle = fold(q.trim());
   return items.filter((it) => (!userId || id15(it.byId) === id15(userId))
     && (!type || it.prefix === type)
-    && (!needle || fold(`${it.name} ${it.type} ${it.by ?? ''}`).includes(needle)));
+    && (!needle || fold(`${it.name} ${it.type} ${t(it.type)} ${it.by ?? ''}`).includes(needle)));
 }
 
 export function filterAuditItems(items, { userId = '', section = '', q = '' } = {}) {
@@ -279,13 +281,13 @@ export function filterAuditItems(items, { userId = '', section = '', q = '' } = 
 export function groupByType(items) {
   const map = new Map();
   for (const it of items) {
-    if (!map.has(it.prefix)) map.set(it.prefix, { key: it.prefix, label: it.type, items: [], created: 0 });
+    if (!map.has(it.prefix)) map.set(it.prefix, { key: it.prefix, label: t(it.type), items: [], created: 0 });
     const g = map.get(it.prefix);
     g.items.push(it);
     if (it.isNew) g.created++;
   }
   return [...map.values()].map((g) => ({ ...g, count: g.items.length, modified: g.items.length - g.created }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'tr'));
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, locale()));
 }
 
 /** [{key: section or '-', label, items, loginAs}] sorted by count. */
@@ -293,13 +295,13 @@ export function groupBySection(items) {
   const map = new Map();
   for (const it of items) {
     const key = it.section || '-';
-    if (!map.has(key)) map.set(key, { key, label: it.section || '(bölümsüz)', items: [], loginAs: 0 });
+    if (!map.has(key)) map.set(key, { key, label: it.section || t('(bölümsüz)'), items: [], loginAs: 0 });
     const g = map.get(key);
     g.items.push(it);
     if (it.kind) g.loginAs++;
   }
   return [...map.values()].map((g) => ({ ...g, count: g.items.length }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'tr'));
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, locale()));
 }
 
 /** Per user (15-char id; name for FlexiPages without a user): metadata and audit counts. */
@@ -307,7 +309,7 @@ export function groupByUser(metaItems, auditItems) {
   const map = new Map();
   const add = (it, field) => {
     const key = it.byId ? id15(it.byId) : '';
-    const label = it.by || (key ? key : '(değiştiren bilinmiyor)');
+    const label = it.by || (key ? key : t('(değiştiren bilinmiyor)'));
     if (!map.has(key)) map.set(key, { key, id: it.byId ?? '', label, metadata: 0, audit: 0 });
     const u = map.get(key);
     if (!u.id && it.byId) u.id = it.byId;
@@ -316,7 +318,7 @@ export function groupByUser(metaItems, auditItems) {
   metaItems.forEach((it) => add(it, 'metadata'));
   auditItems.forEach((it) => add(it, 'audit'));
   return [...map.values()].map((u) => ({ ...u, count: u.metadata + u.audit }))
-    .sort((a, b) => Number(!a.key) - Number(!b.key) || b.count - a.count || a.label.localeCompare(b.label, 'tr'));
+    .sort((a, b) => Number(!a.key) - Number(!b.key) || b.count - a.count || a.label.localeCompare(b.label, locale()));
 }
 
 export function summarize(metaItems, auditItems) {
@@ -343,27 +345,31 @@ export function setupPath(item) {
 /** Toolkit deep links: [{label, hash}]. */
 export function toolkitLinks(item) {
   const out = [];
-  if (item.prefix === '300') out.push({ label: 'Flow\'lar', icon: 'flow', hash: `#/flows?q=${encodeURIComponent(item.devName ?? item.name)}` });
+  if (item.prefix === '300') out.push({ label: t('Flow\'lar'), icon: 'flow', hash: `#/flows?q=${encodeURIComponent(item.devName ?? item.name)}` });
   const wu = WHERE_USED[item.sobject];
-  if (wu) out.push({ label: 'Nerede kullanılıyor', icon: 'link', hash: `#/whereUsed?type=${wu}&id=${encodeURIComponent(item.id)}` });
+  if (wu) out.push({ label: t('Nerede kullanılıyor'), icon: 'link', hash: `#/whereUsed?type=${wu}&id=${encodeURIComponent(item.id)}` });
   return out;
 }
 
 // --- Exports -------------------------------------------------------------------------------------
 
-export const CSV_COLUMNS = ['Kaynak', 'Tür / Bölüm', 'Ad / Değişiklik', 'Durum', 'Değiştiren', 'Tarih', 'İşlem', 'Paket'];
+/** CSV column keys (Turkish source text); csvColumns() / csvRows() use them translated. */
+export const CSV_COLUMNS = [tk('Kaynak'), tk('Tür / Bölüm'), tk('Ad / Değişiklik'), tk('Durum'), tk('Değiştiren'), tk('Tarih'), tk('İşlem'), tk('Paket')];
+
+/** CSV header in the current language (the keys of csvRows' rows). */
+export const csvColumns = () => CSV_COLUMNS.map((c) => t(c));
 
 export function csvRows(metaItems, auditItems) {
+  const row = (values) => Object.fromEntries(CSV_COLUMNS.map((c, i) => [t(c), values[i]]));
   return [
-    ...metaItems.map((it) => ({
-      Kaynak: 'Metadata', 'Tür / Bölüm': it.type, 'Ad / Değişiklik': it.name, Durum: it.isNew ? 'Yeni' : 'Değişti',
-      Değiştiren: it.by ?? '', Tarih: it.modified ?? '', İşlem: '', Paket: it.namespace ?? '',
-    })),
-    ...auditItems.map((it) => ({
-      Kaynak: 'Setup Audit Trail', 'Tür / Bölüm': it.section, 'Ad / Değişiklik': it.display,
-      Durum: it.kind === 'login' ? 'Login-as' : it.kind === 'delegate' ? 'Başkası adına' : '',
-      Değiştiren: it.delegate ? `${it.by} (temsilci: ${it.delegate})` : it.by, Tarih: it.modified ?? '', İşlem: it.action, Paket: it.namespace ?? '',
-    })),
+    ...metaItems.map((it) => row([
+      'Metadata', t(it.type), it.name, it.isNew ? t('Yeni') : t('Değişti'), it.by ?? '', it.modified ?? '', '', it.namespace ?? '',
+    ])),
+    ...auditItems.map((it) => row([
+      'Setup Audit Trail', it.section, it.display,
+      it.kind === 'login' ? 'Login-as' : it.kind === 'delegate' ? t('Başkası adına') : '',
+      it.delegate ? t('{by} (temsilci: {delegate})', { by: it.by, delegate: it.delegate }) : it.by, it.modified ?? '', it.action, it.namespace ?? '',
+    ])),
   ];
 }
 
@@ -403,51 +409,54 @@ export const mdCell = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/\|/
 export function buildMarkdown({ orgName = '', host = '', range, userLabel = '', meta = [], audit = [], generatedAt = new Date(), auditPerSection = 50, notes = [] }) {
   const s = summarize(meta, audit);
   const out = [];
-  out.push(`# Değişiklik Özeti${orgName ? `: ${orgName}` : ''}`, '');
+  out.push(orgName ? t('# Değişiklik Özeti: {org}', { org: orgName }) : t('# Değişiklik Özeti'), '');
   if (orgName || host) out.push(`- **Org:** ${[orgName, host ? `(${host})` : ''].filter(Boolean).join(' ')}`);
-  out.push(`- **Tarih aralığı:** ${rangeLabel(range)}`);
-  if (userLabel) out.push(`- **Kullanıcı:** ${userLabel}`);
-  out.push(`- **Hazırlanma:** ${fmtDateTime(generatedAt)}`, '');
+  out.push(t('- **Tarih aralığı:** {range}', { range: rangeLabel(range) }));
+  if (userLabel) out.push(t('- **Kullanıcı:** {user}', { user: userLabel }));
+  out.push(t('- **Hazırlanma:** {date}', { date: fmtDateTime(generatedAt) }), '');
 
-  out.push('## Özet', '', '| Kaynak | Adet |', '|---|---:|',
-    `| Metadata bileşeni | ${s.metadata} (${s.created} yeni, ${s.modified} değişen) |`,
-    `| Setup Audit Trail kaydı | ${s.audit}${s.loginAs ? ` (${s.loginAs} login-as / başkası adına)` : ''} |`, '');
+  out.push(t('## Özet'), '', t('| Kaynak | Adet |'), '|---|---:|',
+    t('| Metadata bileşeni | {total} ({created} yeni, {modified} değişen) |', { total: s.metadata, created: s.created, modified: s.modified }),
+    s.loginAs
+      ? t('| Setup Audit Trail kaydı | {n} ({loginAs} login-as / başkası adına) |', { n: s.audit, loginAs: s.loginAs })
+      : t('| Setup Audit Trail kaydı | {n} |', { n: s.audit }), '');
 
   const types = groupByType(meta);
   if (types.length) {
-    out.push('### Türe göre', '');
-    types.forEach((g) => out.push(`- ${g.label}: ${g.count}${g.created ? ` (${g.created} yeni)` : ''}`));
+    out.push(t('### Türe göre'), '');
+    types.forEach((g) => out.push(g.created
+      ? t('- {type}: {count} ({created} yeni)', { type: g.label, count: g.count, created: g.created })
+      : `- ${g.label}: ${g.count}`));
     out.push('');
   }
   const users = groupByUser(meta, audit);
   if (users.length) {
-    out.push('### Kullanıcıya göre', '', '| Kullanıcı | Metadata | Audit Trail |', '|---|---:|---:|');
+    out.push(t('### Kullanıcıya göre'), '', t('| Kullanıcı | Metadata | Audit Trail |'), '|---|---:|---:|');
     users.forEach((u) => out.push(`| ${mdCell(u.label)} | ${u.metadata} | ${u.audit} |`));
     out.push('');
   }
 
-  out.push('## Metadata değişiklikleri', '');
-  if (!types.length) out.push('_Bu aralıkta değişen metadata bileşeni yok._', '');
+  out.push(t('## Metadata değişiklikleri'), '');
+  if (!types.length) out.push(t('_Bu aralıkta değişen metadata bileşeni yok._'), '');
   for (const g of types) {
-    out.push(`### ${g.label} (${g.count})`, '', '| Ad | Durum | Son değiştiren | Tarih |', '|---|---|---|---|');
+    out.push(`### ${g.label} (${g.count})`, '', t('| Ad | Durum | Son değiştiren | Tarih |'), '|---|---|---|---|');
     [...g.items].sort((a, b) => a.name.localeCompare(b.name, 'en'))
-      .forEach((it) => out.push(`| \`${mdCell(it.name)}\` | ${it.isNew ? 'Yeni' : 'Değişti'} | ${mdCell(it.by ?? '—')} | ${it.modified ? fmtDateTime(it.modified) : ''} |`));
+      .forEach((it) => out.push(`| \`${mdCell(it.name)}\` | ${it.isNew ? t('Yeni') : t('Değişti')} | ${mdCell(it.by ?? '—')} | ${it.modified ? fmtDateTime(it.modified) : ''} |`));
     out.push('');
   }
 
   out.push('## Setup Audit Trail', '');
   const sections = groupBySection(audit);
-  if (!sections.length) out.push('_Bu aralıkta Audit Trail kaydı yok._', '');
+  if (!sections.length) out.push(t('_Bu aralıkta Audit Trail kaydı yok._'), '');
   for (const g of sections) {
-    out.push(`### ${mdCell(g.label)} (${g.count})`, '', '| Tarih | Kullanıcı | Değişiklik |', '|---|---|---|');
+    out.push(`### ${mdCell(g.label)} (${g.count})`, '', t('| Tarih | Kullanıcı | Değişiklik |'), '|---|---|---|');
     g.items.slice(0, auditPerSection).forEach((it) => out.push(
-      `| ${fmtDateTime(it.modified)} | ${mdCell(it.by)}${it.delegate ? ` (temsilci: ${mdCell(it.delegate)})` : ''} | ${it.kind === 'login' ? '**Login-as:** ' : ''}${mdCell(it.display)} |`));
-    if (g.count > auditPerSection) out.push('', `_… ve ${g.count - auditPerSection} kayıt daha (tamamı CSV'de)._`);
+      `| ${fmtDateTime(it.modified)} | ${mdCell(it.by)}${it.delegate ? ` ${t('(temsilci: {delegate})', { delegate: mdCell(it.delegate) })}` : ''} | ${it.kind === 'login' ? '**Login-as:** ' : ''}${mdCell(it.display)} |`));
+    if (g.count > auditPerSection) out.push('', t('_… ve {n} kayıt daha (tamamı CSV\'de)._', { n: g.count - auditPerSection }));
     out.push('');
   }
 
-  out.push('---', '', '_Notlar: Metadata listesi her bileşenin aralıktaki son değişikliğini ve son değiştireni gösterir; '
-    + '"Yeni" = bileşen bu aralıkta oluşturuldu. Audit Trail kayıtları Salesforce\'ta 180 gün saklanır._');
+  out.push('---', '', t('_Notlar: Metadata listesi her bileşenin aralıktaki son değişikliğini ve son değiştireni gösterir; "Yeni" = bileşen bu aralıkta oluşturuldu. Audit Trail kayıtları Salesforce\'ta 180 gün saklanır._'));
   notes.filter(Boolean).forEach((n) => out.push('', `_${n}_`));
   return `${out.join('\n')}\n`;
 }

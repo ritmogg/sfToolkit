@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  coverageRows, sortCoverage, coverageTotals, orgWidePercent, filterCoverage, formatPct, csvRows, CSV_COLUMNS,
+  coverageRows, sortCoverage, coverageTotals, orgWidePercent, filterCoverage, formatPct, csvRows, CSV_COLUMNS, csvColumns,
   annotateLines, uncoveredRanges, coverageDetailQuery, bodyQuery, typeOfId, setupUrlFor,
 } from '../src/lib/coverage.js';
 import { toDelimited } from '../src/lib/records.js';
@@ -110,4 +110,17 @@ test('queries and links', () => {
   assert.match(bodyQuery('01q000000000001AAA'), /FROM ApexTrigger WHERE Id = '01q000000000001AAA'/);
   assert.match(bodyQuery('01p000000000001AAA'), /FROM ApexClass /);
   assert.equal(setupUrlFor({ id: '01p000000000001AAA', type: 'class' }), '/lightning/setup/ApexClasses/page?address=%2F01p000000000001AAA');
+});
+
+test('English: percent format and CSV headers', async () => {
+  const { setLang } = await import('../src/i18n/index.js');
+  setLang('en');
+  try {
+    assert.equal(formatPct(0.756), '75.6%');
+    const csv = toDelimited(csvColumns(), csvRows(sortCoverage(coverageRows(AGG, TRIGGERS))));
+    assert.match(csv.split('\n')[0], /^Name,Type,Coverage %,Covered lines/);
+    assert.match(csv, /LegacyUtil,Class,0\.0,0,40,40,0%,,/);
+  } finally {
+    setLang('tr');
+  }
 });

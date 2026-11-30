@@ -1,6 +1,7 @@
 // Sortable, incrementally rendered table.
 
 import { h } from './dom.js';
+import { t, locale, fmtNumber } from '../i18n/index.js';
 
 /**
  * @param {{
@@ -27,7 +28,7 @@ export function dataTable({ columns, rows, rowNumbers = false, pageSize = 300, o
       if (x == null && y == null) return 0;
       if (x == null) return 1;
       if (y == null) return -1;
-      return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'tr', { numeric: true })) * sortDir;
+      return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), locale(), { numeric: true })) * sortDir;
     });
   };
 
@@ -57,8 +58,8 @@ export function dataTable({ columns, rows, rowNumbers = false, pageSize = 300, o
     wrap.replaceChildren(h('table', { class: 'grid' }, h('thead', {}, head), h('tbody', {}, body)));
     const more = data.length > limit;
     foot.replaceChildren(
-      h('span', {}, more ? `${limit.toLocaleString('tr-TR')} / ${data.length.toLocaleString('tr-TR')} satır gösteriliyor` : `${data.length.toLocaleString('tr-TR')} satır`),
-      more ? h('button', { class: 'btn2 ghost', type: 'button', onclick: () => { limit += pageSize * 3; render(); } }, 'Daha fazla göster') : '',
+      h('span', {}, more ? t('{shown} / {total} satır gösteriliyor', { shown: fmtNumber(limit), total: fmtNumber(data.length) }) : t('{n} satır', { n: fmtNumber(data.length), count: data.length })),
+      more ? h('button', { class: 'btn2 ghost', type: 'button', onclick: () => { limit += pageSize * 3; render(); } }, t('Daha fazla göster')) : '',
     );
     foot.hidden = !data.length;
   };

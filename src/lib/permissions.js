@@ -2,23 +2,24 @@
 // Each column may come from a different org, so everything is keyed by API name, never Id.
 
 import { escapeSoql } from './sfApi.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 export const OBJECT_FLAGS = [
-  ['PermissionsRead', 'R', 'Okuma'],
-  ['PermissionsCreate', 'C', 'Oluşturma'],
-  ['PermissionsEdit', 'E', 'Düzenleme'],
-  ['PermissionsDelete', 'D', 'Silme'],
-  ['PermissionsViewAllRecords', 'VA', 'Tümünü Görme'],
-  ['PermissionsModifyAllRecords', 'MA', 'Tümünü Değiştirme'],
+  ['PermissionsRead', 'R', tk('Okuma')],
+  ['PermissionsCreate', 'C', tk('Oluşturma')],
+  ['PermissionsEdit', 'E', tk('Düzenleme')],
+  ['PermissionsDelete', 'D', tk('Silme')],
+  ['PermissionsViewAllRecords', 'VA', tk('Tümünü Görme')],
+  ['PermissionsModifyAllRecords', 'MA', tk('Tümünü Değiştirme')],
 ];
 
 export const SETUP_ENTITY_TYPES = {
-  ApexClass: { label: 'Apex Sınıfları', soql: 'SELECT Id, Name, NamespacePrefix FROM ApexClass', name: (r) => qualified(r, r.Name) },
-  ApexPage: { label: 'Visualforce Sayfaları', soql: 'SELECT Id, Name, NamespacePrefix FROM ApexPage', name: (r) => qualified(r, r.Name) },
-  CustomPermission: { label: 'Custom Permission\'lar', soql: 'SELECT Id, DeveloperName, NamespacePrefix FROM CustomPermission', name: (r) => qualified(r, r.DeveloperName) },
-  ConnectedApplication: { label: 'Connected App\'ler', soql: 'SELECT Id, Name FROM ConnectedApplication', name: (r) => r.Name },
-  TabSet: { label: 'Uygulamalar', soql: 'SELECT ApplicationId, Name FROM AppMenuItem', idField: 'ApplicationId', name: (r) => r.Name },
-  FlowDefinition: { label: 'Flow Erişimi', soql: 'SELECT DurableId, ApiName FROM FlowDefinitionView', idField: 'DurableId', name: (r) => r.ApiName },
+  ApexClass: { label: tk('Apex Sınıfları'), soql: 'SELECT Id, Name, NamespacePrefix FROM ApexClass', name: (r) => qualified(r, r.Name) },
+  ApexPage: { label: tk('Visualforce Sayfaları'), soql: 'SELECT Id, Name, NamespacePrefix FROM ApexPage', name: (r) => qualified(r, r.Name) },
+  CustomPermission: { label: tk('Custom Permission\'lar'), soql: 'SELECT Id, DeveloperName, NamespacePrefix FROM CustomPermission', name: (r) => qualified(r, r.DeveloperName) },
+  ConnectedApplication: { label: tk('Connected App\'ler'), soql: 'SELECT Id, Name FROM ConnectedApplication', name: (r) => r.Name },
+  TabSet: { label: tk('Uygulamalar'), soql: 'SELECT ApplicationId, Name FROM AppMenuItem', idField: 'ApplicationId', name: (r) => r.Name },
+  FlowDefinition: { label: tk('Flow Erişimi'), soql: 'SELECT DurableId, ApiName FROM FlowDefinitionView', idField: 'DurableId', name: (r) => r.ApiName },
 };
 
 function qualified(r, name) {
@@ -95,22 +96,22 @@ export async function loadPermissionSet(client, id) {
     q(`SELECT SetupEntityId, SetupEntityType FROM SetupEntityAccess WHERE ParentId = '${pid}'`),
     q(`SELECT Name, Visibility FROM PermissionSetTabSetting WHERE ParentId = '${pid}'`).catch(() => []),
   ]);
-  if (!ps) throw new Error('Permission set bulunamadı.');
+  if (!ps) throw new Error(t('Permission set bulunamadı.'));
   return {
     info: ps,
     userPermLabels: new Map(fields.map((f) => [f.name, f.label])),
     user: new Map(fields.map((f) => [f.name, full[f.name] === true])),
     objects: new Map(objects.map((o) => [o.SobjectType, OBJECT_FLAGS.map(([f, code]) => (o[f] ? code : '')).filter(Boolean).join(' ')])),
-    fields: new Map(fieldPerms.map((f) => [f.Field, f.PermissionsEdit ? 'Düzenleme' : f.PermissionsRead ? 'Okuma' : ''])),
+    fields: new Map(fieldPerms.map((f) => [f.Field, f.PermissionsEdit ? tk('Düzenleme') : f.PermissionsRead ? tk('Okuma') : ''])),
     setup: await resolveSetupNames(client, setup),
     tabs: new Map(tabs.map((t) => [t.Name, t.Visibility])),
   };
 }
 
-const TAB_VISIBILITY = { DefaultOn: 'Varsayılan Açık', DefaultOff: 'Varsayılan Kapalı', Hidden: 'Gizli' };
+const TAB_VISIBILITY = { DefaultOn: tk('Varsayılan Açık'), DefaultOff: tk('Varsayılan Kapalı'), Hidden: tk('Gizli') };
 
 function section(id, title, keys, valueOf, labelOf = (k) => k, subOf = () => null) {
-  const rows = [...keys].sort((a, b) => String(labelOf(a)).localeCompare(String(labelOf(b)), 'tr')).map((key) => {
+  const rows = [...keys].sort((a, b) => String(labelOf(a)).localeCompare(String(labelOf(b)), locale())).map((key) => {
     const values = valueOf(key);
     const differs = values.some((v) => v !== values[0]);
     return { key, label: labelOf(key), sub: subOf(key), values, differs };
@@ -129,14 +130,14 @@ export function comparePermissions(columns) {
 
   // Only list system permissions that at least one column grants.
   const userKeys = [...union((c) => c.user.keys())].filter((k) => columns.some((c) => c.user.get(k)));
-  sections.push(section('user', 'Sistem Yetkileri', userKeys,
+  sections.push(section('user', tk('Sistem Yetkileri'), userKeys,
     (k) => columns.map((c) => (c.user.get(k) ? '✓' : '')),
     (k) => userLabels.get(k) ?? k, (k) => k));
 
-  sections.push(section('objects', 'Nesne Yetkileri', union((c) => c.objects.keys()),
+  sections.push(section('objects', tk('Nesne Yetkileri'), union((c) => c.objects.keys()),
     (k) => columns.map((c) => c.objects.get(k) ?? '')));
 
-  sections.push(section('fields', 'Alan Yetkileri', union((c) => c.fields.keys()),
+  sections.push(section('fields', tk('Alan Yetkileri'), union((c) => c.fields.keys()),
     (k) => columns.map((c) => c.fields.get(k) ?? '')));
 
   const setupTypes = union((c) => c.setup.keys());
@@ -146,7 +147,7 @@ export function comparePermissions(columns) {
       (k) => columns.map((c) => (c.setup.get(type)?.has(k) ? '✓' : ''))));
   }
 
-  sections.push(section('tabs', 'Sekme Ayarları', union((c) => c.tabs.keys()),
+  sections.push(section('tabs', tk('Sekme Ayarları'), union((c) => c.tabs.keys()),
     (k) => columns.map((c) => TAB_VISIBILITY[c.tabs.get(k)] ?? c.tabs.get(k) ?? '')));
 
   return sections.filter((s) => s.rows.length);

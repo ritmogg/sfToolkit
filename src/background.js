@@ -10,6 +10,12 @@ import { classicTemplates } from './lib/emailTemplates.js';
 import { flowEmailAlerts } from './lib/flowEmailAlerts.js';
 import { loadSource, SOURCE_NAMES } from './lib/quickSearch.js';
 import { SHORTCUT_SETTINGS_URL, SHORTCUTS } from './lib/shortcuts.js';
+import { loadLang, watchLang } from './i18n/store.js';
+import { t } from './i18n/index.js';
+
+// Messages built here (errors, checks) follow the UI language chosen by the user.
+const langReady = loadLang().catch(() => null);
+watchLang();
 
 // Read-only client methods the panel may call.
 const READ_METHODS = new Set(['query', 'describeGlobal', 'describe', 'orgInfo', 'currentUser', 'limits', 'getRecord', 'sobjectForId', 'pageStructure', 'flexiPageMetadata', 'recordLayout', 'toolingQuery', 'toolingRecord', 'clearCache', 'picklistValues']);
@@ -38,7 +44,7 @@ async function handle(msg, host, tab) {
       return null;
     }
     case 'api': {
-      if (!READ_METHODS.has(msg.method)) throw new Error(`İzin verilmeyen işlem: ${msg.method}`);
+      if (!READ_METHODS.has(msg.method)) throw new Error(t('İzin verilmeyen işlem: {method}', { method: msg.method }));
       const client = await clientFor(host);
       // Only the first argument for query (no tooling/all options from the page).
       const args = msg.method === 'query' ? msg.args.slice(0, 1) : msg.args;
@@ -55,10 +61,10 @@ async function handle(msg, host, tab) {
       if (msg.action === 'dependencies') return missingDependencies(source, (msg.ids ?? []).map(String));
       if (msg.action === 'compare') {
         const target = (await listSessions()).find((s) => s.apiHost === msg.target);
-        if (!target) throw new Error('Hedef org oturumu bulunamadı. O org\'a bu tarayıcıda giriş yapın.');
+        if (!target) throw new Error(t('Hedef org oturumu bulunamadı. O org\'a bu tarayıcıda giriş yapın.'));
         return compareComponents(source, await clientFor(target.apiHost), msg.items);
       }
-      throw new Error('Bilinmeyen işlem');
+      throw new Error(t('Bilinmeyen işlem'));
     }
     case 'quickSearch':
       // Read-only: the in-page palette's sources (describeGlobal + SOQL/Tooling SELECTs, GET only).
@@ -71,7 +77,7 @@ async function handle(msg, host, tab) {
       return null;
     case 'relayShortcut':
       // A shortcut pressed inside a Setup iframe: hand it to the top frame's panel.
-      if (!SHORTCUTS.some((s) => s.id === msg.id)) throw new Error('Bilinmeyen kısayol');
+      if (!SHORTCUTS.some((s) => s.id === msg.id)) throw new Error(t('Bilinmeyen kısayol'));
       await chrome.tabs.sendMessage(tab.id, { type: 'sf-toolkit:command', command: 'shortcut', id: msg.id }, { frameId: 0 });
       return null;
     case 'flowEmailAlerts':
@@ -98,13 +104,13 @@ async function handle(msg, host, tab) {
       await openLoginAs(await getSession(host), msg.userId, { incognito: msg.incognito });
       return null;
     default:
-      throw new Error('Bilinmeyen mesaj');
+      throw new Error(t('Bilinmeyen mesaj'));
   }
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!sender.tab?.url) return;
-  handle(msg, new URL(sender.tab.url).host, sender.tab).then((result) => reply({ result }), (err) => reply({ error: err.message }));
+  langReady.then(() => handle(msg, new URL(sender.tab.url).host, sender.tab)).then((result) => reply({ result }), (err) => reply({ error: err.message }));
   return true;
 });
 

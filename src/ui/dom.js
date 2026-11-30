@@ -1,5 +1,7 @@
 // Tiny DOM helper. Always sets text via textContent — flow content is untrusted.
 
+import { t, tk, locale } from '../i18n/index.js';
+
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs ?? {})) {
@@ -16,13 +18,13 @@ export function h(tag, attrs = {}, ...children) {
   return el;
 }
 
-const STATUS_LABELS = { Active: 'Aktif', Obsolete: 'Pasif', Draft: 'Taslak', InvalidDraft: 'Geçersiz Taslak' };
+const STATUS_LABELS = { Active: tk('Aktif'), Obsolete: tk('Pasif'), Draft: tk('Taslak'), InvalidDraft: tk('Geçersiz Taslak') };
 
 export function statusLabel(status) {
-  return STATUS_LABELS[status] ?? status;
+  return STATUS_LABELS[status] ? t(STATUS_LABELS[status]) : status;
 }
 
 export function formatDate(iso) {
   if (!iso) return '';
-  return new Date(iso).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+  return new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 }

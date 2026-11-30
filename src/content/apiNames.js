@@ -1,5 +1,6 @@
 // Shows field API names next to field labels on Lightning record pages.
 // Loaded by the content script via dynamic import; label matching is pure and unit tested.
+import { t } from '../i18n/index.js';
 
 const STYLE_ID = 'sft-api-style';
 const MARK = 'data-sft-api';
@@ -104,7 +105,7 @@ export function annotate(doc, index) {
     const badge = doc.createElement('span');
     badge.setAttribute('data-sft-badge', '');
     badge.textContent = names.join(' | ');
-    badge.title = 'API adı · kopyalamak için tıklayın';
+    badge.title = t('API adı · kopyalamak için tıklayın');
     badge.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();

@@ -1,13 +1,15 @@
 // Similar (likely duplicate) records: normalisation, candidate queries, scoring and clustering.
 // Pure functions (no DOM, no chrome.*), unit tested in Node. Read-only (SOQL/SOSL GET only).
 
+import { t, tk } from '../i18n/index.js';
+
 const lc = (s) => String(s ?? '').toLowerCase();
 
 /** Turkish-aware fold: lower case (tr), diacritics removed (ş→s, ı→i, ö→o …). */
 export function foldText(s) {
   return String(s ?? '')
     .toLocaleLowerCase('tr')
-    .replace(/ı/g, 'i')
+    .replace(/ı/g, 'i') // i18n-ignore
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/ß/g, 'ss');
@@ -147,12 +149,12 @@ export function profileFor(sobject, describe) {
   const company = obj === 'lead' && has(describe, 'Company') ? 'Company' : null;
   const accountField = obj !== 'account' && has(describe, 'AccountId') ? 'AccountId' : null;
   const signals = [];
-  if (nameField) signals.push({ key: 'name', label: nameKind === 'company' ? 'Ad' : nameKind === 'person' ? 'Ad soyad' : 'Ad', weight: nameKind === 'company' ? 0.5 : 0.35 });
-  if (emails.length) signals.push({ key: 'email', label: 'E-posta', weight: 0.35 });
-  if (urls.length || emails.length) signals.push({ key: 'domain', label: 'Alan adı', weight: nameKind === 'company' ? 0.25 : 0.05 });
-  if (phones.length) signals.push({ key: 'phone', label: 'Telefon', weight: 0.2 });
-  if (company) signals.push({ key: 'company', label: 'Şirket', weight: 0.15 });
-  if (accountField) signals.push({ key: 'account', label: 'Hesap', weight: 0.15 });
+  if (nameField) signals.push({ key: 'name', label: nameKind === 'person' ? t('Ad soyad') : t('Ad'), weight: nameKind === 'company' ? 0.5 : 0.35 });
+  if (emails.length) signals.push({ key: 'email', label: t('E-posta'), weight: 0.35 });
+  if (urls.length || emails.length) signals.push({ key: 'domain', label: t('Alan adı'), weight: nameKind === 'company' ? 0.25 : 0.05 });
+  if (phones.length) signals.push({ key: 'phone', label: t('Telefon'), weight: 0.2 });
+  if (company) signals.push({ key: 'company', label: t('Şirket'), weight: 0.15 });
+  if (accountField) signals.push({ key: 'account', label: t('Hesap'), weight: 0.15 });
   const select = ['Id', nameField, ...emails, ...phones, ...urls, company, accountField,
     accountField && has(describe, 'AccountId')?.relationshipName ? `${has(describe, 'AccountId').relationshipName}.Name` : null,
     has(describe, 'LastModifiedDate') ? 'LastModifiedDate' : null, has(describe, 'CreatedDate') ? 'CreatedDate' : null,
@@ -416,4 +418,4 @@ export function scoreTone(score) {
   return score >= 85 ? 'danger' : score >= 65 ? 'warn' : '';
 }
 
-export const LEVEL_LABEL = { exact: 'Aynı', similar: 'Benzer', weak: 'Zayıf', none: 'Farklı', blank: 'Adayda boş', missing: '—' };
+export const LEVEL_LABEL = { exact: tk('Aynı'), similar: tk('Benzer'), weak: tk('Zayıf'), none: tk('Farklı'), blank: tk('Adayda boş'), missing: '—' };

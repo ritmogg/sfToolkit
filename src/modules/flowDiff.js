@@ -6,47 +6,48 @@ import { buildGraph, layoutGraph } from '../lib/flowGraph.js';
 import { h, statusLabel, formatDate } from '../ui/dom.js';
 import { createDiagram } from '../ui/diagram.js';
 import { envBadge } from '../ui/components.js';
+import { t, tk } from '../i18n/index.js';
 
-const STATUS_TEXT = { added: 'Eklendi', removed: 'Silindi', modified: 'Değişti' };
+const STATUS_TEXT = { added: tk('Eklendi'), removed: tk('Silindi'), modified: tk('Değişti') };
 const INLINE_DIFF_MIN = 40;
 
-const TEMPLATE = `
+const template = () => `
   <div class="page-head">
     <div class="page-head-text">
-      <span class="eyebrow">Flow Versiyon Farkları</span>
-      <h2 id="flowLabel">Yükleniyor…</h2>
+      <span class="eyebrow">${t('Flow Versiyon Farkları')}</span>
+      <h2 id="flowLabel">${t('Yükleniyor…')}</h2>
       <code id="flowApiName" class="muted"></code>
     </div>
-    <div class="page-head-actions"><a id="openBuilder" class="btn2" target="_blank" rel="noopener" hidden>Flow Builder'da aç ↗</a></div>
+    <div class="page-head-actions"><a id="openBuilder" class="btn2" target="_blank" rel="noopener" hidden>${t('Flow Builder\'da aç ↗')}</a></div>
   </div>
-  <section class="compare" aria-label="Versiyon seçimi">
+  <section class="compare" aria-label="${t('Versiyon seçimi')}">
     <div class="version-pick side-a">
-      <label for="selA">Baz versiyon</label>
+      <label for="selA">${t('Baz versiyon')}</label>
       <div id="orgA" class="side-org"></div>
       <select id="selA"></select>
       <div class="vmeta" id="metaA"></div>
     </div>
-    <button id="swap" class="swap" title="Versiyonların yerini değiştir" aria-label="Versiyonların yerini değiştir">⇄</button>
+    <button id="swap" class="swap" title="${t('Versiyonların yerini değiştir')}" aria-label="${t('Versiyonların yerini değiştir')}">⇄</button>
     <div class="version-pick side-b">
-      <label for="selB">Karşılaştırılan versiyon</label>
+      <label for="selB">${t('Karşılaştırılan versiyon')}</label>
       <div id="orgB" class="side-org"></div>
       <select id="selB"></select>
       <div class="vmeta" id="metaB"></div>
     </div>
   </section>
   <div id="status" class="status" role="status"></div>
-  <section id="summary" class="summary" aria-label="Özet" hidden></section>
+  <section id="summary" class="summary" aria-label="${t('Özet')}" hidden></section>
   <section id="toolbar" class="toolbar" hidden>
-    <div class="view-tabs" role="tablist" aria-label="Görünüm">
-      <button role="tab" data-view="diagram">◇ Diyagram</button>
-      <button role="tab" data-view="list">☰ Liste</button>
+    <div class="view-tabs" role="tablist" aria-label="${t('Görünüm')}">
+      <button role="tab" data-view="diagram">◇ ${t('Diyagram')}</button>
+      <button role="tab" data-view="list">☰ ${t('Liste')}</button>
     </div>
-    <input id="search" type="search" placeholder="Eleman, alan veya değer ara…" aria-label="Ara" />
-    <label class="check"><input id="ignoreLayout" type="checkbox" checked /> Konum (canvas) değişikliklerini gizle</label>
+    <input id="search" type="search" placeholder="${t('Eleman, alan veya değer ara…')}" aria-label="${t('Ara')}" />
+    <label class="check"><input id="ignoreLayout" type="checkbox" checked /> ${t('Konum (canvas) değişikliklerini gizle')}</label>
     <div class="toolbar-actions">
-      <button id="expandAll" class="btn ghost list-only">Tümünü aç</button>
-      <button id="collapseAll" class="btn ghost list-only">Tümünü kapat</button>
-      <button id="copyMd" class="btn">Özeti kopyala</button>
+      <button id="expandAll" class="btn ghost list-only">${t('Tümünü aç')}</button>
+      <button id="collapseAll" class="btn ghost list-only">${t('Tümünü kapat')}</button>
+      <button id="copyMd" class="btn">${t('Özeti kopyala')}</button>
     </div>
   </section>
   <section id="paths" class="paths" hidden></section>
@@ -54,11 +55,11 @@ const TEMPLATE = `
 
 export default {
   id: 'flowDiff',
-  title: 'Flow Versiyon Farkları',
+  title: tk('Flow Versiyon Farkları'),
   icon: 'flow',
   navParent: 'flows',
   async mount(el, ctx) {
-    el.innerHTML = TEMPLATE; // static markup only; all data is added via textContent
+    el.innerHTML = template(); // static markup only; all data is added via textContent
     await run(el, ctx);
   },
 };
@@ -99,7 +100,7 @@ async function run(root, ctx) {
   }
 
   async function init() {
-    setStatus('Flow versiyonları getiriliyor…');
+    setStatus(t('Flow versiyonları getiriliyor…'));
     if (params.has('demo')) {
       const demo = await import('../demo/sampleFlow.js');
       const side = await loadSide(demo.demoClient(), 'demo');
@@ -107,11 +108,11 @@ async function run(root, ctx) {
     } else if (crossOrg) {
       const ca = ctx.clientFor(params.get('aOrg'));
       const cb = ctx.clientFor(params.get('bOrg'));
-      if (!ca || !cb) throw new Error('Karşılaştırılan org\'lardan birinin oturumu kapalı.');
+      if (!ca || !cb) throw new Error(t('Karşılaştırılan org\'lardan birinin oturumu kapalı.'));
       const [sa, sb] = await Promise.all([loadSide(ca, params.get('aId')), loadSide(cb, params.get('bId'))]);
       state.sides = { a: sa, b: sb };
     } else {
-      if (!params.get('id')) throw new Error('Bir flow seçilmedi. Flow\'lar sayfasından seçin.');
+      if (!params.get('id')) throw new Error(t('Bir flow seçilmedi. Flow\'lar sayfasından seçin.'));
       const side = await loadSide(ctx.client, params.get('id'));
       state.sides = { a: side, b: side };
     }
@@ -135,7 +136,7 @@ async function run(root, ctx) {
     } else {
       if (versions.length < 2) {
         setStatus('');
-        renderEmpty('Karşılaştırılacak versiyon yok', 'Bu flow\'un yalnızca tek bir versiyonu var.');
+        renderEmpty(t('Karşılaştırılacak versiyon yok'), t('Bu flow\'un yalnızca tek bir versiyonu var.'));
         return;
       }
       // Default: the opened version (or latest) against the version right before it.
@@ -172,10 +173,10 @@ async function run(root, ctx) {
       compare();
     });
     $('ignoreLayout').addEventListener('change', (e) => { state.ignoreLayout = e.target.checked; compare(); });
-    let t;
+    let timer;
     $('search').addEventListener('input', (e) => {
-      clearTimeout(t);
-      t = setTimeout(() => { state.query = e.target.value.trim().toLowerCase(); render(); }, 150);
+      clearTimeout(timer);
+      timer = setTimeout(() => { state.query = e.target.value.trim().toLowerCase(); render(); }, 150);
     });
     $('expandAll').addEventListener('click', () => root.querySelectorAll('.item').forEach((d) => (d.open = true)));
     $('collapseAll').addEventListener('click', () => root.querySelectorAll('.item').forEach((d) => (d.open = false)));
@@ -213,11 +214,11 @@ async function run(root, ctx) {
     if (state.a === state.b && !crossOrg) {
       state.result = null;
       setStatus('');
-      renderEmpty('Aynı versiyon seçildi', 'Karşılaştırmak için iki farklı versiyon seçin.');
+      renderEmpty(t('Aynı versiyon seçildi'), t('Karşılaştırmak için iki farklı versiyon seçin.'));
       return;
     }
 
-    setStatus('Metadata getiriliyor…');
+    setStatus(t('Metadata getiriliyor…'));
     try {
       const [ma, mb] = await Promise.all([
         state.sides.a.client.getFlowMetadata(state.a),
@@ -237,7 +238,7 @@ async function run(root, ctx) {
     if (!v) return el.replaceChildren();
     el.replaceChildren(
       h('div', {}, h('span', { class: `badge ${v.Status}` }, statusLabel(v.Status)), ' ', v.ProcessType ?? ''),
-      h('div', {}, `Son değişiklik: ${formatDate(v.LastModifiedDate)}`, v.LastModifiedBy?.Name ? ` · ${v.LastModifiedBy.Name}` : ''),
+      h('div', {}, t('Son değişiklik: {date}', { date: formatDate(v.LastModifiedDate) }), v.LastModifiedBy?.Name ? ` · ${v.LastModifiedBy.Name}` : ''),
       ...(v.Description ? [h('div', { class: 'desc' }, v.Description)] : []),
     );
   }
@@ -260,9 +261,9 @@ async function run(root, ctx) {
 
     if (!result.groups.length) {
       $('paths').hidden = true;
-      renderEmpty('Fark bulunamadı', state.ignoreLayout
-        ? 'Bu iki versiyon içerik olarak aynı. Konum değişikliklerini görmek için filtreyi kapatın.'
-        : 'Bu iki versiyon aynı.');
+      renderEmpty(t('Fark bulunamadı'), state.ignoreLayout
+        ? t('Bu iki versiyon içerik olarak aynı. Konum değişikliklerini görmek için filtreyi kapatın.')
+        : t('Bu iki versiyon aynı.'));
       return;
     }
 
@@ -274,12 +275,12 @@ async function run(root, ctx) {
     for (const { group, item } of items) {
       if (group.category !== category) {
         category = group.category;
-        nodes.push(h('h2', { class: 'category' }, CATEGORY_LABELS[category]));
+        nodes.push(h('h2', { class: 'category' }, t(CATEGORY_LABELS[category])));
       }
       nodes.push(renderItem(group, item, items.length <= 8));
     }
     if (!nodes.length) {
-      renderEmpty('Eşleşen değişiklik yok', 'Filtreyi veya arama terimini değiştirin.');
+      renderEmpty(t('Eşleşen değişiklik yok'), t('Filtreyi veya arama terimini değiştirin.'));
       return;
     }
     $('results').replaceChildren(...nodes);
@@ -344,13 +345,13 @@ async function run(root, ctx) {
   function renderLegend() {
     const item = (cls, label) => h('span', { class: `legend-item ${cls}` }, h('i'), label);
     return h('div', { class: 'legend' },
-      item('added', 'Eklendi'), item('removed', 'Silindi'), item('modified', 'Değişti'), item('unchanged', 'Aynı'),
-      h('span', { class: 'muted hint' }, 'Sürükle: kaydır · Tekerlek: yakınlaştır · Tıkla: detay'));
+      item('added', t('Eklendi')), item('removed', t('Silindi')), item('modified', t('Değişti')), item('unchanged', t('Aynı')),
+      h('span', { class: 'muted hint' }, t('Sürükle: kaydır · Tekerlek: yakınlaştır · Tıkla: detay')));
   }
 
   function tableHead() {
     return h('thead', {}, h('tr', {},
-      h('th', {}, 'Özellik'),
+      h('th', {}, t('Özellik')),
       h('th', {}, sideLabel(state.sides.a, version(state.a))),
       h('th', {}, sideLabel(state.sides.b, version(state.b)))));
   }
@@ -361,13 +362,13 @@ async function run(root, ctx) {
     if (!node) {
       const others = state.result.groups.filter((g) => g.category !== 'element');
       panel.replaceChildren(
-        h('h3', {}, 'Eleman detayı'),
+        h('h3', {}, t('Eleman detayı')),
         h('p', { class: 'muted' }, state.result.groups.length
-          ? 'Değişiklikleri görmek için diyagramda bir elemana tıklayın.'
-          : 'Bu iki versiyon arasında içerik farkı yok.'),
+          ? t('Değişiklikleri görmek için diyagramda bir elemana tıklayın.')
+          : t('Bu iki versiyon arasında içerik farkı yok.')),
         ...others.map((g) => h('div', { class: 'panel-note' },
-          h('strong', {}, g.label), `: ${g.items.length} değişiklik `,
-          h('button', { class: 'linkish', onclick: () => { state.view = 'list'; render(); } }, 'Listede gör'))));
+          h('strong', {}, g.label), t(': {n} değişiklik ', { n: g.items.length }),
+          h('button', { class: 'linkish', onclick: () => { state.view = 'list'; render(); } }, t('Listede gör')))));
       return;
     }
     const entry = byName.get(state.selected);
@@ -376,13 +377,13 @@ async function run(root, ctx) {
     panel.replaceChildren(
       h('div', { class: 'panel-head' },
         h('span', { class: 'type' }, typeLabel),
-        entry ? h('span', { class: `badge ${entry.item.status}` }, STATUS_TEXT[entry.item.status]) : h('span', { class: 'badge' }, 'Değişmedi'),
-        h('button', { class: 'close', 'aria-label': 'Kapat', onclick: () => { state.selected = null; updateDiagram(); } }, '×')),
+        entry ? h('span', { class: `badge ${entry.item.status}` }, t(STATUS_TEXT[entry.item.status])) : h('span', { class: 'badge' }, t('Değişmedi')),
+        h('button', { class: 'close', 'aria-label': t('Kapat'), onclick: () => { state.selected = null; updateDiagram(); } }, '×')),
       h('h3', {}, entry?.item.label ?? title.replace(/ \([^)]*\)$/, '')),
       h('code', { class: 'muted' }, state.selected),
       entry
         ? h('table', { class: 'changes' }, tableHead(), h('tbody', {}, entry.item.changes.map(renderChange)))
-        : h('p', { class: 'muted' }, 'Bu elemanda iki versiyon arasında değişiklik yok.'));
+        : h('p', { class: 'muted' }, t('Bu elemanda iki versiyon arasında değişiklik yok.')));
   }
 
   function renderSummary(s) {
@@ -391,15 +392,15 @@ async function run(root, ctx) {
         class: `stat ${key}${state.filter === key ? ' active' : ''}`,
         disabled: key === 'unchanged',
         onclick: () => { state.filter = state.filter === key ? 'all' : key; render(); },
-        title: key === 'unchanged' ? '' : 'Bu türe göre filtrele',
+        title: key === 'unchanged' ? '' : t('Bu türe göre filtrele'),
       }, h('span', { class: 'n' }, n), h('span', { class: 'l' }, label));
 
     $('summary').hidden = false;
     $('summary').replaceChildren(
-      card('added', s.added, 'Eklenen eleman'),
-      card('removed', s.removed, 'Silinen eleman'),
-      card('modified', s.modified, 'Değişen eleman'),
-      card('unchanged', s.unchanged, 'Değişmeyen eleman'));
+      card('added', s.added, t('Eklenen eleman')),
+      card('removed', s.removed, t('Silinen eleman')),
+      card('modified', s.modified, t('Değişen eleman')),
+      card('unchanged', s.unchanged, t('Değişmeyen eleman')));
   }
 
   function renderPaths(items) {
@@ -407,23 +408,23 @@ async function run(root, ctx) {
     $('paths').hidden = !rows.length;
     if (!rows.length) return;
     $('paths').replaceChildren(
-      h('h2', {}, `Akış yolu değişiklikleri (${rows.length})`),
+      h('h2', {}, t('Akış yolu değişiklikleri ({n})', { n: rows.length })),
       h('ul', {}, rows.map(({ item, c }) =>
         h('li', {},
           h('strong', {}, item.label), h('span', { class: 'muted' }, `${c.label}:`),
-          c.before !== undefined ? h('span', { class: 'from mono' }, c.before) : h('span', { class: 'muted' }, '(yok)'),
+          c.before !== undefined ? h('span', { class: 'from mono' }, c.before) : h('span', { class: 'muted' }, t('(yok)')),
           '→',
-          c.after !== undefined ? h('span', { class: 'to mono' }, c.after) : h('span', { class: 'muted' }, '(kaldırıldı)')))));
+          c.after !== undefined ? h('span', { class: 'to mono' }, c.after) : h('span', { class: 'muted' }, t('(kaldırıldı)'))))));
   }
 
   function renderItem(group, item, open) {
     return h('details', { class: `item ${item.status}`, open },
       h('summary', {},
-        h('span', { class: `badge ${item.status}` }, STATUS_TEXT[item.status]),
+        h('span', { class: `badge ${item.status}` }, t(STATUS_TEXT[item.status])),
         h('span', { class: 'type' }, group.label),
         h('span', { class: 'name' }, highlight(item.label)),
         item.label !== item.name ? h('code', { class: 'muted' }, item.name) : null,
-        h('span', { class: 'count' }, `${item.changes.length} özellik`)),
+        h('span', { class: 'count' }, t('{n} özellik', { n: item.changes.length }))),
       h('table', { class: 'changes' }, tableHead(), h('tbody', {}, item.changes.map(renderChange))));
   }
 
@@ -476,18 +477,18 @@ async function run(root, ctx) {
     const lines = [
       `## ${$('flowLabel').textContent}: ${sideLabel(state.sides.a, version(state.a))} → ${sideLabel(state.sides.b, version(state.b))}`,
       '',
-      `Eklenen: ${result.summary.added} · Silinen: ${result.summary.removed} · Değişen: ${result.summary.modified}`,
+      t('Eklenen: {added} · Silinen: {removed} · Değişen: {modified}', result.summary),
       '',
     ];
     for (const { group, item } of visibleItems()) {
-      lines.push(`### ${STATUS_TEXT[item.status]} – ${group.label}: ${item.label}`);
+      lines.push(`### ${t(STATUS_TEXT[item.status])} – ${group.label}: ${item.label}`);
       for (const c of item.changes) lines.push(`- ${c.label}: ${fmt(c.before)} → ${fmt(c.after)}`);
       lines.push('');
     }
     await navigator.clipboard.writeText(lines.join('\n'));
     const btn = $('copyMd');
-    btn.textContent = 'Kopyalandı ✓';
-    setTimeout(() => (btn.textContent = 'Özeti kopyala'), 1500);
+    btn.textContent = t('Kopyalandı ✓');
+    setTimeout(() => (btn.textContent = t('Özeti kopyala')), 1500);
   }
 
   // Started last: the helpers above are `const` and must be initialised first.

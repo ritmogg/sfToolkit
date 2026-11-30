@@ -178,3 +178,22 @@ test('loadAudit pages with keyset until a short page, dedupes, caps', async () =
   assert.equal(capped.rows.length, 4000);
   assert.equal(capped.truncated, true);
 });
+
+test('buildMarkdown and CSV in English', async () => {
+  const { setLang } = await import('../src/i18n/index.js');
+  const { csvColumns } = await import('../src/lib/changes.js');
+  setLang('en');
+  try {
+    const meta = [item('01p', { Id: '01p1', Name: 'Foo', CreatedDate: '2026-11-18T00:00:00.000+0000', LastModifiedById: '005A', LastModifiedBy: { Name: 'Ayşe' } })];
+    const md = buildMarkdown({ orgName: 'Acme', range: changeRange({ days: 7, now: NOW }), meta, audit, generatedAt: NOW, auditPerSection: 1 });
+    assert.match(md, /^# Change summary: Acme\n/);
+    assert.match(md, /\(last 7 days\)/);
+    assert.match(md, /### Apex class \(1\)/);
+    assert.match(md, /\| `Foo` \| New \| Ayşe \|/);
+    assert.match(md, /_… and 1 more entry \(all of them in the CSV\)\._/);
+    assert.equal(csvColumns()[1], 'Type / section');
+    assert.equal(csvRows(meta, [])[0]['Type / section'], 'Apex class');
+  } finally {
+    setLang('tr');
+  }
+});

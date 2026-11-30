@@ -6,6 +6,7 @@
 import { CS_TYPES, describeRecord, chunk, lastModified } from './changeSet.js';
 import { escapeSoql, mapLimit } from './sfApi.js';
 import { fold } from '../content/panelData.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 export const KEEP_PER_ORG = 30;
 export const STALE_HOURS = 24;
@@ -42,11 +43,11 @@ export const SNAPSHOT_ATTRS = {
 
 /** Types beyond the change set table that are cheap to list. */
 export const EXTRA_SNAPSHOT_TYPES = {
-  '00e': { label: 'Profil', sobject: 'Profile', name: 'Name', ns: false },
-  '01Q': { label: 'Workflow Kuralı', sobject: 'WorkflowRule', tooling: true, name: 'Name', parent: 'TableEnumOrId' },
-  '0rp': { label: 'Remote Site', sobject: 'RemoteProxy', tooling: true, name: 'SiteName' },
-  '0XA': { label: 'Named Credential', sobject: 'NamedCredential', tooling: true, name: 'DeveloperName' },
-  '0pt': { label: 'External Credential', sobject: 'ExternalCredential', tooling: true, name: 'DeveloperName' },
+  '00e': { label: tk('Profil'), sobject: 'Profile', name: 'Name', ns: false },
+  '01Q': { label: tk('Workflow Kuralı'), sobject: 'WorkflowRule', tooling: true, name: 'Name', parent: 'TableEnumOrId' },
+  '0rp': { label: tk('Remote Site'), sobject: 'RemoteProxy', tooling: true, name: 'SiteName' },
+  '0XA': { label: tk('Named Credential'), sobject: 'NamedCredential', tooling: true, name: 'DeveloperName' },
+  '0pt': { label: tk('External Credential'), sobject: 'ExternalCredential', tooling: true, name: 'DeveloperName' },
 };
 
 export const SNAPSHOT_TYPES = { ...CS_TYPES, ...EXTRA_SNAPSHOT_TYPES };
@@ -55,16 +56,18 @@ export const SNAPSHOT_TYPES = { ...CS_TYPES, ...EXTRA_SNAPSHOT_TYPES };
 const EXTRA_WHERE = { '0PS': 'IsOwnedByProfile = false' };
 
 export const ATTR_LABELS = {
-  BodyCrc: 'Kod (CRC)', LengthWithoutComments: 'Kod uzunluğu', ApiVersion: 'API sürümü', Status: 'Durum',
-  ContentType: 'İçerik türü', BodyLength: 'Boyut', CacheControl: 'Önbellek',
-  'ActiveVersion.VersionNumber': 'Aktif sürüm', 'LatestVersion.VersionNumber': 'Son sürüm',
-  Active: 'Aktif', ErrorMessage: 'Hata mesajı', ErrorDisplayField: 'Hata alanı',
-  TemplateType: 'Şablon türü', IsActive: 'Aktif', Subject: 'Konu', Value: 'Değer', Category: 'Kategori', IsProtected: 'Korumalı',
-  IsExposed: 'Dışa açık', Type: 'Tür', SharingModel: 'Paylaşım modeli', EndpointUrl: 'Adres', Endpoint: 'Adres',
-  NamedCredentialType: 'Tür', AuthenticationProtocol: 'Kimlik doğrulama',
-  modified: 'Son değişiklik', by: 'Değiştiren', id: 'Kayıt Id (yeniden oluşturulmuş)',
+  BodyCrc: tk('Kod (CRC)'), LengthWithoutComments: tk('Kod uzunluğu'), ApiVersion: tk('API sürümü'), Status: tk('Durum'),
+  ContentType: tk('İçerik türü'), BodyLength: tk('Boyut'), CacheControl: tk('Önbellek'),
+  'ActiveVersion.VersionNumber': tk('Aktif sürüm'), 'LatestVersion.VersionNumber': tk('Son sürüm'),
+  Active: tk('Aktif'), ErrorMessage: tk('Hata mesajı'), ErrorDisplayField: tk('Hata alanı'),
+  TemplateType: tk('Şablon türü'), IsActive: tk('Aktif'), Subject: tk('Konu'), Value: tk('Değer'), Category: tk('Kategori'), IsProtected: tk('Korumalı'),
+  IsExposed: tk('Dışa açık'), Type: tk('Tür'), SharingModel: tk('Paylaşım modeli'), EndpointUrl: tk('Adres'), Endpoint: tk('Adres'),
+  NamedCredentialType: tk('Tür'), AuthenticationProtocol: tk('Kimlik doğrulama'),
+  modified: tk('Son değişiklik'), by: tk('Değiştiren'), id: tk('Kayıt Id (yeniden oluşturulmuş)'),
 };
-export const attrLabel = (k) => ATTR_LABELS[k] ?? k;
+export const attrLabel = (k) => (ATTR_LABELS[k] ? t(ATTR_LABELS[k]) : k);
+/** Translated label of a snapshot type prefix. */
+export const typeLabelOf = (prefix, types = SNAPSHOT_TYPES) => (types[prefix]?.label ? t(types[prefix].label) : prefix);
 
 const pick = (rec, path) => path.split('.').reduce((v, k) => v?.[k], rec);
 const quoted = (values) => values.map((v) => `'${escapeSoql(v)}'`).join(',');
@@ -94,42 +97,42 @@ export const isHashed = (v) => typeof v === 'string' && /^#[0-9a-f]{8}·\d+$/.te
 /** Display text for a stored attribute value. */
 export function showValue(v) {
   if (v === null || v === undefined) return '—';
-  if (isHashed(v)) return `(uzun metin, ${v.split('·')[1]} karakter)`;
-  if (v === true) return 'Evet';
-  if (v === false) return 'Hayır';
+  if (isHashed(v)) return t('(uzun metin, {n} karakter)', { n: v.split('·')[1] });
+  if (v === true) return t('Evet');
+  if (v === false) return t('Hayır');
   return String(v);
 }
 
 // --- Queries ------------------------------------------------------------------------------
 
-export function snapshotSelect(prefix, t) {
-  const fields = ['Id', t.name, 'LastModifiedDate'];
-  if (!t.noBy) fields.push('LastModifiedBy.Name');
-  if (t.ns !== false) fields.push('NamespacePrefix');
-  if (t.parent) fields.push(t.parent);
-  if (t.latest) fields.push(`${t.latest}.LastModifiedDate`, `${t.latest}.LastModifiedBy.Name`);
+export function snapshotSelect(prefix, ty) {
+  const fields = ['Id', ty.name, 'LastModifiedDate'];
+  if (!ty.noBy) fields.push('LastModifiedBy.Name');
+  if (ty.ns !== false) fields.push('NamespacePrefix');
+  if (ty.parent) fields.push(ty.parent);
+  if (ty.latest) fields.push(`${ty.latest}.LastModifiedDate`, `${ty.latest}.LastModifiedBy.Name`);
   for (const a of SNAPSHOT_ATTRS[prefix] ?? []) if (!fields.includes(a)) fields.push(a);
   return fields.join(', ');
 }
 
-export function snapshotQuery(prefix, t, { hideManaged = true, limit = TYPE_LIMIT } = {}) {
+export function snapshotQuery(prefix, ty, { hideManaged = true, limit = TYPE_LIMIT } = {}) {
   const where = [];
-  if (hideManaged && t.ns !== false) where.push('NamespacePrefix = null');
+  if (hideManaged && ty.ns !== false) where.push('NamespacePrefix = null');
   if (EXTRA_WHERE[prefix]) where.push(EXTRA_WHERE[prefix]);
-  return `SELECT ${snapshotSelect(prefix, t)} FROM ${t.sobject}${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY Id LIMIT ${limit + 1}`;
+  return `SELECT ${snapshotSelect(prefix, ty)} FROM ${ty.sobject}${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY Id LIMIT ${limit + 1}`;
 }
 
 /** Compact snapshot item from a queried record. */
-export function toSnapshotItem(prefix, t, rec, entities = new Map()) {
+export function toSnapshotItem(prefix, ty, rec, entities = new Map()) {
   const attrs = {};
   for (const a of SNAPSHOT_ATTRS[prefix] ?? []) attrs[a] = attrValue(pick(rec, a));
-  const last = lastModified(t, rec);
+  const last = lastModified(ty, rec);
   const base = { prefix, id: rec.Id, modified: last.modified ?? null, by: last.by ?? null, attrs };
   // Tooling returns no name for some records (e.g. custom object tabs): keep them, keyed by id.
-  if (!t.entity && (pick(rec, t.name) === null || pick(rec, t.name) === undefined || pick(rec, t.name) === '')) {
-    return { ...base, name: `(adsız) ${rec.Id}`, unnamed: true };
+  if (!ty.entity && (pick(rec, ty.name) === null || pick(rec, ty.name) === undefined || pick(rec, ty.name) === '')) {
+    return { ...base, name: `(adsız) ${rec.Id}`, unnamed: true }; // i18n-ignore: stored snapshot data (matched by name)
   }
-  return { ...base, name: describeRecord(t, rec, entities).name };
+  return { ...base, name: describeRecord(ty, rec, entities).name };
 }
 
 /** Item match key: type + case-insensitive name. */
@@ -159,19 +162,19 @@ export async function takeSnapshot(client, { hideManaged = true, concurrency = C
   const cache = new Map();
   let done = 0;
   onProgress?.(0, entries.length, '');
-  await mapLimit(entries, concurrency, async ([prefix, t]) => {
+  await mapLimit(entries, concurrency, async ([prefix, ty]) => {
     try {
-      const soql = snapshotQuery(prefix, t, { hideManaged, limit });
-      let recs = t.tooling ? await client.toolingQuery(soql) : await client.query(soql);
+      const soql = snapshotQuery(prefix, ty, { hideManaged, limit });
+      let recs = ty.tooling ? await client.toolingQuery(soql) : await client.query(soql);
       if (recs.length > limit) { truncated.push(prefix); recs = recs.slice(0, limit); }
-      const parents = t.entity ? recs.map((r) => r.Id) : t.parent ? recs.map((r) => pick(r, t.parent)) : [];
+      const parents = ty.entity ? recs.map((r) => r.Id) : ty.parent ? recs.map((r) => pick(r, ty.parent)) : [];
       if (parents.length) await resolveEntities(client, parents, cache);
-      recs.forEach((r) => items.push(toSnapshotItem(prefix, t, r, cache)));
+      recs.forEach((r) => items.push(toSnapshotItem(prefix, ty, r, cache)));
       ok.push(prefix);
     } catch (err) {
-      errors.push({ prefix, type: t.label, message: err.message });
+      errors.push({ prefix, type: ty.label, message: err.message });
     } finally {
-      onProgress?.(++done, entries.length, t.label);
+      onProgress?.(++done, entries.length, ty.label);
     }
   });
   items.sort((a, b) => a.prefix.localeCompare(b.prefix) || a.name.localeCompare(b.name, 'en'));
@@ -217,8 +220,8 @@ export function approxSize(value) {
 export function formatBytes(n) {
   if (!Number.isFinite(n) || n < 0) return '—';
   if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} KB`;
-  return `${(n / 1024 / 1024).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} MB`;
+  if (n < 1024 * 1024) return `${(n / 1024).toLocaleString(locale(), { maximumFractionDigits: 1 })} KB`;
+  return `${(n / 1024 / 1024).toLocaleString(locale(), { maximumFractionDigits: 1 })} MB`;
 }
 
 /** Ids of snapshots to drop so that each org keeps its newest `keep`. */
@@ -254,19 +257,19 @@ export function ageText(iso, now = new Date()) {
   const ms = now.getTime() - Date.parse(iso);
   if (!Number.isFinite(ms)) return '';
   const min = Math.floor(ms / 60000);
-  if (min < 1) return 'az önce';
-  if (min < 60) return `${min} dakika önce`;
+  if (min < 1) return t('az önce');
+  if (min < 60) return t('{n} dakika önce', { n: min });
   const hr = Math.round(min / 60);
-  if (hr < 24) return `${hr} saat önce`;
-  return `${Math.round(hr / 24)} gün önce`;
+  if (hr < 24) return t('{n} saat önce', { n: hr });
+  return t('{n} gün önce', { n: Math.round(hr / 24) });
 }
 
 /** [{prefix, label, count}] sorted by count. */
 export function typeCounts(items, types = SNAPSHOT_TYPES) {
   const map = new Map();
   for (const it of items) map.set(it.prefix, (map.get(it.prefix) ?? 0) + 1);
-  return [...map].map(([prefix, count]) => ({ prefix, label: types[prefix]?.label ?? prefix, count }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'tr'));
+  return [...map].map(([prefix, count]) => ({ prefix, label: typeLabelOf(prefix, types), count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, locale()));
 }
 
 // --- Diff ------------------------------------------------------------------------------------
@@ -278,7 +281,7 @@ const same = (x, y) => (x ?? null) === (y ?? null);
  * so only "has an active version" is compared; null = not compared across orgs.
  */
 export const CROSS_ORG_ATTRS = {
-  'ActiveVersion.VersionNumber': { field: 'flowActive', label: 'Aktif sürümü var', map: (v) => v !== null && v !== undefined },
+  'ActiveVersion.VersionNumber': { field: 'flowActive', label: tk('Aktif sürümü var'), map: (v) => v !== null && v !== undefined },
   'LatestVersion.VersionNumber': null,
 };
 
@@ -287,7 +290,7 @@ function comparableAttrs(it, cross) {
   for (const [k, v] of Object.entries(it.attrs ?? {})) {
     if (!cross || !(k in CROSS_ORG_ATTRS)) { out[k] = { label: attrLabel(k), value: v }; continue; }
     const m = CROSS_ORG_ATTRS[k];
-    if (m) out[m.field] = { label: m.label, value: m.map(v) };
+    if (m) out[m.field] = { label: t(m.label), value: m.map(v) };
   }
   return out;
 }
@@ -326,7 +329,7 @@ export function diffSnapshots(a, b, { crossOrg, types = SNAPSHOT_TYPES } = {}) {
   const ib = index(b);
   const rows = [];
   const summary = { added: 0, removed: 0, changed: 0, same: 0, exists: 0 };
-  const base = (it) => ({ key: itemKey(it), prefix: it.prefix, type: types[it.prefix]?.label ?? it.prefix, name: it.name });
+  const base = (it) => ({ key: itemKey(it), prefix: it.prefix, type: typeLabelOf(it.prefix, types), name: it.name });
 
   for (const [key, x] of ia) {
     const y = ib.get(key);
@@ -356,7 +359,7 @@ export function diffSnapshots(a, b, { crossOrg, types = SNAPSHOT_TYPES } = {}) {
     summary.added++;
   }
   const order = { added: 0, removed: 1, changed: 2, exists: 3, same: 4 };
-  rows.sort((p, q) => order[p.status] - order[q.status] || p.type.localeCompare(q.type, 'tr') || p.name.localeCompare(q.name, 'en'));
+  rows.sort((p, q) => order[p.status] - order[q.status] || p.type.localeCompare(q.type, locale()) || p.name.localeCompare(q.name, 'en'));
   const optionsDiffer = Boolean(a.options && b.options && a.options.hideManaged !== b.options.hideManaged);
   return { rows, summary, skipped, truncated, crossOrg: cross, optionsDiffer, unnamed };
 }
@@ -380,23 +383,28 @@ export function changeText(changes) {
 /** Status labels; cross-org labels name the side the component exists on. */
 export function statusLabel(status, { crossOrg = false, left = 'A', right = 'B' } = {}) {
   if (crossOrg) {
-    return { added: `Yalnızca ${right}`, removed: `Yalnızca ${left}`, changed: 'Farklı', same: 'Aynı', exists: 'İkisinde de var' }[status] ?? status;
+    return {
+      added: () => t('Yalnızca {org}', { org: right }), removed: () => t('Yalnızca {org}', { org: left }),
+      changed: () => t('Farklı'), same: () => t('Aynı'), exists: () => t('İkisinde de var'),
+    }[status]?.() ?? status;
   }
-  return { added: 'Eklendi', removed: 'Silindi', changed: 'Değişti', same: 'Aynı', exists: 'Var' }[status] ?? status;
+  return { added: () => t('Eklendi'), removed: () => t('Silindi'), changed: () => t('Değişti'), same: () => t('Aynı'), exists: () => t('Var') }[status]?.() ?? status;
 }
 
 export const STATUS_TONE = { added: 'ok', removed: 'danger', changed: 'warn', same: '', exists: 'info' };
 
 // --- Exports --------------------------------------------------------------------------------
 
-export const DIFF_CSV_COLUMNS = ['Durum', 'Tür', 'Ad', 'Değişenler', 'Önce: son değişiklik', 'Önce: değiştiren', 'Sonra: son değişiklik', 'Sonra: değiştiren'];
+export const DIFF_CSV_COLUMNS = [tk('Durum'), tk('Tür'), tk('Ad'), tk('Değişenler'), tk('Önce: son değişiklik'), tk('Önce: değiştiren'), tk('Sonra: son değişiklik'), tk('Sonra: değiştiren')];
+
+/** CSV header in the current language (the keys of diffCsvRows' rows). */
+export const diffCsvColumns = () => DIFF_CSV_COLUMNS.map((c) => t(c));
 
 export function diffCsvRows(rows, opts = {}) {
-  return rows.map((r) => ({
-    Durum: statusLabel(r.status, opts), Tür: r.type, Ad: r.name, Değişenler: changeText(r.changes),
-    'Önce: son değişiklik': r.before?.modified ?? '', 'Önce: değiştiren': r.before?.by ?? '',
-    'Sonra: son değişiklik': r.after?.modified ?? '', 'Sonra: değiştiren': r.after?.by ?? '',
-  }));
+  return rows.map((r) => Object.fromEntries(DIFF_CSV_COLUMNS.map((c, i) => [t(c), [
+    statusLabel(r.status, opts), r.type, r.name, changeText(r.changes),
+    r.before?.modified ?? '', r.before?.by ?? '', r.after?.modified ?? '', r.after?.by ?? '',
+  ][i]])));
 }
 
 const mdCell = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
@@ -407,24 +415,24 @@ export const fmtDateTime = (d) => { const x = new Date(d); return `${pad(x.getDa
 export function diffMarkdown(diff, { left = 'A', right = 'B', generatedAt = new Date(), types = SNAPSHOT_TYPES } = {}) {
   const opts = { crossOrg: diff.crossOrg, left, right };
   const s = diff.summary;
-  const out = [`# ${diff.crossOrg ? 'Org sapması' : 'Org fotoğrafı farkı'}`, ''];
-  out.push(`- **Önce / sol:** ${left}`, `- **Sonra / sağ:** ${right}`, `- **Hazırlanma:** ${fmtDateTime(generatedAt)}`, '');
-  out.push('| Durum | Adet |', '|---|---:|',
+  const out = [`# ${diff.crossOrg ? t('Org sapması') : t('Org fotoğrafı farkı')}`, ''];
+  out.push(t('- **Önce / sol:** {name}', { name: left }), t('- **Sonra / sağ:** {name}', { name: right }), t('- **Hazırlanma:** {date}', { date: fmtDateTime(generatedAt) }), '');
+  out.push(t('| Durum | Adet |'), '|---|---:|',
     `| ${statusLabel('added', opts)} | ${s.added} |`,
     `| ${statusLabel('removed', opts)} | ${s.removed} |`,
     `| ${statusLabel('changed', opts)} | ${s.changed} |`,
     `| ${statusLabel('same', opts)} | ${s.same} |`);
-  if (diff.crossOrg) out.push(`| ${statusLabel('exists', opts)} (içerik karşılaştırılamadı) | ${s.exists} |`);
+  if (diff.crossOrg) out.push(`| ${t('{status} (içerik karşılaştırılamadı)', { status: statusLabel('exists', opts) })} | ${s.exists} |`);
   out.push('');
   for (const status of ['added', 'removed', 'changed']) {
     const list = diff.rows.filter((r) => r.status === status);
     if (!list.length) continue;
     out.push(`## ${statusLabel(status, opts)} (${list.length})`, '');
     if (status === 'changed') {
-      out.push('| Tür | Ad | Değişenler |', '|---|---|---|');
+      out.push(t('| Tür | Ad | Değişenler |'), '|---|---|---|');
       list.forEach((r) => out.push(`| ${mdCell(r.type)} | \`${mdCell(r.name)}\` | ${mdCell(changeText(r.changes))} |`));
     } else {
-      out.push('| Tür | Ad | Son değişiklik |', '|---|---|---|');
+      out.push(t('| Tür | Ad | Son değişiklik |'), '|---|---|---|');
       list.forEach((r) => {
         const it = r.after ?? r.before;
         out.push(`| ${mdCell(r.type)} | \`${mdCell(r.name)}\` | ${it.modified ? `${fmtDateTime(it.modified)}${it.by ? ` · ${mdCell(it.by)}` : ''}` : ''} |`);
@@ -432,10 +440,10 @@ export function diffMarkdown(diff, { left = 'A', right = 'B', generatedAt = new 
     }
     out.push('');
   }
-  if (!s.added && !s.removed && !s.changed) out.push('_Fark yok._', '');
-  const label = (p) => types[p]?.label ?? p;
-  if (diff.skipped.length) out.push(`_Karşılaştırılmayan türler (bir tarafta alınamadı): ${diff.skipped.map(label).join(', ')}._`, '');
-  if (diff.truncated.length) out.push(`_Kesilmiş türler (${TYPE_LIMIT} kayıt üstü, eklenen/silinen eksik olabilir): ${diff.truncated.map(label).join(', ')}._`, '');
-  out.push('_İçerik karşılaştırması ucuz alanlarla yapılır (Apex CRC/uzunluk, flow sürüm numaraları, validation rule mesajı…); formül ve yetki içerikleri karşılaştırılmaz._');
+  if (!s.added && !s.removed && !s.changed) out.push(t('_Fark yok._'), '');
+  const label = (p) => typeLabelOf(p, types);
+  if (diff.skipped.length) out.push(t('_Karşılaştırılmayan türler (bir tarafta alınamadı): {types}._', { types: diff.skipped.map(label).join(', ') }), '');
+  if (diff.truncated.length) out.push(t('_Kesilmiş türler ({limit} kayıt üstü, eklenen/silinen eksik olabilir): {types}._', { limit: TYPE_LIMIT, types: diff.truncated.map(label).join(', ') }), '');
+  out.push(t('_İçerik karşılaştırması ucuz alanlarla yapılır (Apex CRC/uzunluk, flow sürüm numaraları, validation rule mesajı…); formül ve yetki içerikleri karşılaştırılmaz._'));
   return `${out.join('\n')}\n`;
 }

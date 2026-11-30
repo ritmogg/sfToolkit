@@ -252,3 +252,16 @@ test('unnamed records and same-named components', () => {
   assert.equal(cross.unnamed, 1);
   assert.equal(diffSnapshots(snap('00DA', [u], { types }), snap('00DA', [], { types })).summary.removed, 1);
 });
+
+test('diff labels and Markdown in English', async () => {
+  const { setLang } = await import('../src/i18n/index.js');
+  setLang('en');
+  try {
+    assert.equal(statusLabel('added', { crossOrg: true, left: 'Prod', right: 'UAT' }), 'Only UAT');
+    assert.equal(showValue(true), 'Yes');
+    assert.equal(ageText(new Date(NOW.getTime() - 3 * 3600000).toISOString(), NOW), '3 hours ago');
+    assert.match(diffMarkdown(diffSnapshots(snap('00DA', []), snap('00DA', []))), /^# Org snapshot diff[\s\S]*_No differences._/);
+  } finally {
+    setLang('tr');
+  }
+});

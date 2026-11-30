@@ -2,26 +2,27 @@ import { h, formatDate } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { button, searchInput, segmented, errorBox, loading, pill, toggle, downloadText, emptyState, stat, toast, copyText, envOf, envBadge } from '../ui/components.js';
 import { dataTable } from '../ui/table.js';
+import { t, tk, locale, fmtNumber } from '../i18n/index.js';
 import { toDelimited } from '../lib/records.js';
 import {
   SNAPSHOT_TYPES, KEEP_PER_ORG, STALE_HOURS, TYPE_LIMIT, takeSnapshot, buildSnapshot, diffSnapshots, filterDiff, statusLabel, STATUS_TONE,
-  showValue, diffCsvRows, DIFF_CSV_COLUMNS, diffMarkdown, latestFor, isStale, ageText, formatBytes, typeCounts,
+  showValue, diffCsvRows, diffCsvColumns, diffMarkdown, latestFor, isStale, ageText, formatBytes, typeCounts,
 } from '../lib/snapshots.js';
 import { listSnapshots, getSnapshot, saveSnapshot, deleteSnapshots } from '../lib/snapshotStore.js';
 
-const n = (x) => Number(x ?? 0).toLocaleString('tr-TR');
+const n = (x) => fmtNumber(Number(x ?? 0));
 const id15 = (id) => String(id ?? '').slice(0, 15);
-const typeLabel = (p) => SNAPSHOT_TYPES[p]?.label ?? p;
+const typeLabel = (p) => (SNAPSHOT_TYPES[p]?.label ? t(SNAPSHOT_TYPES[p].label) : p);
 /** Snapshot times with seconds: two snapshots in the same minute must be told apart. */
-const fmtSnap = (iso) => (iso ? new Date(iso).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'medium' }) : '');
+const fmtSnap = (iso) => (iso ? new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'medium' }) : '');
 const ENV_LABEL = { prod: 'PROD', sandbox: 'SANDBOX', dev: 'DEV', unknown: '…' };
 const ENV_TONE = { prod: 'danger', sandbox: 'warn', dev: 'info', unknown: '' };
 
 export default {
   id: 'snapshots',
-  title: 'Org Fotoğrafı',
+  title: tk('Org Fotoğrafı'),
   icon: 'camera',
-  description: "Org'un metadata fotoğrafını alın; iki fotoğrafı, canlı org'u ya da iki sandbox'ı karşılaştırın.",
+  description: tk("Org'un metadata fotoğrafını alın; iki fotoğrafı, canlı org'u ya da iki sandbox'ı karşılaştırın."),
   mount(el, ctx) {
     const p = ctx.params;
     const state = {
@@ -43,7 +44,7 @@ export default {
     const orgHost = h('div', { class: 'row sn-org' });
     const progressHost = h('div', { class: 'sn-progress', hidden: true });
     const noticeHost = h('div', { class: 'sn-notice' });
-    const takeBtn = button('Fotoğraf al', { kind: 'primary', iconName: 'camera', onClick: () => take() });
+    const takeBtn = button(t('Fotoğraf al'), { kind: 'primary', iconName: 'camera', onClick: () => take() });
     const tabsHost = h('div', {});
     const storeInfo = h('span', { class: 'muted small' });
     const bodyHost = h('div', { class: 'sn-body' }, loading());
@@ -52,7 +53,7 @@ export default {
       h('div', { class: 'card' },
         h('div', { class: 'card-head' }, orgHost,
           h('div', { class: 'row nowrap' },
-            toggle('Yönetilen paketleri dahil et', !state.hideManaged, (v) => { state.hideManaged = !v; }),
+            toggle(t('Yönetilen paketleri dahil et'), !state.hideManaged, (v) => { state.hideManaged = !v; }),
             takeBtn)),
         progressHost, noticeHost),
       h('div', { class: 'card' },
@@ -80,26 +81,26 @@ export default {
       orgHost.replaceChildren(
         org ? envBadge(org) : '',
         h('strong', {}, org?.Name ?? current.apiHost),
-        h('span', { class: 'muted small' }, last ? `Son fotoğraf: ${fmtSnap(last.takenAt)} (${ageText(last.takenAt)})` : 'Bu org için kayıtlı fotoğraf yok'));
+        h('span', { class: 'muted small' }, last ? t('Son fotoğraf: {date} ({age})', { date: fmtSnap(last.takenAt), age: ageText(last.takenAt) }) : t('Bu org için kayıtlı fotoğraf yok')));
       const stale = org && !state.storeError && isStale(last);
       noticeHost.replaceChildren(
         state.storeError ? h('div', { class: 'card-pad' }, h('div', { class: 'callout warn' }, icon('alert', 16),
-          h('div', {}, h('strong', {}, 'Fotoğraflar tarayıcıda saklanamıyor. '), state.storeError.message, ' Canlı karşılaştırma yine çalışır.'))) : '',
+          h('div', {}, h('strong', {}, t('Fotoğraflar tarayıcıda saklanamıyor. ')), state.storeError.message, ` ${t('Canlı karşılaştırma yine çalışır.')}`))) : '',
         stale && !state.busy ? h('div', { class: 'card-pad' }, h('div', { class: 'callout sn-stale' }, icon('history', 16),
           h('div', { class: 'grow' }, last
-            ? `Bu org'un son fotoğrafı ${ageText(last.takenAt)} alındı (${STALE_HOURS} saatten eski).`
-            : 'Bu org\'un henüz fotoğrafı yok. İlk fotoğraf sonraki değişiklikleri görmek için temel olur.'),
-          button('Şimdi al', { kind: 'primary', iconName: 'camera', onClick: () => take() }))) : '');
+            ? t('Bu org\'un son fotoğrafı {age} alındı ({hours} saatten eski).', { age: ageText(last.takenAt), hours: STALE_HOURS })
+            : t('Bu org\'un henüz fotoğrafı yok. İlk fotoğraf sonraki değişiklikleri görmek için temel olur.')),
+          button(t('Şimdi al'), { kind: 'primary', iconName: 'camera', onClick: () => take() }))) : '');
       const mine = org ? state.metas.filter((m) => id15(m.orgId) === id15(org.Id)) : [];
       const total = state.metas.reduce((s, m) => s + (m.size ?? 0), 0);
-      storeInfo.textContent = state.storeError ? '' : `${n(state.metas.length)} fotoğraf · ${formatBytes(total)} (org başına en fazla ${KEEP_PER_ORG}; bu org: ${mine.length})`;
+      storeInfo.textContent = state.storeError ? '' : t('{n} fotoğraf · {size} (org başına en fazla {keep}; bu org: {mine})', { n: n(state.metas.length), size: formatBytes(total), keep: KEEP_PER_ORG, mine: mine.length });
     }
 
     function setProgress(done, total, label) {
       progressHost.hidden = false;
       const pct = total ? Math.round((done / total) * 100) : 0;
       progressHost.replaceChildren(
-        h('div', { class: 'row-between small' }, h('span', {}, label ? `${done} / ${total} tür · ${label}` : `${done} / ${total} tür`), h('span', { class: 'muted' }, `%${pct}`)),
+        h('div', { class: 'row-between small' }, h('span', {}, label ? t('{done} / {total} tür · {type}', { done, total, type: t(label) }) : t('{done} / {total} tür', { done, total })), h('span', { class: 'muted' }, t('%{p}', { p: pct }))),
         h('div', { class: 'progress' }, h('i', { style: `width:${pct}%` })));
     }
 
@@ -109,7 +110,7 @@ export default {
       setProgress(0, Object.keys(SNAPSHOT_TYPES).length, '');
       const result = await takeSnapshot(session.client, {
         hideManaged: state.hideManaged,
-        onProgress: (d, t, label) => { if (alive) setProgress(d, t, label); },
+        onProgress: (d, total, label) => { if (alive) setProgress(d, total, label); },
       });
       return buildSnapshot({ org, apiHost: session.apiHost, env: envOf(org), hideManaged: state.hideManaged, result });
     }
@@ -125,11 +126,13 @@ export default {
         live.set(current.apiHost, Promise.resolve(snap));
         try {
           const { removed } = await saveSnapshot(snap);
-          toast(`Fotoğraf kaydedildi: ${n(snap.count)} bileşen${removed.length ? ` · ${removed.length} eski fotoğraf silindi` : ''}`);
+          toast(removed.length
+            ? t('Fotoğraf kaydedildi: {n} bileşen · {removed} eski fotoğraf silindi', { n: n(snap.count), removed: removed.length })
+            : t('Fotoğraf kaydedildi: {n} bileşen', { n: n(snap.count) }));
         } catch (err) {
-          toast(`Kaydedilemedi: ${err.message}`, 'error');
+          toast(t('Kaydedilemedi: {message}', { message: err.message }), 'error');
         }
-        if (snap.errors.length) toast(`${snap.errors.length} tür alınamadı (ayrıntı listede)`, 'error');
+        if (snap.errors.length) toast(t('{n} tür alınamadı (ayrıntı listede)', { n: snap.errors.length }), 'error');
         await refreshMetas();
       } catch (err) {
         toast(err.message, 'error');
@@ -144,8 +147,8 @@ export default {
     // --- Tabs -------------------------------------------------------------------------------------
     function renderTabs() {
       tabsHost.replaceChildren(segmented([
-        { value: 'list', label: 'Fotoğraflar', count: state.metas.length },
-        { value: 'compare', label: 'Karşılaştır' },
+        { value: 'list', label: t('Fotoğraflar'), count: state.metas.length },
+        { value: 'compare', label: t('Karşılaştır') },
       ], state.tab, (v) => { state.tab = v; saveParams(); render(); }));
     }
 
@@ -159,12 +162,12 @@ export default {
       const org = curOrg();
       const rows = state.allOrgs || !org ? state.metas : state.metas.filter((m) => id15(m.orgId) === id15(org.Id));
       const head = h('div', { class: 'card-head sn-sub' },
-        h('div', { class: 'row' }, toggle('Tüm org\'ların fotoğrafları', state.allOrgs, (v) => { state.allOrgs = v; renderList(); })),
-        h('span', { class: 'muted small' }, 'Fotoğraflar yalnızca bu tarayıcıda saklanır.'));
+        h('div', { class: 'row' }, toggle(t('Tüm org\'ların fotoğrafları'), state.allOrgs, (v) => { state.allOrgs = v; renderList(); })),
+        h('span', { class: 'muted small' }, t('Fotoğraflar yalnızca bu tarayıcıda saklanır.')));
       if (!rows.length) {
-        bodyHost.replaceChildren(head, emptyState('camera', 'Fotoğraf yok',
-          'Org\'un bileşen listesini (ad, son değişiklik, Apex CRC, flow sürümleri…) kaydetmek için "Fotoğraf al"a basın.',
-          button('Fotoğraf al', { kind: 'primary', iconName: 'camera', onClick: () => take() })));
+        bodyHost.replaceChildren(head, emptyState('camera', t('Fotoğraf yok'),
+          t('Org\'un bileşen listesini (ad, son değişiklik, Apex CRC, flow sürümleri…) kaydetmek için "Fotoğraf al"a basın.'),
+          button(t('Fotoğraf al'), { kind: 'primary', iconName: 'camera', onClick: () => take() })));
         return;
       }
       const previousOf = (m) => state.metas.filter((x) => id15(x.orgId) === id15(m.orgId) && Date.parse(x.takenAt) < Date.parse(m.takenAt))
@@ -174,22 +177,22 @@ export default {
         rows,
         pageSize: 100,
         columns: [
-          { key: 'takenAt', label: 'Tarih', value: (m) => Date.parse(m.takenAt), render: (m) => h('div', { class: 'sn-when' }, h('span', {}, fmtSnap(m.takenAt)), h('span', { class: 'muted small' }, ageText(m.takenAt))) },
+          { key: 'takenAt', label: t('Tarih'), value: (m) => Date.parse(m.takenAt), render: (m) => h('div', { class: 'sn-when' }, h('span', {}, fmtSnap(m.takenAt)), h('span', { class: 'muted small' }, ageText(m.takenAt))) },
           { key: 'orgName', label: 'Org', value: (m) => orgLabelOf(m), render: (m) => h('span', { class: 'row nowrap' }, pill(ENV_LABEL[m.env] ?? '…', ENV_TONE[m.env] ?? ''), h('span', {}, orgLabelOf(m))) },
-          { key: 'count', label: 'Bileşen', num: true, render: (m) => n(m.count) },
-          { key: 'errors', label: 'Alınamayan tür', value: (m) => m.errors?.length ?? 0, render: (m) => (m.errors?.length
-            ? h('span', { class: 'pill warn', title: m.errors.map((e) => `${e.type}: ${e.message}`).join('\n') }, `${m.errors.length} tür`)
+          { key: 'count', label: t('Bileşen'), num: true, render: (m) => n(m.count) },
+          { key: 'errors', label: t('Alınamayan tür'), value: (m) => m.errors?.length ?? 0, render: (m) => (m.errors?.length
+            ? h('span', { class: 'pill warn', title: m.errors.map((e) => `${t(e.type)}: ${e.message}`).join('\n') }, t('{n} tür', { n: m.errors.length }))
             : h('span', { class: 'muted small' }, '—')) },
-          { key: 'managed', label: 'Paketler', value: (m) => (m.options?.hideManaged === false ? 1 : 0), render: (m) => h('span', { class: 'small' }, m.options?.hideManaged === false ? 'Dahil' : 'Hariç') },
-          { key: 'size', label: 'Boyut', num: true, render: (m) => formatBytes(m.size) },
+          { key: 'managed', label: t('Paketler'), value: (m) => (m.options?.hideManaged === false ? 1 : 0), render: (m) => h('span', { class: 'small' }, m.options?.hideManaged === false ? t('Dahil') : t('Hariç')) },
+          { key: 'size', label: t('Boyut'), num: true, render: (m) => formatBytes(m.size) },
           { key: 'actions', label: '', value: () => 0, render: (m) => {
             const prev = previousOf(m);
             const ls = liveSession(m);
             return h('div', { class: 'row nowrap sn-actions' },
-              button('Öncekiyle', { iconName: 'compare', disabled: !prev, title: prev ? `${fmtSnap(prev.takenAt)} fotoğrafıyla karşılaştır` : 'Bu org\'un daha eski fotoğrafı yok', onClick: () => openCompare(`snap:${prev.id}`, `snap:${m.id}`) }),
-              button('Canlıyla', { iconName: 'cloud', disabled: !ls, title: ls ? 'Org\'un şu anki hâliyle karşılaştır' : 'Bu org\'a açık oturum yok', onClick: () => openCompare(`snap:${m.id}`, `live:${ls.apiHost}`) }),
-              h('button', { class: 'icon-btn', type: 'button', title: 'JSON indir', 'aria-label': 'JSON indir', onclick: () => downloadJson(m) }, icon('download', 16)),
-              h('button', { class: 'icon-btn', type: 'button', title: 'Sil (yalnızca bu tarayıcıdan)', 'aria-label': 'Sil', onclick: () => remove(m) }, icon('trash', 16)));
+              button(t('Öncekiyle'), { iconName: 'compare', disabled: !prev, title: prev ? t('{date} fotoğrafıyla karşılaştır', { date: fmtSnap(prev.takenAt) }) : t('Bu org\'un daha eski fotoğrafı yok'), onClick: () => openCompare(`snap:${prev.id}`, `snap:${m.id}`) }),
+              button(t('Canlıyla'), { iconName: 'cloud', disabled: !ls, title: ls ? t('Org\'un şu anki hâliyle karşılaştır') : t('Bu org\'a açık oturum yok'), onClick: () => openCompare(`snap:${m.id}`, `live:${ls.apiHost}`) }),
+              h('button', { class: 'icon-btn', type: 'button', title: t('JSON indir'), 'aria-label': t('JSON indir'), onclick: () => downloadJson(m) }, icon('download', 16)),
+              h('button', { class: 'icon-btn', type: 'button', title: t('Sil (yalnızca bu tarayıcıdan)'), 'aria-label': t('Sil'), onclick: () => remove(m) }, icon('trash', 16)));
           } },
         ],
       }));
@@ -205,7 +208,7 @@ export default {
     }
 
     async function remove(m) {
-      if (!window.confirm(`${fmtSnap(m.takenAt)} tarihli fotoğraf bu tarayıcıdan silinsin mi? (Org'a dokunulmaz.)`)) return;
+      if (!window.confirm(t('{date} tarihli fotoğraf bu tarayıcıdan silinsin mi? (Org\'a dokunulmaz.)', { date: fmtSnap(m.takenAt) }))) return;
       try {
         await deleteSnapshots([m.id]);
         await refreshMetas();
@@ -232,15 +235,15 @@ export default {
       for (const o of state.orgs) {
         const key = id15(o.org?.Id) || o.apiHost;
         if (!groups.has(key)) groups.set(key, { label: o.org?.Name ?? o.apiHost, env: o.org ? envOf(o.org) : 'unknown', options: [] });
-        groups.get(key).options.push({ value: `live:${o.apiHost}`, label: `Canlı · şu an (${o.apiHost.split('.')[0]})` });
+        groups.get(key).options.push({ value: `live:${o.apiHost}`, label: t('Canlı · şu an ({host})', { host: o.apiHost.split('.')[0] }) });
       }
       for (const m of state.metas) {
         const key = id15(m.orgId);
         if (!groups.has(key)) groups.set(key, { label: orgLabelOf(m), env: m.env, options: [] });
-        groups.get(key).options.push({ value: `snap:${m.id}`, label: `${fmtSnap(m.takenAt)} · ${n(m.count)} bileşen` });
+        groups.get(key).options.push({ value: `snap:${m.id}`, label: t('{date} · {n} bileşen', { date: fmtSnap(m.takenAt), n: n(m.count) }) });
       }
       return h('select', { class: 'select', onchange: (e) => onChange(e.target.value) },
-        h('option', { value: '', selected: !value }, 'Seçin…'),
+        h('option', { value: '', selected: !value }, t('Seçin…')),
         [...groups.values()].map((g) => h('optgroup', { label: `[${ENV_LABEL[g.env] ?? '…'}] ${g.label}` },
           g.options.map((o) => h('option', { value: o.value, selected: o.value === value }, o.label)))));
     }
@@ -256,16 +259,16 @@ export default {
 
     function renderCompare() {
       defaults();
-      const run = button('Karşılaştır', { kind: 'primary', iconName: 'compare', onClick: () => runCompare() });
+      const run = button(t('Karşılaştır'), { kind: 'primary', iconName: 'compare', onClick: () => runCompare() });
       compareHead.replaceChildren(
         h('div', { class: 'row sn-sides' },
-          h('label', { class: 'sn-side' }, h('span', { class: 'muted small' }, 'Önce / sol (A)'), sourceSelect(state.a, (v) => { state.a = v; saveParams(); })),
-          h('button', { class: 'icon-btn sn-swap', type: 'button', title: 'Tarafları değiştir', 'aria-label': 'Tarafları değiştir', onclick: () => { [state.a, state.b] = [state.b, state.a]; saveParams(); renderCompare(); if (state.diff) runCompare(); } }, icon('swap', 16)),
-          h('label', { class: 'sn-side' }, h('span', { class: 'muted small' }, 'Sonra / sağ (B)'), sourceSelect(state.b, (v) => { state.b = v; saveParams(); }))),
+          h('label', { class: 'sn-side' }, h('span', { class: 'muted small' }, t('Önce / sol (A)')), sourceSelect(state.a, (v) => { state.a = v; saveParams(); })),
+          h('button', { class: 'icon-btn sn-swap', type: 'button', title: t('Tarafları değiştir'), 'aria-label': t('Tarafları değiştir'), onclick: () => { [state.a, state.b] = [state.b, state.a]; saveParams(); renderCompare(); if (state.diff) runCompare(); } }, icon('swap', 16)),
+          h('label', { class: 'sn-side' }, h('span', { class: 'muted small' }, t('Sonra / sağ (B)')), sourceSelect(state.b, (v) => { state.b = v; saveParams(); }))),
         run);
       if (!state.diff && !resultHost.childNodes.length) {
-        resultHost.replaceChildren(emptyState('compare', 'İki taraf seçin',
-          'Aynı org\'un iki fotoğrafı ya da fotoğraf ↔ canlı org: eklenen, silinen ve değişen bileşenler. Farklı org\'lar (ör. iki sandbox): ada göre eşleştirilip içerik farkları (sandbox sapması).'));
+        resultHost.replaceChildren(emptyState('compare', t('İki taraf seçin'),
+          t('Aynı org\'un iki fotoğrafı ya da fotoğraf ↔ canlı org: eklenen, silinen ve değişen bileşenler. Farklı org\'lar (ör. iki sandbox): ada göre eşleştirilip içerik farkları (sandbox sapması).')));
       }
       bodyHost.replaceChildren(compareHead, resultHost);
     }
@@ -275,28 +278,33 @@ export default {
       const value = rest.join(':');
       if (kind === 'snap') {
         const snap = await getSnapshot(value);
-        if (!snap) throw new Error('Fotoğraf bulunamadı (silinmiş olabilir).');
+        if (!snap) throw new Error(t('Fotoğraf bulunamadı (silinmiş olabilir).'));
         return { snap, label: `${snap.orgName || 'Org'} (${String(snap.apiHost).split('.')[0]}) · ${fmtSnap(snap.takenAt)}`, short: `${snap.orgName || 'Org'} (${fmtSnap(snap.takenAt)})`, live: false };
       }
       if (kind === 'live') {
         const session = state.orgs.find((o) => o.apiHost === value) ?? (value === current.apiHost ? current : null);
-        if (!session) throw new Error(`Bu org'a açık oturum yok: ${value}`);
+        if (!session) throw new Error(t('Bu org\'a açık oturum yok: {host}', { host: value }));
         if (!live.has(value)) {
           const pr = capture(session);
           live.set(value, pr);
           pr.catch(() => live.delete(value)).finally(() => { progressHost.hidden = true; });
         }
         const snap = await live.get(value);
-        return { snap, label: `${snap.orgName || 'Org'} (${value.split('.')[0]}) · canlı, ${fmtSnap(snap.takenAt)}`, short: `${snap.orgName || value} (canlı)`, live: true };
+        return {
+          snap,
+          label: t('{org} ({host}) · canlı, {date}', { org: snap.orgName || 'Org', host: value.split('.')[0], date: fmtSnap(snap.takenAt) }),
+          short: t('{org} (canlı)', { org: snap.orgName || value }),
+          live: true,
+        };
       }
-      throw new Error('Karşılaştırılacak iki taraf seçin.');
+      throw new Error(t('Karşılaştırılacak iki taraf seçin.'));
     }
 
     async function runCompare() {
       const mine = ++seq;
-      if (!state.a || !state.b) { toast('İki taraf seçin', 'error'); return; }
-      if (state.a === state.b) { toast('İki taraf aynı', 'error'); return; }
-      resultHost.replaceChildren(loading(state.a.startsWith('live:') || state.b.startsWith('live:') ? 'Canlı org taranıyor…' : 'Karşılaştırılıyor…'));
+      if (!state.a || !state.b) { toast(t('İki taraf seçin'), 'error'); return; }
+      if (state.a === state.b) { toast(t('İki taraf aynı'), 'error'); return; }
+      resultHost.replaceChildren(loading(state.a.startsWith('live:') || state.b.startsWith('live:') ? t('Canlı org taranıyor…') : t('Karşılaştırılıyor…')));
       try {
         // Sequential: two live scans at once would double the parallel queries.
         const left = await resolveSide(state.a);
@@ -323,20 +331,20 @@ export default {
 
       const notes = [];
       if (diff.crossOrg) {
-        notes.push(['info', 'Farklı org\'lar: bileşenler tür + ada göre eşleştirildi. Id, tarih ve kullanıcı her org\'da farklı olduğundan yalnızca içerik alanları (Apex CRC/uzunluk, flow\'un aktif sürümü, validation rule mesajı, label değeri, endpoint…) karşılaştırılır; içerik alanı olmayan türler "İkisinde de var" sayılır.']);
+        notes.push(['info', t('Farklı org\'lar: bileşenler tür + ada göre eşleştirildi. Id, tarih ve kullanıcı her org\'da farklı olduğundan yalnızca içerik alanları (Apex CRC/uzunluk, flow\'un aktif sürümü, validation rule mesajı, label değeri, endpoint…) karşılaştırılır; içerik alanı olmayan türler "İkisinde de var" sayılır.')]);
       }
-      if (diff.skipped.length) notes.push(['warn', `Bir tarafta alınamayan türler karşılaştırılmadı: ${diff.skipped.map(typeLabel).join(', ')}.`]);
-      if (diff.truncated.length) notes.push(['warn', `${n(TYPE_LIMIT)} kayıt sınırına takılan türlerde eklenen/silinen listesi eksik olabilir: ${diff.truncated.map(typeLabel).join(', ')}.`]);
-      if (diff.unnamed) notes.push(['warn', `Adı API'de olmayan ${n(diff.unnamed)} bileşen (ör. özel nesne sekmeleri) org'lar arasında eşleştirilemediği için atlandı.`]);
-      if (diff.optionsDiffer) notes.push(['warn', 'Fotoğraflardan biri yönetilen paket bileşenlerini içeriyor, diğeri içermiyor; paket bileşenleri eklendi/silindi görünebilir.']);
+      if (diff.skipped.length) notes.push(['warn', t('Bir tarafta alınamayan türler karşılaştırılmadı: {types}.', { types: diff.skipped.map(typeLabel).join(', ') })]);
+      if (diff.truncated.length) notes.push(['warn', t('{limit} kayıt sınırına takılan türlerde eklenen/silinen listesi eksik olabilir: {types}.', { limit: n(TYPE_LIMIT), types: diff.truncated.map(typeLabel).join(', ') })]);
+      if (diff.unnamed) notes.push(['warn', t('Adı API\'de olmayan {n} bileşen (ör. özel nesne sekmeleri) org\'lar arasında eşleştirilemediği için atlandı.', { n: n(diff.unnamed) })]);
+      if (diff.optionsDiffer) notes.push(['warn', t('Fotoğraflardan biri yönetilen paket bileşenlerini içeriyor, diğeri içermiyor; paket bileşenleri eklendi/silindi görünebilir.')]);
       const liveSide = [left, right].find((x) => x.live);
       const saveLive = liveSide && !state.storeError
-        ? button('Canlı fotoğrafı kaydet', { iconName: 'camera', title: 'Bu karşılaştırma için alınan canlı fotoğrafı listeye ekle', onClick: async (e) => {
+        ? button(t('Canlı fotoğrafı kaydet'), { iconName: 'camera', title: t('Bu karşılaştırma için alınan canlı fotoğrafı listeye ekle'), onClick: async (e) => {
           e.currentTarget.disabled = true;
           try {
             await saveSnapshot(liveSide.snap);
             await refreshMetas();
-            toast('Fotoğraf kaydedildi');
+            toast(t('Fotoğraf kaydedildi'));
             renderOrg(); renderTabs();
           } catch (err) { toast(err.message, 'error'); }
         } })
@@ -344,23 +352,23 @@ export default {
 
       const types = typeCounts(diff.rows.filter((r) => r.status !== 'same' && r.status !== 'exists'));
       const typeSel = h('select', { class: 'select sn-type', onchange: (e) => { state.prefix = e.target.value; drawTable(); } },
-        h('option', { value: '' }, 'Tüm türler'),
-        types.map((t) => h('option', { value: t.prefix, selected: t.prefix === state.prefix }, `${t.label} (${t.count})`)));
+        h('option', { value: '' }, t('Tüm türler')),
+        types.map((tc) => h('option', { value: tc.prefix, selected: tc.prefix === state.prefix }, `${tc.label} (${tc.count})`)));
       const statusSeg = segmented([
-        { value: '', label: 'Farklar' },
-        { value: 'all', label: 'Tümü' },
+        { value: '', label: t('Farklar') },
+        { value: 'all', label: t('Tümü') },
       ], state.status === 'all' ? 'all' : '', (v) => { state.status = v; renderResult(); });
       const tableHost = h('div', {});
       const visible = () => filterDiff(diff.rows, { status: state.status, prefix: state.prefix, q: state.q });
 
-      const exportCsv = () => downloadText(`org-farki-${new Date().toISOString().slice(0, 10)}.csv`, toDelimited(DIFF_CSV_COLUMNS, diffCsvRows(visible(), opts)));
+      const exportCsv = () => downloadText(`org-farki-${new Date().toISOString().slice(0, 10)}.csv`, toDelimited(diffCsvColumns(), diffCsvRows(visible(), opts)));
       const md = () => diffMarkdown({ ...diff, rows: visible() }, { left: left.label, right: right.label });
 
       function drawTable() {
         const rows = visible();
         if (!rows.length) {
-          tableHost.replaceChildren(emptyState('check', diff.rows.some((r) => r.status !== 'same' && r.status !== 'exists') ? 'Filtreye uyan satır yok' : 'Fark yok',
-            diff.crossOrg ? 'Karşılaştırılan içerik alanlarında iki org aynı.' : 'İki taraf arasında eklenen, silinen ya da değişen bileşen yok.'));
+          tableHost.replaceChildren(emptyState('check', diff.rows.some((r) => r.status !== 'same' && r.status !== 'exists') ? t('Filtreye uyan satır yok') : t('Fark yok'),
+            diff.crossOrg ? t('Karşılaştırılan içerik alanlarında iki org aynı.') : t('İki taraf arasında eklenen, silinen ya da değişen bileşen yok.')));
           return;
         }
         tableHost.replaceChildren(dataTable({
@@ -368,16 +376,16 @@ export default {
           pageSize: 200,
           rowClass: (r) => `sn-row-${r.status}`,
           columns: [
-            { key: 'status', label: 'Durum', render: (r) => pill(statusLabel(r.status, { crossOrg: diff.crossOrg, left: 'A', right: 'B' }), STATUS_TONE[r.status]) },
-            { key: 'type', label: 'Tür' },
-            { key: 'name', label: 'Ad', class: 'mono sn-name' },
-            { key: 'changes', label: 'Değişenler', value: (r) => r.changes.length, render: (r) => (r.changes.length
+            { key: 'status', label: t('Durum'), render: (r) => pill(statusLabel(r.status, { crossOrg: diff.crossOrg, left: 'A', right: 'B' }), STATUS_TONE[r.status]) },
+            { key: 'type', label: t('Tür') },
+            { key: 'name', label: t('Ad'), class: 'mono sn-name' },
+            { key: 'changes', label: t('Değişenler'), value: (r) => r.changes.length, render: (r) => (r.changes.length
               ? h('ul', { class: 'sn-changes' }, r.changes.map((c) => h('li', {},
                 h('span', { class: 'muted' }, `${c.label}: `),
                 h('span', { class: 'sn-before' }, showChange(c, c.before)), ' → ',
                 h('span', { class: 'sn-after' }, showChange(c, c.after)))))
               : '') },
-            { key: 'modified', label: 'Son değişiklik', value: (r) => Date.parse((r.after ?? r.before)?.modified) || 0, render: (r) => {
+            { key: 'modified', label: t('Son değişiklik'), value: (r) => Date.parse((r.after ?? r.before)?.modified) || 0, render: (r) => {
               const it = r.after ?? r.before;
               return it?.modified ? h('div', { class: 'sn-when' }, h('span', {}, formatDate(it.modified)), it.by ? h('span', { class: 'muted small' }, it.by) : '') : '';
             } },
@@ -392,11 +400,11 @@ export default {
           tiles,
           notes.length ? h('div', { class: 'stack sn-notes' }, notes.map(([tone, text]) => h('div', { class: `callout ${tone === 'warn' ? 'warn' : 'sn-info'}` }, icon(tone === 'warn' ? 'alert' : 'compare', 16), h('div', {}, text)))) : ''),
         h('div', { class: 'card-head sn-sub sn-filters' },
-          h('div', { class: 'row' }, statusSeg, typeSel, searchInput('Ad, tür, kullanıcı…', (v) => { state.q = v; drawTable(); }, { value: state.q })),
+          h('div', { class: 'row' }, statusSeg, typeSel, searchInput(t('Ad, tür, kullanıcı…'), (v) => { state.q = v; drawTable(); }, { value: state.q })),
           h('div', { class: 'row nowrap' }, saveLive,
-            button('CSV', { iconName: 'download', title: 'Görünen satırları CSV indir', onClick: exportCsv }),
-            button('Markdown', { iconName: 'copy', title: 'Farkları Markdown olarak panoya kopyala', onClick: () => copyText(md(), 'Markdown panoya kopyalandı') }),
-            button('.md', { iconName: 'download', title: 'Markdown raporunu indir', onClick: () => downloadText(`org-farki-${new Date().toISOString().slice(0, 10)}.md`, md(), 'text/markdown') }))),
+            button('CSV', { iconName: 'download', title: t('Görünen satırları CSV indir'), onClick: exportCsv }),
+            button('Markdown', { iconName: 'copy', title: t('Farkları Markdown olarak panoya kopyala'), onClick: () => copyText(md(), t('Markdown panoya kopyalandı')) }),
+            button('.md', { iconName: 'download', title: t('Markdown raporunu indir'), onClick: () => downloadText(`org-farki-${new Date().toISOString().slice(0, 10)}.md`, md(), 'text/markdown') }))),
         tableHost);
       drawTable();
     }

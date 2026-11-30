@@ -3,6 +3,7 @@
 // Pure (Node-tested); the panel view (userLensView.js) does the read-only queries.
 import { escapeSoql } from '../lib/sfApi.js';
 import { userFieldAccess, id15 } from '../lib/access.js';
+import { tk, locale } from '../i18n/index.js';
 
 export const MASTER_RECORD_TYPE = '012000000000000AAA';
 const lit = (v) => `'${escapeSoql(v)}'`;
@@ -21,7 +22,7 @@ export function pickLayout(rows, recordTypeId) {
   return (rt && rows.find((r) => r.RecordTypeId && id15(r.RecordTypeId) === rt)) ?? rows.find(isMaster) ?? null;
 }
 
-export const STATUS_LABELS = { edit: 'Düzenler', read: 'Yalnızca görür', none: 'Göremez' };
+export const STATUS_LABELS = { edit: tk('Düzenler'), read: tk('Yalnızca görür'), none: tk('Göremez') };
 
 const notWritable = (d) => Boolean(d && (d.calculated || d.autoNumber || (!d.updateable && !d.createable)));
 
@@ -46,18 +47,18 @@ export function userLensRows({ sobject, particles, permSets, fieldPerms, groupNa
     const d = desc.get(b.field);
     const fls = b.access === 'notPermissionable' ? (notWritable(d) ? 'read' : 'edit') : b.access;
     let status = fls;
-    let reason = b.access === 'notPermissionable' ? 'FLS uygulanmaz' : b.access === 'none' ? 'Alan yetkisi yok' : '';
-    if (access && !access.HasReadAccess) { status = 'none'; reason = 'Kayda erişimi yok'; }
-    else if (status === 'edit' && notWritable(d)) { status = 'read'; reason = 'Alan yazılamaz (formül / sistem)'; }
-    else if (status === 'edit' && access && !access.HasEditAccess) { status = 'read'; reason = 'Kayıtta düzenleme yetkisi yok'; }
-    else if (status === 'edit' && layout?.get(b.field) === 'Readonly') { status = 'read'; reason = 'Layout\'ta salt-okunur'; }
+    let reason = b.access === 'notPermissionable' ? tk('FLS uygulanmaz') : b.access === 'none' ? tk('Alan yetkisi yok') : '';
+    if (access && !access.HasReadAccess) { status = 'none'; reason = tk('Kayda erişimi yok'); }
+    else if (status === 'edit' && notWritable(d)) { status = 'read'; reason = tk('Alan yazılamaz (formül / sistem)'); }
+    else if (status === 'edit' && access && !access.HasEditAccess) { status = 'read'; reason = tk('Kayıtta düzenleme yetkisi yok'); }
+    else if (status === 'edit' && layout?.get(b.field) === 'Readonly') { status = 'read'; reason = tk('Layout\'ta salt-okunur'); }
     return {
       field: b.field, label: d?.label ?? b.label ?? b.field, type: d?.type ?? b.type, status, fls, reason,
       onLayout: layout ? layout.has(b.field) : null, behavior: layout?.get(b.field) ?? null,
       sources: b.sources, readOnlySources: b.readOnlySources,
     };
   });
-  rows.sort((a, b) => String(a.label).localeCompare(String(b.label), 'tr'));
+  rows.sort((a, b) => String(a.label).localeCompare(String(b.label), locale()));
   const counts = { edit: 0, read: 0, none: 0 };
   rows.forEach((r) => counts[r.status]++);
   return { rows, counts };

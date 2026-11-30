@@ -4,6 +4,7 @@
 import { escapeSoql } from './sfApi.js';
 import { diffFlows, diffValues, normalize } from './flowDiff.js';
 import { normalizeCode } from './orgCompare.js';
+import { t, tk } from '../i18n/index.js';
 
 /**
  * Id prefix → how to query the component.
@@ -13,34 +14,34 @@ import { normalizeCode } from './orgCompare.js';
  *   changedWhere: extra filter for the "changed in range" scan
  */
 export const CS_TYPES = {
-  '01p': { label: 'Apex Sınıfı', sobject: 'ApexClass', name: 'Name', body: 'Body', orgCompare: 'apexClass' },
-  '01q': { label: 'Apex Trigger', sobject: 'ApexTrigger', name: 'Name', body: 'Body', orgCompare: 'apexTrigger' },
-  '066': { label: 'Visualforce Sayfası', sobject: 'ApexPage', name: 'Name', body: 'Markup' },
-  '099': { label: 'Visualforce Bileşeni', sobject: 'ApexComponent', name: 'Name', body: 'Markup' },
-  '081': { label: 'Static Resource', sobject: 'StaticResource', name: 'Name' },
+  '01p': { label: tk('Apex Sınıfı'), sobject: 'ApexClass', name: 'Name', body: 'Body', orgCompare: 'apexClass' },
+  '01q': { label: tk('Apex Trigger'), sobject: 'ApexTrigger', name: 'Name', body: 'Body', orgCompare: 'apexTrigger' },
+  '066': { label: tk('Visualforce Sayfası'), sobject: 'ApexPage', name: 'Name', body: 'Markup' },
+  '099': { label: tk('Visualforce Bileşeni'), sobject: 'ApexComponent', name: 'Name', body: 'Markup' },
+  '081': { label: tk('Static Resource'), sobject: 'StaticResource', name: 'Name' },
   // FlowDefinition's own date can lag behind a newly saved version; latest: also read the latest version's date.
-  '300': { label: 'Flow', sobject: 'FlowDefinition', tooling: true, name: 'DeveloperName', latest: 'LatestVersion', compare: 'flow', orgCompare: 'flow' },
-  '03d': { label: 'Validation Rule', sobject: 'ValidationRule', tooling: true, name: 'ValidationName', parent: 'EntityDefinition.QualifiedApiName', compare: 'metadata', orgCompare: 'validationRule' },
+  '300': { label: tk('Flow'), sobject: 'FlowDefinition', tooling: true, name: 'DeveloperName', latest: 'LatestVersion', compare: 'flow', orgCompare: 'flow' },
+  '03d': { label: tk('Validation Rule'), sobject: 'ValidationRule', tooling: true, name: 'ValidationName', parent: 'EntityDefinition.QualifiedApiName', compare: 'metadata', orgCompare: 'validationRule' },
   // Profiles own a hidden PermissionSet each; only real permission sets belong in the changed list.
-  '0PS': { label: 'Permission Set', sobject: 'PermissionSet', name: 'Name', orgCompare: 'permissionSet', changedWhere: 'IsOwnedByProfile = false' },
-  '00X': { label: 'E-posta Şablonu', sobject: 'EmailTemplate', name: 'DeveloperName' },
-  '00O': { label: 'Rapor', sobject: 'Report', name: 'DeveloperName' },
-  '01Z': { label: 'Dashboard', sobject: 'Dashboard', name: 'DeveloperName' },
-  '101': { label: 'Custom Label', sobject: 'ExternalString', tooling: true, name: 'Name' },
-  '0Rb': { label: 'LWC', sobject: 'LightningComponentBundle', tooling: true, name: 'DeveloperName' },
-  '0Ad': { label: 'Aura Bileşeni', sobject: 'AuraDefinitionBundle', tooling: true, name: 'DeveloperName' },
+  '0PS': { label: tk('Permission Set'), sobject: 'PermissionSet', name: 'Name', orgCompare: 'permissionSet', changedWhere: 'IsOwnedByProfile = false' },
+  '00X': { label: tk('E-posta Şablonu'), sobject: 'EmailTemplate', name: 'DeveloperName' },
+  '00O': { label: tk('Rapor'), sobject: 'Report', name: 'DeveloperName' },
+  '01Z': { label: tk('Dashboard'), sobject: 'Dashboard', name: 'DeveloperName' },
+  '101': { label: tk('Custom Label'), sobject: 'ExternalString', tooling: true, name: 'Name' },
+  '0Rb': { label: tk('LWC'), sobject: 'LightningComponentBundle', tooling: true, name: 'DeveloperName' },
+  '0Ad': { label: tk('Aura Bileşeni'), sobject: 'AuraDefinitionBundle', tooling: true, name: 'DeveloperName' },
   // Tooling FlexiPage has neither LastModifiedBy nor LastModifiedById.
-  '0M0': { label: 'Lightning Sayfası', sobject: 'FlexiPage', tooling: true, name: 'DeveloperName', noBy: true },
-  '01I': { label: 'Nesne', sobject: 'CustomObject', tooling: true, name: 'DeveloperName', entity: true },
-  '00N': { label: 'Alan', sobject: 'CustomField', tooling: true, name: 'DeveloperName', parent: 'TableEnumOrId', suffix: '__c' },
-  '00h': { label: 'Sayfa Düzeni', sobject: 'Layout', tooling: true, name: 'Name', parent: 'TableEnumOrId' },
-  '012': { label: 'Kayıt Tipi', sobject: 'RecordType', name: 'DeveloperName', parent: 'SobjectType' },
-  '00G': { label: 'Grup / Kuyruk', sobject: 'Group', name: 'DeveloperName', ns: false },
-  '0PG': { label: 'Permission Set Group', sobject: 'PermissionSetGroup', name: 'DeveloperName' },
-  '0CP': { label: 'Custom Permission', sobject: 'CustomPermission', name: 'DeveloperName' },
-  '02u': { label: 'Uygulama', sobject: 'CustomApplication', tooling: true, name: 'DeveloperName' },
-  '0Nt': { label: 'Global Value Set', sobject: 'GlobalValueSet', tooling: true, name: 'DeveloperName' },
-  '01r': { label: 'Sekme', sobject: 'CustomTab', tooling: true, name: 'DeveloperName' },
+  '0M0': { label: tk('Lightning Sayfası'), sobject: 'FlexiPage', tooling: true, name: 'DeveloperName', noBy: true },
+  '01I': { label: tk('Nesne'), sobject: 'CustomObject', tooling: true, name: 'DeveloperName', entity: true },
+  '00N': { label: tk('Alan'), sobject: 'CustomField', tooling: true, name: 'DeveloperName', parent: 'TableEnumOrId', suffix: '__c' },
+  '00h': { label: tk('Sayfa Düzeni'), sobject: 'Layout', tooling: true, name: 'Name', parent: 'TableEnumOrId' },
+  '012': { label: tk('Kayıt Tipi'), sobject: 'RecordType', name: 'DeveloperName', parent: 'SobjectType' },
+  '00G': { label: tk('Grup / Kuyruk'), sobject: 'Group', name: 'DeveloperName', ns: false },
+  '0PG': { label: tk('Permission Set Group'), sobject: 'PermissionSetGroup', name: 'DeveloperName' },
+  '0CP': { label: tk('Custom Permission'), sobject: 'CustomPermission', name: 'DeveloperName' },
+  '02u': { label: tk('Uygulama'), sobject: 'CustomApplication', tooling: true, name: 'DeveloperName' },
+  '0Nt': { label: tk('Global Value Set'), sobject: 'GlobalValueSet', tooling: true, name: 'DeveloperName' },
+  '01r': { label: tk('Sekme'), sobject: 'CustomTab', tooling: true, name: 'DeveloperName' },
 };
 
 const CHUNK = 100;
@@ -56,25 +57,25 @@ export function chunk(list, size = CHUNK) {
 const pick = (rec, path) => path.split('.').reduce((v, k) => v?.[k], rec);
 const quoted = (values) => values.map((v) => `'${escapeSoql(v)}'`).join(',');
 
-function selectFor(t) {
-  const fields = ['Id', t.name, 'LastModifiedDate', ...(t.noBy ? [] : ['LastModifiedBy.Name'])];
-  if (t.ns !== false) fields.push('NamespacePrefix');
-  if (t.parent) fields.push(t.parent);
-  if (t.latest) fields.push(`${t.latest}.LastModifiedDate`, `${t.latest}.LastModifiedBy.Name`);
+function selectFor(ty) {
+  const fields = ['Id', ty.name, 'LastModifiedDate', ...(ty.noBy ? [] : ['LastModifiedBy.Name'])];
+  if (ty.ns !== false) fields.push('NamespacePrefix');
+  if (ty.parent) fields.push(ty.parent);
+  if (ty.latest) fields.push(`${ty.latest}.LastModifiedDate`, `${ty.latest}.LastModifiedBy.Name`);
   return fields.join(', ');
 }
 
 /** Last change of a record; for types with a `latest` relation, whichever of the two is newer. */
-export function lastModified(t, rec) {
+export function lastModified(ty, rec) {
   const own = { modified: rec.LastModifiedDate ?? null, by: rec.LastModifiedBy?.Name ?? null };
-  const latest = t.latest ? rec[t.latest] : null;
+  const latest = ty.latest ? rec[ty.latest] : null;
   if (!latest?.LastModifiedDate) return own;
   if (own.modified && Date.parse(own.modified) >= Date.parse(latest.LastModifiedDate)) return own;
   return { modified: latest.LastModifiedDate, by: latest.LastModifiedBy?.Name ?? null };
 }
 
-function run(client, t, soql) {
-  return t.tooling ? client.toolingQuery(soql) : client.query(soql);
+function run(client, ty, soql) {
+  return ty.tooling ? client.toolingQuery(soql) : client.query(soql);
 }
 
 /** QualifiedApiName for CustomObject ids (01I…); other values (standard objects) pass through. */
@@ -91,25 +92,25 @@ async function entityNames(client, values) {
 }
 
 /** API name shown in the table and the key matched across orgs (parent-qualified, with namespace). */
-export function describeRecord(t, rec, entities = new Map()) {
+export function describeRecord(ty, rec, entities = new Map()) {
   const ns = rec.NamespacePrefix ? `${rec.NamespacePrefix}__` : '';
-  const local = `${ns}${pick(rec, t.name)}${t.suffix ?? ''}`;
-  if (t.entity) {
+  const local = `${ns}${pick(rec, ty.name)}${ty.suffix ?? ''}`;
+  if (ty.entity) {
     const id = rec.Id;
     const name = entities.get(id) ?? entities.get(id.slice(0, 15)) ?? `${local}__c`;
     return { name, key: name };
   }
-  const parentRaw = t.parent ? pick(rec, t.parent) : null;
+  const parentRaw = ty.parent ? pick(rec, ty.parent) : null;
   const parent = parentRaw ? entities.get(parentRaw) ?? parentRaw : null;
   const name = parent ? `${parent}.${local}` : local;
   return { name, key: name };
 }
 
-async function loadRecords(client, t, where) {
-  const recs = await run(client, t, `SELECT ${selectFor(t)} FROM ${t.sobject} WHERE ${where}`);
-  const parentIds = t.parent ? recs.map((r) => pick(r, t.parent)) : [];
-  const entities = await entityNames(client, t.entity ? recs.map((r) => r.Id) : parentIds);
-  return recs.map((r) => ({ rec: r, ...describeRecord(t, r, entities) }));
+async function loadRecords(client, ty, where) {
+  const recs = await run(client, ty, `SELECT ${selectFor(ty)} FROM ${ty.sobject} WHERE ${where}`);
+  const parentIds = ty.parent ? recs.map((r) => pick(r, ty.parent)) : [];
+  const entities = await entityNames(client, ty.entity ? recs.map((r) => r.Id) : parentIds);
+  return recs.map((r) => ({ rec: r, ...describeRecord(ty, r, entities) }));
 }
 
 /** Groups ids by component type; ids of unknown types are returned separately. */
@@ -125,9 +126,9 @@ export function groupIds(ids) {
   return { groups, unknown };
 }
 
-function toItem(prefix, t, { rec, name, key }) {
-  const { modified, by } = lastModified(t, rec);
-  return { id: rec.Id, prefix, type: t.label, name, key, localName: pick(rec, t.name), orgCompare: t.orgCompare ?? null, modified, by };
+function toItem(prefix, ty, { rec, name, key }) {
+  const { modified, by } = lastModified(ty, rec);
+  return { id: rec.Id, prefix, type: ty.label, name, key, localName: pick(rec, ty.name), orgCompare: ty.orgCompare ?? null, modified, by };
 }
 
 /** Runs async jobs with at most `size` in flight. */
@@ -146,27 +147,27 @@ const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
  * @returns {Promise<{items: object[], errors: {type: string, message: string}[], truncated: string[]}>}
  */
 export async function changedBetween(client, { from, to, limit = 500 }) {
-  if (!DATETIME.test(from ?? '') || !DATETIME.test(to ?? '')) throw new Error('Geçersiz tarih aralığı');
+  if (!DATETIME.test(from ?? '') || !DATETIME.test(to ?? '')) throw new Error(t('Geçersiz tarih aralığı'));
   const range = `LastModifiedDate >= ${from} AND LastModifiedDate < ${to}`;
   const items = [];
   const errors = [];
   const truncated = [];
-  await pool(Object.entries(CS_TYPES).map(([prefix, t]) => async () => {
-    const own = t.ns === false ? '' : ' AND NamespacePrefix = null';
-    const extra = t.changedWhere ? ` AND ${t.changedWhere}` : '';
+  await pool(Object.entries(CS_TYPES).map(([prefix, ty]) => async () => {
+    const own = ty.ns === false ? '' : ' AND NamespacePrefix = null';
+    const extra = ty.changedWhere ? ` AND ${ty.changedWhere}` : '';
     try {
-      let rows = await loadRecords(client, t, `${range}${own}${extra} ORDER BY LastModifiedDate DESC LIMIT ${limit + 1}`);
-      if (t.latest) {
+      let rows = await loadRecords(client, ty, `${range}${own}${extra} ORDER BY LastModifiedDate DESC LIMIT ${limit + 1}`);
+      if (ty.latest) {
         // A new flow version doesn't always touch the FlowDefinition; add definitions of changed versions.
         const versions = await client.toolingQuery(`SELECT DefinitionId FROM Flow WHERE ${range} LIMIT 2000`);
         const have = new Set(rows.map((r) => r.rec.Id));
         const more = [...new Set(versions.map((v) => v.DefinitionId).filter((id) => id && !have.has(id)))];
-        for (const part of chunk(more)) rows.push(...await loadRecords(client, t, `Id IN (${quoted(part)})${own}`));
+        for (const part of chunk(more)) rows.push(...await loadRecords(client, ty, `Id IN (${quoted(part)})${own}`));
       }
-      if (rows.length > limit) { truncated.push(t.label); rows = rows.slice(0, limit); }
-      rows.forEach((r) => items.push(toItem(prefix, t, r)));
+      if (rows.length > limit) { truncated.push(ty.label); rows = rows.slice(0, limit); }
+      rows.forEach((r) => items.push(toItem(prefix, ty, r)));
     } catch (err) {
-      errors.push({ type: t.label, message: err.message });
+      errors.push({ type: ty.label, message: err.message });
     }
   }));
   items.sort((a, b) => (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0));
@@ -182,29 +183,29 @@ export async function componentInfo(client, ids) {
   const items = [];
   const errors = [];
   await Promise.all([...groups].map(async ([prefix, list]) => {
-    const t = CS_TYPES[prefix];
+    const ty = CS_TYPES[prefix];
     try {
       for (const part of chunk(list)) {
-        const rows = await loadRecords(client, t, `Id IN (${quoted(part)})`);
+        const rows = await loadRecords(client, ty, `Id IN (${quoted(part)})`);
         for (const { rec, name, key } of rows) {
-          items.push(toItem(prefix, t, { rec, name, key }));
+          items.push(toItem(prefix, ty, { rec, name, key }));
         }
       }
     } catch (err) {
-      errors.push({ type: t.label, message: err.message });
+      errors.push({ type: ty.label, message: err.message });
     }
   }));
   return { items, errors, unsupported: [...new Set(unknown.map((id) => String(id).slice(0, 3)))] };
 }
 
 /** Same / different for the types whose content we can compare cheaply. */
-async function sameContent(t, source, target, a, b) {
-  if (t.body) {
-    const body = async (client, id) => (await run(client, t, `SELECT ${t.body} FROM ${t.sobject} WHERE Id = '${escapeSoql(id)}'`))[0]?.[t.body];
+async function sameContent(ty, source, target, a, b) {
+  if (ty.body) {
+    const body = async (client, id) => (await run(client, ty, `SELECT ${ty.body} FROM ${ty.sobject} WHERE Id = '${escapeSoql(id)}'`))[0]?.[ty.body];
     const [x, y] = await Promise.all([body(source, a.Id), body(target, b.Id)]);
     return normalizeCode(x) === normalizeCode(y);
   }
-  if (t.compare === 'flow') {
+  if (ty.compare === 'flow') {
     const version = async (client, id) => {
       const [def] = await client.toolingQuery(`SELECT ActiveVersionId, LatestVersionId FROM FlowDefinition WHERE Id = '${escapeSoql(id)}'`);
       const vid = def?.ActiveVersionId ?? def?.LatestVersionId;
@@ -215,15 +216,15 @@ async function sameContent(t, source, target, a, b) {
     const { summary } = diffFlows(x, y, { ignoreLayout: true });
     return summary.added + summary.removed + summary.modified === 0;
   }
-  if (t.compare === 'metadata') {
-    const meta = (client, id) => client.toolingRecord(t.sobject, id).then((r) => r.Metadata);
+  if (ty.compare === 'metadata') {
+    const meta = (client, id) => client.toolingRecord(ty.sobject, id).then((r) => r.Metadata);
     const [x, y] = await Promise.all([meta(source, a.Id), meta(target, b.Id)]);
     return diffValues(normalize(x), normalize(y)).length === 0;
   }
   return null;
 }
 
-export const canCompareContent = (t) => Boolean(t.body || t.compare);
+export const canCompareContent = (ty) => Boolean(ty.body || ty.compare);
 
 /**
  * State of each component in the target org.
@@ -238,25 +239,25 @@ export async function compareComponents(source, target, items) {
   }
   const out = [];
   await Promise.all([...byPrefix].map(async ([prefix, list]) => {
-    const t = CS_TYPES[prefix];
+    const ty = CS_TYPES[prefix];
     try {
       // Query the target by local name (without namespace/parent), then match on the full key.
       const localNames = [...new Set(list.map((it) => it.localName).filter(Boolean))];
       const found = new Map();
       for (const part of chunk(localNames)) {
-        const rows = await loadRecords(target, t, `${t.name} IN (${quoted(part)})`);
+        const rows = await loadRecords(target, ty, `${ty.name} IN (${quoted(part)})`);
         rows.forEach((r) => found.set(r.key.toLowerCase(), r.rec));
       }
-      const srcRecs = canCompareContent(t)
-        ? new Map((await loadRecords(source, t, `Id IN (${quoted(list.map((it) => it.id))})`)).map((r) => [r.rec.Id, r.rec]))
+      const srcRecs = canCompareContent(ty)
+        ? new Map((await loadRecords(source, ty, `Id IN (${quoted(list.map((it) => it.id))})`)).map((r) => [r.rec.Id, r.rec]))
         : new Map();
       for (const it of list) {
         const b = found.get(it.key.toLowerCase());
         if (!b) { out.push({ id: it.id, status: 'missing' }); continue; }
-        const last = lastModified(t, b);
+        const last = lastModified(ty, b);
         const base = { id: it.id, targetId: b.Id, targetModified: last.modified, targetBy: last.by };
         try {
-          const same = canCompareContent(t) ? await sameContent(t, source, target, srcRecs.get(it.id) ?? { Id: it.id }, b) : null;
+          const same = canCompareContent(ty) ? await sameContent(ty, source, target, srcRecs.get(it.id) ?? { Id: it.id }, b) : null;
           out.push({ ...base, status: same === null ? 'exists' : same ? 'same' : 'different' });
         } catch (err) {
           out.push({ ...base, status: 'error', message: err.message });

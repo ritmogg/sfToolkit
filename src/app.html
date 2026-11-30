@@ -41,18 +41,21 @@
     <aside class="sidebar">
       <div class="brand">
         <img src="../icons/icon48.png" alt="" width="28" height="28" />
-        <div><strong>SF Toolkit</strong><small>Salesforce araç seti</small></div>
+        <div><strong>SF Toolkit</strong><small data-i18n="Salesforce araç seti">Salesforce araç seti</small></div>
       </div>
-      <nav id="nav" aria-label="Modüller"></nav>
+      <nav id="nav" aria-label="Modüller" data-i18n-aria-label="Modüller"></nav>
     </aside>
     <div class="main">
       <header class="appbar">
         <h1 id="pageTitle">SF Toolkit</h1>
-        <div id="orgSwitcher" class="org-switcher"></div>
+        <div class="appbar-tools">
+          <div id="langSwitcher" class="lang-switcher"></div>
+          <div id="orgSwitcher" class="org-switcher"></div>
+        </div>
       </header>
       <main id="view" class="view"></main>
     </div>
   </div>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="boot.js"></script>
 </body>
 </html>

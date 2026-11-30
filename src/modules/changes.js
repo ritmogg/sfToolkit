@@ -2,22 +2,23 @@ import { h, formatDate } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { button, searchInput, segmented, errorBox, loading, pill, toggle, downloadText, emptyState, combobox, stat, toast, copyText } from '../ui/components.js';
 import { dataTable } from '../ui/table.js';
+import { t, tk, fmtNumber } from '../i18n/index.js';
 import { toDelimited } from '../lib/records.js';
 import {
   PRESET_DAYS, AUDIT_RETENTION_DAYS, changeRange, rangeLabel, scanMetadata, loadAudit, auditItem, filterMeta, filterAuditItems,
-  groupByType, groupBySection, groupByUser, summarize, setupPath, toolkitLinks, CSV_COLUMNS, csvRows, buildPackageXml, buildMarkdown, id15,
+  groupByType, groupBySection, groupByUser, summarize, setupPath, toolkitLinks, csvColumns, csvRows, buildPackageXml, buildMarkdown, id15,
 } from '../lib/changes.js';
 
-const RANGE_OPTIONS = [...PRESET_DAYS.map((d) => ({ value: String(d), label: d === 1 ? 'Son 1 gün' : `${d} gün` })), { value: 'custom', label: 'Özel' }];
-const KIND = { login: { label: 'Login-as', tone: 'warn' }, delegate: { label: 'Başkası adına', tone: 'info' } };
+const rangeOptions = () => [...PRESET_DAYS.map((d) => ({ value: String(d), label: d === 1 ? t('Son 1 gün') : t('{n} gün', { n: d }) })), { value: 'custom', label: t('Özel') }];
+const KIND = { login: { label: 'Login-as', tone: 'warn' }, delegate: { label: tk('Başkası adına'), tone: 'info' } };
 const DAY = 86400000;
-const n = (x) => x.toLocaleString('tr-TR');
+const n = (x) => fmtNumber(x);
 
 export default {
   id: 'changes',
-  title: 'Değişiklik Özeti',
+  title: tk('Değişiklik Özeti'),
   icon: 'history',
-  description: "Son N günde org'da ne değişti: metadata, yetkiler, flow'lar; rapor olarak dışa aktarın.",
+  description: tk("Son N günde org'da ne değişti: metadata, yetkiler, flow'lar; rapor olarak dışa aktarın."),
   mount(el, ctx) {
     const p = ctx.params;
     const custom = Boolean(p.get('from') || p.get('to'));
@@ -40,8 +41,8 @@ export default {
     });
 
     // --- Controls ------------------------------------------------------------------------
-    const fromInput = h('input', { type: 'date', class: 'input', value: state.from, title: 'Başlangıç', onchange: (e) => { state.from = e.target.value; load(); } });
-    const toInput = h('input', { type: 'date', class: 'input', value: state.to, title: 'Bitiş (dahil)', onchange: (e) => { state.to = e.target.value; load(); } });
+    const fromInput = h('input', { type: 'date', class: 'input', value: state.from, title: t('Başlangıç tarihi'), onchange: (e) => { state.from = e.target.value; load(); } });
+    const toInput = h('input', { type: 'date', class: 'input', value: state.to, title: t('Bitiş (dahil)'), onchange: (e) => { state.to = e.target.value; load(); } });
     const customHost = h('div', { class: 'row nowrap chg-custom' }, fromInput, h('span', { class: 'muted' }, '–'), toInput);
     const syncCustom = () => { customHost.hidden = state.range !== 'custom'; };
     syncCustom();
@@ -51,13 +52,13 @@ export default {
     const noticeHost = h('div', { class: 'stack chg-notices' });
     const tabsHost = h('div', {});
     const filterChips = h('div', { class: 'row chg-chips' });
-    const bodyHost = h('div', {}, loading('Değişiklikler alınıyor…'));
+    const bodyHost = h('div', {}, loading(t('Değişiklikler alınıyor…')));
 
     const exportBtns = [
-      button('CSV', { iconName: 'download', title: 'Görünen kayıtları CSV olarak indir', onClick: () => exportCsv() }),
-      button('Markdown', { iconName: 'copy', title: 'Okunabilir raporu (sprint / sürüm notu) panoya kopyala', onClick: () => exportMarkdown(false) }),
-      button('.md', { iconName: 'download', title: 'Markdown raporunu indir', onClick: () => exportMarkdown(true) }),
-      button('package.xml', { iconName: 'code', title: 'Görünen metadata bileşenlerini package.xml olarak indir', onClick: () => exportPackage() }),
+      button('CSV', { iconName: 'download', title: t('Görünen kayıtları CSV olarak indir'), onClick: () => exportCsv() }),
+      button('Markdown', { iconName: 'copy', title: t('Okunabilir raporu (sprint / sürüm notu) panoya kopyala'), onClick: () => exportMarkdown(false) }),
+      button('.md', { iconName: 'download', title: t('Markdown raporunu indir'), onClick: () => exportMarkdown(true) }),
+      button('package.xml', { iconName: 'code', title: t('Görünen metadata bileşenlerini package.xml olarak indir'), onClick: () => exportPackage() }),
     ];
     const setExportsEnabled = (on) => exportBtns.forEach((b) => { b.disabled = !on; });
 
@@ -65,19 +66,19 @@ export default {
       h('div', { class: 'card' },
         h('div', { class: 'card-head chg-filters' },
           h('div', { class: 'row' },
-            segmented(RANGE_OPTIONS, state.range, (v) => { state.range = v; syncCustom(); if (v !== 'custom' || state.from || state.to) load(); }),
+            segmented(rangeOptions(), state.range, (v) => { state.range = v; syncCustom(); if (v !== 'custom' || state.from || state.to) load(); }),
             customHost, rangeText),
-          h('div', { class: 'row nowrap' }, button('', { iconName: 'history', title: 'Yenile', onClick: () => load() }))),
+          h('div', { class: 'row nowrap' }, button('', { iconName: 'history', title: t('Yenile'), onClick: () => load() }))),
         h('div', { class: 'card-head chg-filters' },
           h('div', { class: 'row' }, userHost,
-            toggle('Yönetilen paketleri gizle', state.hideManaged, (v) => { state.hideManaged = v; load(); })),
+            toggle(t('Yönetilen paketleri gizle'), state.hideManaged, (v) => { state.hideManaged = v; load(); })),
           h('div', { class: 'row chg-exports' }, exportBtns)),
         summaryHost),
       noticeHost,
       h('div', { class: 'card' },
         h('div', { class: 'card-head chg-filters' },
           h('div', { class: 'row' }, tabsHost,
-            searchInput('Ad, tür, kullanıcı, açıklama…', (v) => { state.q = v; render(); }, { value: state.q }),
+            searchInput(t('Ad, tür, kullanıcı, açıklama…'), (v) => { state.q = v; render(); }, { value: state.q }),
             filterChips)),
         bodyHost)));
 
@@ -92,10 +93,10 @@ export default {
       noticeHost.replaceChildren();
       setExportsEnabled(false);
       if (!bounds) {
-        bodyHost.replaceChildren(emptyState('calendar', 'Tarih aralığı seçin', 'Başlangıç ve bitiş günlerini girin (bitiş dahil).'));
+        bodyHost.replaceChildren(emptyState('calendar', t('Tarih aralığı seçin'), t('Başlangıç ve bitiş günlerini girin (bitiş dahil).')));
         return;
       }
-      bodyHost.replaceChildren(loading('Metadata bileşenleri ve Setup Audit Trail taranıyor…'));
+      bodyHost.replaceChildren(loading(t('Metadata bileşenleri ve Setup Audit Trail taranıyor…')));
       try {
         const [meta, audit] = await Promise.all([
           scanMetadata(ctx.client, { from: bounds.from, to: bounds.to, hideManaged: state.hideManaged }),
@@ -114,6 +115,7 @@ export default {
     }
 
     // --- Render ----------------------------------------------------------------------------------
+    const typeName = (prefix) => { const tp = state.meta.find((i) => i.prefix === prefix)?.type; return tp ? t(tp) : prefix; };
     const visibleMeta = () => filterMeta(state.meta, { userId: state.user, type: state.type, q: state.q });
     const visibleAudit = () => filterAuditItems(state.audit, { userId: state.user, section: state.section, q: state.q });
 
@@ -140,28 +142,28 @@ export default {
 
     function renderUserPicker() {
       const items = groupByUser(state.meta, state.audit).filter((u) => u.id)
-        .map((u) => ({ value: u.id, label: u.label, sub: `${n(u.metadata)} metadata · ${n(u.audit)} audit` }));
-      const box = combobox({ items, value: state.user, placeholder: 'Değiştiren kullanıcı…', onSelect: (u) => { state.user = u.value; render(); } });
+        .map((u) => ({ value: u.id, label: u.label, sub: t('{metadata} metadata · {audit} audit', { metadata: n(u.metadata), audit: n(u.audit) }) }));
+      const box = combobox({ items, value: state.user, placeholder: t('Değiştiren kullanıcı…'), onSelect: (u) => { state.user = u.value; render(); } });
       const current = items.find((i) => id15(i.value) === id15(state.user));
       if (state.user) box.querySelector('input').value = current?.label ?? state.user;
       userHost.replaceChildren(box, state.user
-        ? h('button', { class: 'icon-btn', type: 'button', title: 'Kullanıcı filtresini kaldır', onclick: () => { state.user = ''; render(); } }, icon('close', 14)) : '');
+        ? h('button', { class: 'icon-btn', type: 'button', title: t('Kullanıcı filtresini kaldır'), onclick: () => { state.user = ''; render(); } }, icon('close', 14)) : '');
     }
 
     function renderChips() {
       const chip = (label, onClear) => h('span', { class: 'chip-static' }, label,
-        h('button', { class: 'icon-btn', type: 'button', title: 'Filtreyi kaldır', onclick: onClear }, icon('close', 12)));
-      const typeLabel = state.meta.find((i) => i.prefix === state.type)?.type ?? state.type;
+        h('button', { class: 'icon-btn', type: 'button', title: t('Filtreyi kaldır'), onclick: onClear }, icon('close', 12)));
+      const typeLabel = typeName(state.type);
       filterChips.replaceChildren(
-        state.type ? chip(`Tür: ${typeLabel}`, () => { state.type = ''; render(); }) : '',
-        state.section ? chip(`Bölüm: ${state.section === '-' ? '(bölümsüz)' : state.section}`, () => { state.section = ''; render(); }) : '');
+        state.type ? chip(t('Tür: {type}', { type: typeLabel }), () => { state.type = ''; render(); }) : '',
+        state.section ? chip(t('Bölüm: {section}', { section: state.section === '-' ? t('(bölümsüz)') : state.section }), () => { state.section = ''; render(); }) : '');
     }
 
     function bars(title, items, activeKey, onPick, valueOf = (i) => i.count, subOf = null) {
       const top = items.slice(0, 7);
       const max = Math.max(1, ...top.map(valueOf));
       return h('div', { class: 'chg-bars' },
-        h('div', { class: 'chg-bars-head' }, h('strong', {}, title), items.length > top.length ? h('small', { class: 'muted' }, `ilk ${top.length} / ${items.length}`) : ''),
+        h('div', { class: 'chg-bars-head' }, h('strong', {}, title), items.length > top.length ? h('small', { class: 'muted' }, t('ilk {shown} / {total}', { shown: top.length, total: items.length })) : ''),
         top.length ? top.map((i) => h('button', {
           class: `chg-bar${activeKey && i.key === activeKey ? ' active' : ''}`, type: 'button', title: `${i.label}: ${valueOf(i)}${subOf ? ` (${subOf(i)})` : ''}`,
           onclick: () => onPick(i),
@@ -174,74 +176,74 @@ export default {
       const s = summarize(meta, audit);
       summaryHost.replaceChildren(
         h('div', { class: 'stats chg-stats' },
-          stat(n(s.metadata), 'Metadata bileşeni', { active: state.tab === 'metadata', onClick: () => { state.tab = 'metadata'; render(); } }),
-          stat(n(s.created), 'Yeni oluşturulan', { tone: s.created ? 'ok' : '' }),
-          stat(n(s.modified), 'Değiştirilen'),
-          stat(n(s.audit), 'Audit Trail kaydı', { active: state.tab === 'audit', onClick: () => { state.tab = 'audit'; render(); } }),
-          stat(n(s.loginAs), 'Login-as / başkası adına', { tone: s.loginAs ? 'warn' : '' }),
-          stat(n(s.users), 'Kullanıcı')),
+          stat(n(s.metadata), t('Metadata bileşeni'), { active: state.tab === 'metadata', onClick: () => { state.tab = 'metadata'; render(); } }),
+          stat(n(s.created), t('Yeni oluşturulan'), { tone: s.created ? 'ok' : '' }),
+          stat(n(s.modified), t('Değiştirilen')),
+          stat(n(s.audit), t('Audit Trail kaydı'), { active: state.tab === 'audit', onClick: () => { state.tab = 'audit'; render(); } }),
+          stat(n(s.loginAs), t('Login-as / başkası adına'), { tone: s.loginAs ? 'warn' : '' }),
+          stat(n(s.users), t('Kullanıcı'))),
         h('div', { class: 'chg-bars-grid' },
-          bars('Türe göre (metadata)', groupByType(meta), state.type, (i) => setType(i.key)),
-          bars('Kullanıcıya göre', groupByUser(meta, audit), state.user ? id15(state.user) : '', (i) => (i.id ? setUser(i.id) : null),
-            (i) => i.count, (i) => `${i.metadata} metadata, ${i.audit} audit`),
-          bars('Audit Trail bölümleri', groupBySection(audit), state.section, (i) => setSection(i.key))));
+          bars(t('Türe göre (metadata)'), groupByType(meta), state.type, (i) => setType(i.key)),
+          bars(t('Kullanıcıya göre'), groupByUser(meta, audit), state.user ? id15(state.user) : '', (i) => (i.id ? setUser(i.id) : null),
+            (i) => i.count, (i) => t('{metadata} metadata, {audit} audit', { metadata: i.metadata, audit: i.audit })),
+          bars(t('Audit Trail bölümleri'), groupBySection(audit), state.section, (i) => setSection(i.key))));
     }
 
     function renderNotices() {
       const notes = [];
       if (state.errors.length) {
         notes.push(h('div', { class: 'callout warn' }, icon('alert', 16), h('div', {},
-          h('strong', {}, 'Bazı türler okunamadı: '), state.errors.map((e) => `${e.type} (${e.message})`).join(' · '))));
+          h('strong', {}, t('Bazı türler okunamadı: ')), state.errors.map((e) => `${t(e.type)} (${e.message})`).join(' · '))));
       }
       if (state.truncated.length) {
         notes.push(h('div', { class: 'callout warn' }, icon('alert', 16), h('div', {},
-          h('strong', {}, 'Liste kısaltıldı: '), `${state.truncated.join(', ')} için yalnızca en yeni 500 bileşen gösteriliyor. Aralığı daraltın.`)));
+          h('strong', {}, t('Liste kısaltıldı: ')), t('{types} için yalnızca en yeni 500 bileşen gösteriliyor. Aralığı daraltın.', { types: state.truncated.map((x) => t(x)).join(', ') }))));
       }
       if (state.auditError) {
         notes.push(h('div', { class: 'callout warn' }, icon('alert', 16), h('div', {},
-          h('strong', {}, 'Setup Audit Trail okunamadı: '), state.auditError.message)));
+          h('strong', {}, t('Setup Audit Trail okunamadı: ')), state.auditError.message)));
       }
       if (state.auditTruncated) {
         notes.push(h('div', { class: 'callout warn' }, icon('alert', 16), h('div', {},
-          h('strong', {}, 'Audit Trail kısaltıldı: '), `En yeni ${n(state.audit.length)} kayıt yüklendi. Daha eski kayıtlar için aralığı daraltın veya Audit Trail modülünü kullanın.`)));
+          h('strong', {}, t('Audit Trail kısaltıldı: ')), t('En yeni {n} kayıt yüklendi. Daha eski kayıtlar için aralığı daraltın veya Audit Trail modülünü kullanın.', { n: n(state.audit.length) }))));
       }
       if (state.bounds && Date.now() - state.bounds.from.getTime() > AUDIT_RETENTION_DAYS * DAY) {
-        notes.push(h('div', { class: 'callout' }, `Salesforce Setup Audit Trail kayıtlarını ${AUDIT_RETENTION_DAYS} gün saklar; daha eski günler için yalnızca metadata tarihleri vardır.`));
+        notes.push(h('div', { class: 'callout' }, t('Salesforce Setup Audit Trail kayıtlarını {days} gün saklar; daha eski günler için yalnızca metadata tarihleri vardır.', { days: AUDIT_RETENTION_DAYS })));
       }
       if (state.user && state.meta.some((i) => !i.byId)) {
-        notes.push(h('div', { class: 'callout' }, 'Lightning sayfalarında (FlexiPage) değiştiren bilgisi yok; kullanıcı filtresi açıkken listelenmezler.'));
+        notes.push(h('div', { class: 'callout' }, t('Lightning sayfalarında (FlexiPage) değiştiren bilgisi yok; kullanıcı filtresi açıkken listelenmezler.')));
       }
       noticeHost.replaceChildren(...notes);
     }
 
     function renderMeta(items) {
       if (!items.length) {
-        return emptyState('history', state.meta.length ? 'Filtreye uyan bileşen yok' : 'Bu aralıkta değişen metadata yok',
-          state.meta.length ? 'Arama, tür veya kullanıcı filtresini değiştirin.' : 'Tarih aralığını genişletin veya "Yönetilen paketleri gizle" seçeneğini kapatın.');
+        return emptyState('history', state.meta.length ? t('Filtreye uyan bileşen yok') : t('Bu aralıkta değişen metadata yok'),
+          state.meta.length ? t('Arama, tür veya kullanıcı filtresini değiştirin.') : t('Tarih aralığını genişletin veya "Yönetilen paketleri gizle" seçeneğini kapatın.'));
       }
       const groups = groupByType(items);
       return h('div', { class: 'chg-groups' },
         h('p', { class: 'muted small chg-source' }, icon('code', 14),
-          ' Kaynak: bileşenlerin LastModifiedDate alanı. Her bileşen bir kez listelenir; "Son değiştiren" aralıktaki son değişikliği yapandır. Flow\'larda en yeni sürümün tarihi de sayılır.'),
+          ` ${t('Kaynak: bileşenlerin LastModifiedDate alanı. Her bileşen bir kez listelenir; "Son değiştiren" aralıktaki son değişikliği yapandır. Flow\'larda en yeni sürümün tarihi de sayılır.')}`),
         groups.map((g) => h('section', { class: 'chg-group' },
           h('div', { class: 'chg-group-head' },
             h('h3', {}, g.label), h('span', { class: 'seg-count' }, n(g.count)),
-            g.created ? pill(`${g.created} yeni`, 'ok') : '', g.modified ? pill(`${g.modified} değişen`, '') : ''),
+            g.created ? pill(t('{n} yeni', { n: g.created }), 'ok') : '', g.modified ? pill(t('{n} değişen', { n: g.modified }), '') : ''),
           dataTable({
             rows: g.items,
             pageSize: 100,
             columns: [
-              { key: 'name', label: 'Ad', render: (r) => h('div', { class: 'cell-2' },
+              { key: 'name', label: t('Ad'), render: (r) => h('div', { class: 'cell-2' },
                 h('span', { class: 'mono chg-name' }, r.name),
-                r.namespace ? h('small', { class: 'muted' }, `paket: ${r.namespace}`) : '') },
-              { key: 'isNew', label: 'Durum', value: (r) => (r.isNew ? 'Yeni' : 'Değişti'), render: (r) => (r.isNew ? pill('Yeni', 'ok') : pill('Değişti', 'info')) },
-              { key: 'by', label: 'Son değiştiren', render: (r) => (r.byId
-                ? h('button', { class: 'linkish chg-link', type: 'button', title: 'Bu kullanıcıya göre filtrele', onclick: () => setUser(r.byId) }, r.by ?? r.byId)
+                r.namespace ? h('small', { class: 'muted' }, t('paket: {ns}', { ns: r.namespace })) : '') },
+              { key: 'isNew', label: t('Durum'), value: (r) => (r.isNew ? t('Yeni') : t('Değişti')), render: (r) => (r.isNew ? pill(t('Yeni'), 'ok') : pill(t('Değişti'), 'info')) },
+              { key: 'by', label: t('Son değiştiren'), render: (r) => (r.byId
+                ? h('button', { class: 'linkish chg-link', type: 'button', title: t('Bu kullanıcıya göre filtrele'), onclick: () => setUser(r.byId) }, r.by ?? r.byId)
                 : h('span', { class: 'muted' }, r.by ?? '—')) },
-              { key: 'modified', label: 'Tarih', class: 'nowrap', render: (r) => h('span', { title: r.created ? `Oluşturma: ${formatDate(r.created)}` : '' }, formatDate(r.modified)) },
+              { key: 'modified', label: t('Tarih'), class: 'nowrap', render: (r) => h('span', { title: r.created ? t('Oluşturma: {date}', { date: formatDate(r.created) }) : '' }, formatDate(r.modified)) },
               { key: 'links', label: '', value: () => '', class: 'nowrap', render: (r) => h('div', { class: 'row nowrap chg-links' },
                 toolkitLinks(r).map((l) => h('a', { class: 'icon-btn', href: l.hash, title: l.label, 'aria-label': l.label }, icon(l.icon, 15))),
-                h('a', { class: 'icon-btn', href: ctx.client.orgUrl(setupPath(r)), target: '_blank', rel: 'noopener', title: 'Setup\'ta aç', 'aria-label': 'Setup\'ta aç' }, icon('external', 15))) },
+                h('a', { class: 'icon-btn', href: ctx.client.orgUrl(setupPath(r)), target: '_blank', rel: 'noopener', title: t('Setup\'ta aç'), 'aria-label': t('Setup\'ta aç') }, icon('external', 15))) },
             ],
           }))));
     }
@@ -249,29 +251,29 @@ export default {
     function renderAudit(items) {
       if (state.auditError) return h('div', { class: 'card-pad' }, errorBox(state.auditError, load));
       if (!items.length) {
-        return emptyState('clock', state.audit.length ? 'Filtreye uyan kayıt yok' : 'Bu aralıkta Audit Trail kaydı yok',
-          state.audit.length ? 'Arama, bölüm veya kullanıcı filtresini değiştirin.' : 'Tarih aralığını genişletin.');
+        return emptyState('clock', state.audit.length ? t('Filtreye uyan kayıt yok') : t('Bu aralıkta Audit Trail kaydı yok'),
+          state.audit.length ? t('Arama, bölüm veya kullanıcı filtresini değiştirin.') : t('Tarih aralığını genişletin.'));
       }
       const groups = groupBySection(items);
       const openAll = groups.length <= 3;
       return h('div', { class: 'chg-groups' },
         h('p', { class: 'muted small chg-source' }, icon('clock', 14),
-          ' Kaynak: Setup Audit Trail (kullanıcı, yetki, login-as ve diğer Setup değişiklikleri). Tüm kayıtlar ', h('a', { href: '#/auditTrail' }, 'Audit Trail'), ' modülünde.'),
+          ` ${t('Kaynak: Setup Audit Trail (kullanıcı, yetki, login-as ve diğer Setup değişiklikleri).')} `, h('a', { href: '#/auditTrail' }, t('Tüm kayıtlar Audit Trail modülünde.'))),
         groups.map((g, i) => h('details', { class: 'chg-section', open: openAll || i < 2 || state.section === g.key },
           h('summary', {}, h('strong', {}, g.label), h('span', { class: 'seg-count' }, n(g.count)),
-            g.loginAs ? pill(`${g.loginAs} login-as`, 'warn') : ''),
+            g.loginAs ? pill(t('{n} login-as', { n: g.loginAs }), 'warn') : ''),
           dataTable({
             rows: g.items,
             pageSize: 50,
             rowClass: (r) => (r.kind ? `chg-${r.kind}` : ''),
             columns: [
-              { key: 'modified', label: 'Tarih', class: 'nowrap', render: (r) => formatDate(r.modified) },
-              { key: 'by', label: 'Kullanıcı', render: (r) => h('div', { class: 'cell-2' },
-                r.byId ? h('button', { class: 'linkish chg-link', type: 'button', title: 'Bu kullanıcıya göre filtrele', onclick: () => setUser(r.byId) }, r.by) : r.by,
-                r.delegate ? h('small', { class: 'muted' }, `Temsilci: ${r.delegate}`) : '') },
-              { key: 'display', label: 'Değişiklik', render: (r) => h('div', { class: 'cell-2 chg-display' },
-                h('span', {}, r.display), h('small', { class: 'mono muted' }, [r.action, r.namespace ? `paket: ${r.namespace}` : ''].filter(Boolean).join(' · '))) },
-              { key: 'kind', label: '', render: (r) => (KIND[r.kind] ? pill(KIND[r.kind].label, KIND[r.kind].tone) : '') },
+              { key: 'modified', label: t('Tarih'), class: 'nowrap', render: (r) => formatDate(r.modified) },
+              { key: 'by', label: t('Kullanıcı'), render: (r) => h('div', { class: 'cell-2' },
+                r.byId ? h('button', { class: 'linkish chg-link', type: 'button', title: t('Bu kullanıcıya göre filtrele'), onclick: () => setUser(r.byId) }, r.by) : r.by,
+                r.delegate ? h('small', { class: 'muted' }, t('Temsilci: {name}', { name: r.delegate })) : '') },
+              { key: 'display', label: t('Değişiklik'), render: (r) => h('div', { class: 'cell-2 chg-display' },
+                h('span', {}, r.display), h('small', { class: 'mono muted' }, [r.action, r.namespace ? t('paket: {ns}', { ns: r.namespace }) : ''].filter(Boolean).join(' · '))) },
+              { key: 'kind', label: '', render: (r) => (KIND[r.kind] ? pill(t(KIND[r.kind].label), KIND[r.kind].tone) : '') },
             ],
           }))));
     }
@@ -282,28 +284,37 @@ export default {
 
     function exportCsv() {
       const rows = csvRows(visibleMeta(), visibleAudit());
-      if (rows.length) downloadText(`degisiklik-ozeti-${stamp()}.csv`, toDelimited(CSV_COLUMNS, rows));
+      if (rows.length) downloadText(`degisiklik-ozeti-${stamp()}.csv`, toDelimited(csvColumns(), rows));
     }
 
     function markdown() {
       const notes = [];
-      if (state.type || state.section || state.q) notes.push(`Filtre: ${[state.type ? `tür ${state.meta.find((i) => i.prefix === state.type)?.type ?? state.type}` : '', state.section ? `bölüm ${state.section}` : '', state.q ? `arama "${state.q}"` : ''].filter(Boolean).join(', ')}.`);
-      if (state.truncated.length) notes.push(`Kısaltılan türler (en yeni 500): ${state.truncated.join(', ')}.`);
-      if (state.auditTruncated) notes.push(`Audit Trail en yeni ${state.audit.length} kayıtla sınırlandı.`);
+      if (state.type || state.section || state.q) {
+        const parts = [
+          state.type ? t('tür {type}', { type: typeName(state.type) }) : '',
+          state.section ? t('bölüm {section}', { section: state.section }) : '',
+          state.q ? t('arama "{q}"', { q: state.q }) : '',
+        ];
+        notes.push(t('Filtre: {filters}.', { filters: parts.filter(Boolean).join(', ') }));
+      }
+      if (state.truncated.length) notes.push(t('Kısaltılan türler (en yeni 500): {types}.', { types: state.truncated.map((x) => t(x)).join(', ') }));
+      if (state.auditTruncated) notes.push(t('Audit Trail en yeni {n} kayıtla sınırlandı.', { n: state.audit.length }));
       return buildMarkdown({ orgName, host: ctx.client.apiHost, range: state.bounds, userLabel: userLabel(), meta: visibleMeta(), audit: visibleAudit(), notes });
     }
 
     async function exportMarkdown(download) {
       const md = markdown();
       if (download) downloadText(`degisiklik-ozeti-${stamp()}.md`, md, 'text/markdown');
-      else await copyText(md, 'Markdown raporu panoya kopyalandı').catch((err) => toast(err.message, 'error'));
+      else await copyText(md, t('Markdown raporu panoya kopyalandı')).catch((err) => toast(err.message, 'error'));
     }
 
     function exportPackage() {
       const { xml, count, skipped } = buildPackageXml(visibleMeta());
-      if (!count) { toast('package.xml için uygun bileşen yok', 'error'); return; }
+      if (!count) { toast(t('package.xml için uygun bileşen yok'), 'error'); return; }
       downloadText(`package-${stamp()}.xml`, xml, 'application/xml');
-      toast(skipped.length ? `${count} bileşen; ${skipped.length} bileşen adla dağıtılamadığı için atlandı` : `${count} bileşen package.xml'e yazıldı`);
+      toast(skipped.length
+        ? t('{count} bileşen; {skipped} bileşen adla dağıtılamadığı için atlandı', { count, skipped: skipped.length })
+        : t('{count} bileşen package.xml\'e yazıldı', { count }));
     }
 
     renderUserPicker();

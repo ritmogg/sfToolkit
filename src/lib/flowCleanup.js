@@ -3,13 +3,14 @@
 
 import { escapeSoql, mapLimit } from './sfApi.js';
 import { toolingWrite } from './toolingWrite.js';
+import { t, tk } from '../i18n/index.js';
 
 /** Version statuses that may be deleted. The active version is never deletable. */
 export const DELETABLE_STATUSES = new Set(['Obsolete', 'Draft', 'InvalidDraft']);
 export const DEFAULT_KEEP = 2;
 export const WRITE_CONCURRENCY = 4;
 
-const fold = (s) => String(s ?? '').toLocaleLowerCase('tr').replace(/ı/g, 'i');
+const fold = (s) => String(s ?? '').toLocaleLowerCase('tr').replace(/ı/g, 'i'); // i18n-ignore (search fold)
 
 // Managed-package flows are excluded: their versions cannot be deleted from the subscriber org.
 export const DEFINITIONS_SOQL = `SELECT Id, DeveloperName, MasterLabel, ActiveVersionId, LatestVersionId, LastModifiedDate
@@ -111,14 +112,14 @@ export function activationPlan(flows, mode) {
   const skipped = [];
   for (const flow of flows) {
     if (mode === 'deactivate') {
-      if (flow.activeNumber == null) skipped.push({ flow, reason: 'Zaten pasif' });
+      if (flow.activeNumber == null) skipped.push({ flow, reason: t('Zaten pasif') });
       else items.push({ flow, from: flow.activeNumber, to: 0 });
     } else if (mode === 'activate') {
-      if (flow.latestNumber == null) skipped.push({ flow, reason: 'Versiyon yok' });
-      else if (flow.activeNumber === flow.latestNumber) skipped.push({ flow, reason: 'En son versiyon zaten aktif' });
+      if (flow.latestNumber == null) skipped.push({ flow, reason: t('Versiyon yok') });
+      else if (flow.activeNumber === flow.latestNumber) skipped.push({ flow, reason: t('En son versiyon zaten aktif') });
       else items.push({ flow, from: flow.activeNumber, to: flow.latestNumber });
     } else {
-      throw new Error(`Bilinmeyen işlem: ${mode}`);
+      throw new Error(t('Bilinmeyen işlem: {mode}', { mode }));
     }
   }
   return { items, skipped };
@@ -171,12 +172,12 @@ export async function deleteVersions(client, items, { concurrency = WRITE_CONCUR
     const base = { flow: flow.developerName, label: flow.label, versionId: version.id, versionNumber: version.number, versionStatus: version.status };
     let result;
     const now = live.get(version.id);
-    if (!isDeletable(flow, version)) result = { ...base, status: 'skipped', message: 'Aktif versiyon silinemez' };
-    else if (!now) result = { ...base, status: 'skipped', message: 'Versiyon artık yok' };
+    if (!isDeletable(flow, version)) result = { ...base, status: 'skipped', message: t('Aktif versiyon silinemez') };
+    else if (!now) result = { ...base, status: 'skipped', message: t('Versiyon artık yok') };
     else if (now.status === 'Active' || now.activeVersionId === version.id || !DELETABLE_STATUSES.has(now.status)) {
-      result = { ...base, status: 'skipped', message: 'Versiyon şu an aktif, silinmedi' };
+      result = { ...base, status: 'skipped', message: t('Versiyon şu an aktif, silinmedi') };
     } else if (blocked.has(version.id)) result = { ...base, status: 'skipped', message: blocked.get(version.id) };
-    else if (signal?.stopped) result = { ...base, status: 'skipped', message: 'Durduruldu' };
+    else if (signal?.stopped) result = { ...base, status: 'skipped', message: t('Durduruldu') };
     else {
       try {
         await toolingWrite(client, 'DELETE', 'Flow', version.id);
@@ -196,7 +197,7 @@ export async function setActiveVersions(client, items, { concurrency = WRITE_CON
   return mapLimit(items, concurrency, async ({ flow, from, to }) => {
     const base = { flow: flow.developerName, label: flow.label, from, to };
     let result;
-    if (signal?.stopped) result = { ...base, status: 'skipped', message: 'Durduruldu' };
+    if (signal?.stopped) result = { ...base, status: 'skipped', message: t('Durduruldu') };
     else {
       try {
         await toolingWrite(client, 'PATCH', 'FlowDefinition', flow.id, activationBody(to));
@@ -216,7 +217,7 @@ export function summarize(results) {
   return s;
 }
 
-const RESULT_LABEL = { ok: 'Başarılı', error: 'Hata', skipped: 'Atlandı' };
+const RESULT_LABEL = { ok: tk('Başarılı'), error: tk('Hata'), skipped: tk('Atlandı') };
 const csvCell = (v) => {
   const s = String(v ?? '');
   return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -226,10 +227,10 @@ const csvCell = (v) => {
 export function resultsCsv(results) {
   const del = results.some((r) => 'versionId' in r);
   const head = del
-    ? ['Flow', 'Etiket', 'Versiyon', 'Versiyon Id', 'Önceki durum', 'Sonuç', 'Mesaj']
-    : ['Flow', 'Etiket', 'Önceki aktif versiyon', 'Yeni aktif versiyon', 'Sonuç', 'Mesaj'];
+    ? ['Flow', t('Etiket'), t('Versiyon'), t('Versiyon Id'), t('Önceki durum'), t('Sonuç'), t('Mesaj')]
+    : ['Flow', t('Etiket'), t('Önceki aktif versiyon'), t('Yeni aktif versiyon'), t('Sonuç'), t('Mesaj')];
   const rows = results.map((r) => (del
-    ? [r.flow, r.label, r.versionNumber, r.versionId, r.versionStatus, RESULT_LABEL[r.status] ?? r.status, r.message]
-    : [r.flow, r.label, r.from ?? '', r.to === 0 ? '(pasif)' : r.to, RESULT_LABEL[r.status] ?? r.status, r.message]));
+    ? [r.flow, r.label, r.versionNumber, r.versionId, r.versionStatus, (RESULT_LABEL[r.status] ? t(RESULT_LABEL[r.status]) : r.status), r.message]
+    : [r.flow, r.label, r.from ?? '', r.to === 0 ? t('(pasif)') : r.to, (RESULT_LABEL[r.status] ? t(RESULT_LABEL[r.status]) : r.status), r.message]));
   return [head, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
 }

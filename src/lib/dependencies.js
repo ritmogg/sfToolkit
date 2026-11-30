@@ -3,6 +3,7 @@
 
 import { escapeSoql } from './sfApi.js';
 import { fold } from '../content/panelData.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 /** Tooling caps MetadataComponentDependency results (no queryMore); hitting it means rows were dropped. */
 export const MCD_ROW_CAP = 2000;
@@ -14,71 +15,71 @@ export const MCD_FIELDS = [
 
 /** Turkish labels for the metadata types the dependency API reports. */
 export const TYPE_LABELS = {
-  ApexClass: 'Apex sınıfı',
-  ApexTrigger: 'Apex trigger',
-  ApexPage: 'Visualforce sayfası',
-  ApexComponent: 'Visualforce bileşeni',
-  AuraDefinitionBundle: 'Aura bileşeni',
-  LightningComponentBundle: 'LWC',
-  CustomField: 'Özel alan',
-  CustomObject: 'Özel nesne',
-  CustomLabel: 'Custom label',
-  CustomTab: 'Sekme',
-  EmailTemplate: 'E-posta şablonu',
-  FlexiPage: 'Lightning sayfası',
-  Flow: 'Flow',
-  GlobalValueSet: 'Global değer kümesi',
-  Layout: 'Sayfa düzeni',
-  PermissionSet: 'Permission set',
-  PermissionSetGroup: 'Permission set grubu',
-  Profile: 'Profil',
-  QuickAction: 'Hızlı eylem',
-  Report: 'Rapor',
-  Role: 'Rol',
-  SharingReason: 'Paylaşım nedeni',
-  StandardEntity: 'Standart nesne',
-  StaticResource: 'Statik kaynak',
-  User: 'Kullanıcı',
-  UserLicense: 'Kullanıcı lisansı',
-  ValidationRule: 'Validation rule',
-  WebLink: 'Buton / link',
-  WorkflowAlert: 'Email alert',
-  WorkflowFieldUpdate: 'Alan güncelleme',
-  WorkflowRule: 'Workflow kuralı',
+  ApexClass: tk('Apex sınıfı'),
+  ApexTrigger: tk('Apex trigger'),
+  ApexPage: tk('Visualforce sayfası'),
+  ApexComponent: tk('Visualforce bileşeni'),
+  AuraDefinitionBundle: tk('Aura bileşeni'),
+  LightningComponentBundle: tk('LWC'),
+  CustomField: tk('Özel alan'),
+  CustomObject: tk('Özel nesne'),
+  CustomLabel: tk('Custom label'),
+  CustomTab: tk('Sekme'),
+  EmailTemplate: tk('E-posta şablonu'),
+  FlexiPage: tk('Lightning sayfası'),
+  Flow: tk('Flow'),
+  GlobalValueSet: tk('Global değer kümesi'),
+  Layout: tk('Sayfa düzeni'),
+  PermissionSet: tk('Permission set'),
+  PermissionSetGroup: tk('Permission set grubu'),
+  Profile: tk('Profil'),
+  QuickAction: tk('Hızlı eylem'),
+  Report: tk('Rapor'),
+  Role: tk('Rol'),
+  SharingReason: tk('Paylaşım nedeni'),
+  StandardEntity: tk('Standart nesne'),
+  StaticResource: tk('Statik kaynak'),
+  User: tk('Kullanıcı'),
+  UserLicense: tk('Kullanıcı lisansı'),
+  ValidationRule: tk('Validation rule'),
+  WebLink: tk('Buton / link'),
+  WorkflowAlert: tk('Email alert'),
+  WorkflowFieldUpdate: tk('Alan güncelleme'),
+  WorkflowRule: tk('Workflow kuralı'),
 };
 
-export const typeLabel = (type) => TYPE_LABELS[type] ?? type ?? '—';
+export const typeLabel = (type) => (TYPE_LABELS[type] ? t(TYPE_LABELS[type]) : type ?? '—');
 
 /** Component types the user can pick in "Nerede Kullanılıyor". `query` lists them via Tooling. */
 export const PICKER_TYPES = [
-  { id: 'CustomField', label: 'Özel alan', byObject: true },
-  { id: 'ApexClass', label: 'Apex sınıfı',
+  { id: 'CustomField', label: tk('Özel alan'), byObject: true },
+  { id: 'ApexClass', label: tk('Apex sınıfı'),
     query: 'SELECT Id, Name, NamespacePrefix FROM ApexClass ORDER BY Name',
     item: (r) => ({ id: r.Id, name: qualify(r.NamespacePrefix, r.Name), label: r.Name, ns: r.NamespacePrefix }) },
-  { id: 'ApexTrigger', label: 'Apex trigger',
+  { id: 'ApexTrigger', label: tk('Apex trigger'),
     query: 'SELECT Id, Name, NamespacePrefix, TableEnumOrId FROM ApexTrigger ORDER BY Name',
     item: (r) => ({ id: r.Id, name: qualify(r.NamespacePrefix, r.Name), label: r.Name, sub: r.TableEnumOrId, ns: r.NamespacePrefix }) },
-  { id: 'Flow', label: 'Flow',
+  { id: 'Flow', label: tk('Flow'),
     query: `SELECT Id, DeveloperName, NamespacePrefix, ActiveVersionId, LatestVersionId, LatestVersion.MasterLabel
             FROM FlowDefinition ORDER BY DeveloperName`,
     item: (r) => ({ id: r.Id, name: qualify(r.NamespacePrefix, r.DeveloperName), label: r.LatestVersion?.MasterLabel || r.DeveloperName,
       sub: r.DeveloperName, ns: r.NamespacePrefix, activeVersionId: r.ActiveVersionId, latestVersionId: r.LatestVersionId }) },
-  { id: 'CustomObject', label: 'Özel nesne',
+  { id: 'CustomObject', label: tk('Özel nesne'),
     query: 'SELECT Id, DeveloperName, NamespacePrefix FROM CustomObject ORDER BY DeveloperName',
     item: (r) => ({ id: r.Id, name: qualify(r.NamespacePrefix, r.DeveloperName), label: r.DeveloperName, ns: r.NamespacePrefix }) },
-  { id: 'CustomLabel', label: 'Custom label',
+  { id: 'CustomLabel', label: tk('Custom label'),
     query: 'SELECT Id, Name, NamespacePrefix, MasterLabel FROM ExternalString ORDER BY Name',
     item: (r) => ({ id: r.Id, name: qualify(r.NamespacePrefix, r.Name), label: r.Name, sub: r.MasterLabel, ns: r.NamespacePrefix }) },
-  { id: 'ApexPage', label: 'Visualforce sayfası',
+  { id: 'ApexPage', label: tk('Visualforce sayfası'),
     query: 'SELECT Id, Name, NamespacePrefix, MasterLabel FROM ApexPage ORDER BY Name',
     item: (r) => ({ id: r.Id, name: qualify(r.NamespacePrefix, r.Name), label: r.MasterLabel || r.Name, sub: r.Name, ns: r.NamespacePrefix }) },
-  { id: 'LightningComponentBundle', label: 'LWC',
+  { id: 'LightningComponentBundle', label: tk('LWC'),
     query: 'SELECT Id, DeveloperName, NamespacePrefix, MasterLabel FROM LightningComponentBundle ORDER BY DeveloperName',
     item: (r) => ({ id: r.Id, name: qualify(r.NamespacePrefix, r.DeveloperName), label: r.DeveloperName, sub: r.MasterLabel !== r.DeveloperName ? r.MasterLabel : '', ns: r.NamespacePrefix }) },
-  { id: 'AuraDefinitionBundle', label: 'Aura bileşeni',
+  { id: 'AuraDefinitionBundle', label: tk('Aura bileşeni'),
     query: 'SELECT Id, DeveloperName, NamespacePrefix, MasterLabel FROM AuraDefinitionBundle ORDER BY DeveloperName',
     item: (r) => ({ id: r.Id, name: qualify(r.NamespacePrefix, r.DeveloperName), label: r.DeveloperName, sub: r.MasterLabel !== r.DeveloperName ? r.MasterLabel : '', ns: r.NamespacePrefix }) },
-  { id: 'ValidationRule', label: 'Validation rule',
+  { id: 'ValidationRule', label: tk('Validation rule'),
     query: 'SELECT Id, ValidationName, NamespacePrefix, EntityDefinition.QualifiedApiName, Active FROM ValidationRule ORDER BY ValidationName',
     item: (r) => ({ id: r.Id, name: qualify(r.NamespacePrefix, r.ValidationName), label: r.ValidationName,
       sub: r.EntityDefinition?.QualifiedApiName ?? '', object: r.EntityDefinition?.QualifiedApiName, ns: r.NamespacePrefix }) },
@@ -165,8 +166,8 @@ export function groupByType(rows) {
     groups.get(r.type).rows.push(r);
   }
   return [...groups.values()]
-    .map((g) => ({ ...g, count: g.rows.length, rows: g.rows.sort((a, b) => String(a.name).localeCompare(String(b.name), 'tr')) }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'tr'));
+    .map((g) => ({ ...g, count: g.rows.length, rows: g.rows.sort((a, b) => String(a.name).localeCompare(String(b.name), locale())) }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, locale()));
 }
 
 /** True when a single query likely hit the API's row cap. */
@@ -265,20 +266,20 @@ const INSTALLED_STATES = new Set(['installed', 'installedEditable', 'deprecated'
 export function joinCustomFields(describeFields, toolingRows) {
   const byName = new Map(toolingRows.map((r) => [fieldApiName(r.DeveloperName, r.NamespacePrefix).toLowerCase(), r]));
   return describeFields.filter((f) => f.custom).map((f) => {
-    const t = byName.get(f.name.toLowerCase());
+    const row = byName.get(f.name.toLowerCase());
     return {
-      id: t?.Id ?? null,
+      id: row?.Id ?? null,
       name: f.name,
       label: f.label,
-      type: f.calculated ? `${f.type} (formül)` : f.type,
+      type: f.calculated ? t('{type} (formül)', { type: f.type }) : f.type,
       rawType: f.type,
       filterable: Boolean(f.filterable),
-      ns: t?.NamespacePrefix ?? null,
-      managed: Boolean(t?.NamespacePrefix) || INSTALLED_STATES.has(t?.ManageableState),
-      created: t?.CreatedDate ?? null,
-      createdBy: t?.CreatedBy?.Name ?? null,
-      modified: t?.LastModifiedDate ?? null,
-      modifiedBy: t?.LastModifiedBy?.Name ?? null,
+      ns: row?.NamespacePrefix ?? null,
+      managed: Boolean(row?.NamespacePrefix) || INSTALLED_STATES.has(row?.ManageableState),
+      created: row?.CreatedDate ?? null,
+      createdBy: row?.CreatedBy?.Name ?? null,
+      modified: row?.LastModifiedDate ?? null,
+      modifiedBy: row?.LastModifiedBy?.Name ?? null,
     };
   });
 }

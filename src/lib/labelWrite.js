@@ -3,6 +3,7 @@
 import { toolingWrite } from './toolingWrite.js';
 import { mapLimit } from './sfApi.js';
 import { toDelimited } from './labels.js';
+import { t, tk } from '../i18n/index.js';
 
 export const WRITE_CONCURRENCY = 4;
 
@@ -26,21 +27,22 @@ export async function runLabelWrites(client, ops, { concurrency = WRITE_CONCURRE
   return results;
 }
 
-const ACTION_TEXT = { create: 'Yeni', update: 'Güncelleme', same: 'Değişiklik yok', skip: 'Atlandı', error: 'Hata' };
+const ACTION_TEXT = { create: tk('Yeni'), update: tk('Güncelleme'), same: tk('Değişiklik yok'), skip: tk('Atlandı'), error: tk('Hata') };
+const actionText = (a) => (ACTION_TEXT[a] ? t(ACTION_TEXT[a]) : a);
 
 /** Result CSV for every plan row: input name, planned action, outcome, record id, message. */
 export function writeResultsCsv(planRows, results, { lang = false } = {}) {
   return toDelimited(planRows.map((r) => {
     const res = results[r.row];
-    const outcome = res ? (res.status === 'ok' ? 'Başarılı' : 'Hata') : r.action === 'create' || r.action === 'update' ? 'İşlenmedi' : ACTION_TEXT[r.action];
+    const outcome = res ? (res.status === 'ok' ? t('Başarılı') : t('Hata')) : r.action === 'create' || r.action === 'update' ? t('İşlenmedi') : actionText(r.action);
     return {
-      Satır: r.row + 1,
+      [t('Satır')]: r.row + 1,
       Name: r.name,
       ...(lang ? { Language: r.lang ?? '' } : {}),
-      İşlem: ACTION_TEXT[r.action] ?? r.action,
-      Sonuç: outcome,
+      [t('İşlem')]: actionText(r.action),
+      [t('Sonuç')]: outcome,
       Id: res?.id ?? r.id ?? '',
-      Mesaj: res?.message ?? r.message ?? '',
+      [t('Mesaj')]: res?.message ?? r.message ?? '',
     };
   }));
 }

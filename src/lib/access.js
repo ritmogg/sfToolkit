@@ -2,6 +2,7 @@
 // Pure logic (SOQL builders, group expansion, role hierarchy, explanation, field matrix)
 // plus two read-only loaders that take a client (GET-only SalesforceClient or a fake in tests).
 import { escapeSoql, mapLimit } from './sfApi.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 export const id15 = (id) => String(id ?? '').slice(0, 15);
 const lit = (v) => `'${escapeSoql(v)}'`;
@@ -45,8 +46,10 @@ export function parseRecordInput(text) {
 
 export const LEVELS = ['None', 'Read', 'Edit', 'Delete', 'Transfer', 'All'];
 export const LEVEL_LABEL = {
-  None: 'Erişim yok', Read: 'Okuma', Edit: 'Okuma/Düzenleme', Delete: 'Okuma/Düzenleme/Silme', Transfer: 'Devretme dahil', All: 'Tam erişim',
+  None: tk('Erişim yok'), Read: tk('Okuma'), Edit: tk('Okuma/Düzenleme'), Delete: tk('Okuma/Düzenleme/Silme'), Transfer: tk('Devretme dahil'), All: tk('Tam erişim'),
 };
+/** Translated access level label (falls back to the raw value). */
+export const levelLabel = (v) => (LEVEL_LABEL[v] ? t(LEVEL_LABEL[v]) : v);
 const RANK_ALIASES = {
   None: 0, Private: 0, Read: 1, ReadSelect: 1, Edit: 2, ReadWrite: 2, Delete: 3,
   Transfer: 4, ReadWriteTransfer: 4, ReadEditTransfer: 4, All: 5, FullAccess: 5,
@@ -65,14 +68,14 @@ export const ORG_DEFAULT_FIELDS = {
 export const ORG_DEFAULTS_QUERY = `SELECT ${Object.values(ORG_DEFAULT_FIELDS).join(', ')} FROM Organization`;
 
 const OWD = {
-  Private: { label: 'Özel (Private)', rank: 0 },
-  Read: { label: 'Herkese açık, salt okunur (Public Read Only)', rank: 1 },
-  ReadWrite: { label: 'Herkese açık okuma/yazma (Public Read/Write)', rank: 2 },
-  ReadWriteTransfer: { label: 'Herkese açık okuma/yazma/devretme', rank: 4 },
-  FullAccess: { label: 'Herkese açık tam erişim', rank: 5 },
-  ControlledByParent: { label: 'Üst kayıt belirler (Controlled by Parent)', rank: 0, parent: true },
-  ControlledByCampaign: { label: 'Kampanya belirler (Controlled by Campaign)', rank: 0, parent: true },
-  ControlledByLeadOrContact: { label: 'Lead/Contact belirler', rank: 0, parent: true },
+  Private: { label: tk('Özel (Private)'), rank: 0 },
+  Read: { label: tk('Herkese açık, salt okunur (Public Read Only)'), rank: 1 },
+  ReadWrite: { label: tk('Herkese açık okuma/yazma (Public Read/Write)'), rank: 2 },
+  ReadWriteTransfer: { label: tk('Herkese açık okuma/yazma/devretme'), rank: 4 },
+  FullAccess: { label: tk('Herkese açık tam erişim'), rank: 5 },
+  ControlledByParent: { label: tk('Üst kayıt belirler (Controlled by Parent)'), rank: 0, parent: true },
+  ControlledByCampaign: { label: tk('Kampanya belirler (Controlled by Campaign)'), rank: 0, parent: true },
+  ControlledByLeadOrContact: { label: tk('Lead/Contact belirler'), rank: 0, parent: true },
 };
 const ORG_VALUE_TO_OWD = { None: 'Private', Read: 'Read', ReadSelect: 'Read', Edit: 'ReadWrite', ReadEditTransfer: 'ReadWriteTransfer', All: 'FullAccess', ControlledByParent: 'ControlledByParent' };
 
@@ -81,7 +84,7 @@ export function normalizeOwd(value) {
   if (!value) return null;
   const key = OWD[value] ? value : ORG_VALUE_TO_OWD[value] ?? value;
   const def = OWD[key];
-  return def ? { key, ...def, raw: value } : { key, label: value, rank: 0, raw: value };
+  return def ? { key, ...def, label: t(def.label), raw: value } : { key, label: value, rank: 0, raw: value };
 }
 
 /** Internal / external defaults for an object, preferring Organization fields for standard objects. */
@@ -108,8 +111,8 @@ export function userSearchQuery(term, { limit = 50, activeOnly = false } = {}) {
   const where = [];
   if (activeOnly) where.push('IsActive = true');
   if (term) {
-    const t = escapeSoql(term).replace(/[%_]/g, '\\$&');
-    where.push(`(Name LIKE '%${t}%' OR Username LIKE '%${t}%' OR Email LIKE '%${t}%' OR Profile.Name LIKE '%${t}%')`);
+    const v = escapeSoql(term).replace(/[%_]/g, '\\$&');
+    where.push(`(Name LIKE '%${v}%' OR Username LIKE '%${v}%' OR Email LIKE '%${v}%' OR Profile.Name LIKE '%${v}%')`);
   }
   return `SELECT ${USER_FIELDS} FROM User${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY IsActive DESC, Name LIMIT ${limit}`;
 }
@@ -141,13 +144,13 @@ export const roleName = (id, rolesById) => rolesById.get(id15(id))?.Name ?? id;
 // --- Group membership ------------------------------------------------------------------------------
 
 const GROUP_TYPE_LABEL = {
-  Regular: 'Public group', Queue: 'Kuyruk', Role: 'Rol', RoleAndSubordinates: 'Rol ve astları',
-  RoleAndSubordinatesInternal: 'Rol ve dahili astları', Organization: 'Tüm dahili kullanıcılar', AllCustomerPortal: 'Tüm portal kullanıcıları',
-  Manager: 'Yönetici grubu', ManagerAndSubordinatesInternal: 'Yönetici ve astları', Territory: 'Territory', TerritoryAndSubordinates: 'Territory ve altı',
-  PRMOrganization: 'Tüm partner kullanıcıları',
+  Regular: 'Public group', Queue: tk('Kuyruk'), Role: tk('Rol'), RoleAndSubordinates: tk('Rol ve astları'),
+  RoleAndSubordinatesInternal: tk('Rol ve dahili astları'), Organization: tk('Tüm dahili kullanıcılar'), AllCustomerPortal: tk('Tüm portal kullanıcıları'),
+  Manager: tk('Yönetici grubu'), ManagerAndSubordinatesInternal: tk('Yönetici ve astları'), Territory: 'Territory', TerritoryAndSubordinates: tk('Territory ve altı'),
+  PRMOrganization: tk('Tüm partner kullanıcıları'),
 };
-export const groupTypeLabel = (t) => GROUP_TYPE_LABEL[t] ?? t ?? '';
-export const groupLabel = (g) => (g?.Type === 'Organization' ? 'Tüm dahili kullanıcılar' : g?.Name || g?.DeveloperName || g?.Id || '');
+export const groupTypeLabel = (type) => (GROUP_TYPE_LABEL[type] ? t(GROUP_TYPE_LABEL[type]) : type ?? '');
+export const groupLabel = (g) => (g?.Type === 'Organization' ? t('Tüm dahili kullanıcılar') : g?.Name || g?.DeveloperName || g?.Id || '');
 
 /**
  * Groups a user belongs to implicitly (not through GroupMember rows): their own role group,
@@ -169,11 +172,11 @@ export function implicitGroupQuery(user, chain) {
 
 /** How the user got into an implicit group, for the explanation. */
 export function implicitReason(group, user, rolesById) {
-  if (group.Type === 'Organization') return 'Dahili kullanıcı';
+  if (group.Type === 'Organization') return t('Dahili kullanıcı');
   const r = roleName(group.RelatedId, rolesById);
-  if (group.Type === 'Role') return `Rolü: ${r}`;
-  if (id15(group.RelatedId) === id15(user.UserRoleId)) return `Rolü: ${r} (astlarıyla)`;
-  return `Rolü "${roleName(user.UserRoleId, rolesById)}", "${r}" rolünün altında`;
+  if (group.Type === 'Role') return t('Rolü: {role}', { role: r });
+  if (id15(group.RelatedId) === id15(user.UserRoleId)) return t('Rolü: {role} (astlarıyla)', { role: r });
+  return t('Rolü "{role}", "{parent}" rolünün altında', { role: roleName(user.UserRoleId, rolesById), parent: r });
 }
 
 export const GROUP_MEMBER_HEAD = 'SELECT GroupId, Group.Name, Group.DeveloperName, Group.Type, Group.RelatedId, UserOrGroupId FROM GroupMember WHERE';
@@ -251,12 +254,12 @@ export function shareQuery(shareObject, fields, recordId, limit = 500) {
 }
 
 const ROW_CAUSE = {
-  Owner: 'Kayıt sahibi', Manual: 'Manuel paylaşım', Rule: 'Paylaşım kuralı', ImplicitChild: 'Örtük (alt kayıt)',
-  ImplicitParent: 'Örtük (üst kayıttan)', ImplicitPerson: 'Örtük (Person Account)', Team: 'Ekip', Territory: 'Territory',
-  TerritoryManual: 'Territory (manuel)', TerritoryRule: 'Territory kuralı', GuestRule: 'Misafir kullanıcı kuralı',
-  CriteriaBasedRule: 'Kriter tabanlı paylaşım kuralı', ManualShare: 'Manuel paylaşım', LeadAssignmentRule: 'Atama kuralı',
+  Owner: tk('Kayıt sahibi'), Manual: tk('Manuel paylaşım'), Rule: tk('Paylaşım kuralı'), ImplicitChild: tk('Örtük (alt kayıt)'),
+  ImplicitParent: tk('Örtük (üst kayıttan)'), ImplicitPerson: tk('Örtük (Person Account)'), Team: tk('Ekip'), Territory: 'Territory',
+  TerritoryManual: tk('Territory (manuel)'), TerritoryRule: tk('Territory kuralı'), GuestRule: tk('Misafir kullanıcı kuralı'),
+  CriteriaBasedRule: tk('Kriter tabanlı paylaşım kuralı'), ManualShare: tk('Manuel paylaşım'), LeadAssignmentRule: tk('Atama kuralı'),
 };
-export const rowCauseLabel = (c) => (ROW_CAUSE[c] ?? (/__c$/.test(c ?? '') ? `Apex managed sharing (${c})` : c ?? 'Bilinmiyor'));
+export const rowCauseLabel = (c) => (ROW_CAUSE[c] ? t(ROW_CAUSE[c]) : (/__c$/.test(c ?? '') ? `Apex managed sharing (${c})` : c ?? t('Bilinmiyor')));
 
 // --- Master-detail ------------------------------------------------------------------------------------
 
@@ -286,8 +289,8 @@ export function permSetKind(ps) {
   if (ps?.Type === 'Group' || ps?.PermissionSetGroupId) return 'group';
   return 'permset';
 }
-const KIND_LABEL = { profile: 'Profil', permset: 'Permission set', group: 'Permission set grubu' };
-export const permSetKindLabel = (ps) => KIND_LABEL[permSetKind(ps)];
+const KIND_LABEL = { profile: tk('Profil'), permset: 'Permission set', group: tk('Permission set grubu') };
+export const permSetKindLabel = (ps) => t(KIND_LABEL[permSetKind(ps)]);
 
 /** Profile name, group name (via the PermissionSetGroup map) or permission set label. */
 export function permSetName(ps, groupNames = new Map()) {
@@ -336,13 +339,13 @@ export function explainRecordAccess(d) {
 
   // 1. User
   checks.push({
-    id: 'user', title: 'Kullanıcı',
+    id: 'user', title: t('Kullanıcı'),
     status: user.IsActive ? 'info' : 'no',
-    detail: [user.IsActive ? 'Aktif' : 'Pasif kullanıcı: oturum açamaz.',
-      user.Profile?.UserLicense?.Name ? `Lisans: ${user.Profile.UserLicense.Name}` : null,
-      user.Profile?.Name ? `Profil: ${user.Profile.Name}` : null,
-      user.UserRole?.Name ? `Rol: ${user.UserRole.Name}` : 'Rol yok',
-      external ? 'Harici (portal/community) kullanıcı: dış paylaşım varsayılanı geçerli' : null].filter(Boolean).join(' · '),
+    detail: [user.IsActive ? t('Aktif') : t('Pasif kullanıcı: oturum açamaz.'),
+      user.Profile?.UserLicense?.Name ? t('Lisans: {name}', { name: user.Profile.UserLicense.Name }) : null,
+      user.Profile?.Name ? t('Profil: {name}', { name: user.Profile.Name }) : null,
+      user.UserRole?.Name ? t('Rol: {name}', { name: user.UserRole.Name }) : t('Rol yok'),
+      external ? t('Harici (portal/community) kullanıcı: dış paylaşım varsayılanı geçerli') : null].filter(Boolean).join(' · '),
     sources: [],
   });
 
@@ -354,10 +357,10 @@ export function explainRecordAccess(d) {
   for (const op of d.objectPerms ?? []) {
     const ps = psById.get(id15(op.ParentId));
     const s = ps ? src(ps) : op.ParentId;
-    if (op.PermissionsRead) { crud.read.push(s); addTo(crudBySource, s, 'Okuma'); }
-    if (op.PermissionsCreate) { crud.create.push(s); addTo(crudBySource, s, 'Oluşturma'); }
-    if (op.PermissionsEdit) { crud.edit.push(s); addTo(crudBySource, s, 'Düzenleme'); }
-    if (op.PermissionsDelete) { crud.del.push(s); addTo(crudBySource, s, 'Silme'); }
+    if (op.PermissionsRead) { crud.read.push(s); addTo(crudBySource, s, t('Okuma')); }
+    if (op.PermissionsCreate) { crud.create.push(s); addTo(crudBySource, s, t('Oluşturma')); }
+    if (op.PermissionsEdit) { crud.edit.push(s); addTo(crudBySource, s, t('Düzenleme')); }
+    if (op.PermissionsDelete) { crud.del.push(s); addTo(crudBySource, s, t('Silme')); }
     if (op.PermissionsViewAllRecords) { crud.viewAll.push(s); addTo(bypassBySource, s, 'View All Records'); }
     if (op.PermissionsModifyAllRecords) { crud.modifyAll.push(s); addTo(bypassBySource, s, 'Modify All Records'); }
   }
@@ -374,11 +377,11 @@ export function explainRecordAccess(d) {
     edit: crud.edit.length > 0 || mad.length > 0 || crud.modifyAll.length > 0,
     del: crud.del.length > 0 || mad.length > 0 || crud.modifyAll.length > 0,
   };
-  const crudLetters = [can.read && 'Okuma', crud.create.length && 'Oluşturma', can.edit && 'Düzenleme', can.del && 'Silme'].filter(Boolean);
+  const crudLetters = [can.read && t('Okuma'), crud.create.length && t('Oluşturma'), can.edit && t('Düzenleme'), can.del && t('Silme')].filter(Boolean);
   checks.push({
-    id: 'crud', title: `Nesne yetkisi (${d.sobject})`,
+    id: 'crud', title: t('Nesne yetkisi ({object})', { object: d.sobject }),
     status: can.read ? 'ok' : 'no',
-    detail: can.read ? `Yetkiler: ${crudLetters.join(', ')}` : `Kullanıcının ${d.sobject} nesnesinde okuma yetkisi yok; paylaşım ne olursa olsun kaydı göremez.`,
+    detail: can.read ? t('Yetkiler: {list}', { list: crudLetters.join(', ') }) : t('Kullanıcının {object} nesnesinde okuma yetkisi yok; paylaşım ne olursa olsun kaydı göremez.', { object: d.sobject }),
     sources: joinSources(crudBySource),
   });
 
@@ -392,8 +395,8 @@ export function explainRecordAccess(d) {
     id: 'viewAll', title: 'View All / Modify All',
     status: bypass ? 'ok' : 'na',
     detail: bypass
-      ? (mad.length || crud.modifyAll.length ? 'Paylaşımı atlar: tüm kayıtlarda tam erişim.' : 'Paylaşımı atlar: tüm kayıtları okuyabilir.')
-      : 'Yok (View All Data, Modify All Data, nesnede View All / Modify All Records verilmemiş).',
+      ? (mad.length || crud.modifyAll.length ? t('Paylaşımı atlar: tüm kayıtlarda tam erişim.') : t('Paylaşımı atlar: tüm kayıtları okuyabilir.'))
+      : t('Yok (View All Data, Modify All Data, nesnede View All / Modify All Records verilmemiş).'),
     sources: joinSources(bypassBySource),
   });
 
@@ -401,32 +404,34 @@ export function explainRecordAccess(d) {
   const owd = external ? d.owd?.external ?? d.owd?.internal : d.owd?.internal;
   const controlled = Boolean(owd?.parent);
   if (owd) {
+    const owdParams = { owd: owd.label, level: levelLabel(rankLevel(owd.rank)).toLocaleLowerCase(locale()) };
     if (owd.rank > 0) grants.push({ rank: owd.rank, source: `OWD: ${owd.label}` });
     checks.push({
-      id: 'owd', title: `Kuruluş geneli varsayılan (${external ? 'harici' : 'dahili'})`,
+      id: 'owd', title: external ? t('Kuruluş geneli varsayılan (harici)') : t('Kuruluş geneli varsayılan (dahili)'),
       status: owd.rank > 0 ? 'ok' : controlled ? 'info' : 'no',
-      detail: owd.rank > 0 ? `${owd.label}: tüm ${external ? 'harici' : 'dahili'} kullanıcılar ${LEVEL_LABEL[rankLevel(owd.rank)].toLowerCase()} erişimine sahip.`
-        : controlled ? `${owd.label}: erişim üst kayda göre belirlenir.` : `${owd.label}: erişim sahiplik, hiyerarşi veya paylaşımla verilmeli.`,
-      sources: d.owd?.source ? [`Kaynak: ${d.owd.source}`] : [],
+      detail: owd.rank > 0
+        ? (external ? t('{owd}: tüm harici kullanıcılar {level} erişimine sahip.', owdParams) : t('{owd}: tüm dahili kullanıcılar {level} erişimine sahip.', owdParams))
+        : controlled ? t('{owd}: erişim üst kayda göre belirlenir.', { owd: owd.label }) : t('{owd}: erişim sahiplik, hiyerarşi veya paylaşımla verilmeli.', { owd: owd.label }),
+      sources: d.owd?.source ? [t('Kaynak: {source}', { source: d.owd.source })] : [],
     });
   } else {
-    checks.push({ id: 'owd', title: 'Kuruluş geneli varsayılan', status: 'warn', detail: 'Paylaşım modeli okunamadı.', sources: [] });
+    checks.push({ id: 'owd', title: t('Kuruluş geneli varsayılan'), status: 'warn', detail: t('Paylaşım modeli okunamadı.'), sources: [] });
   }
 
   // 5. Ownership (user or queue / group)
   const owner = d.owner;
   const inGroup = (gid) => d.groups?.has(id15(gid));
   if (!d.record?.OwnerId) {
-    checks.push({ id: 'owner', title: 'Kayıt sahipliği', status: 'na', detail: controlled ? 'Bu nesnenin sahip alanı yok (üst kayda bağlı).' : 'Bu nesnenin sahip alanı yok.', sources: [] });
+    checks.push({ id: 'owner', title: t('Kayıt sahipliği'), status: 'na', detail: controlled ? t('Bu nesnenin sahip alanı yok (üst kayda bağlı).') : t('Bu nesnenin sahip alanı yok.'), sources: [] });
   } else if (id15(d.record.OwnerId) === id15(user.Id)) {
-    grants.push({ rank: 5, source: 'Kayıt sahibi' });
-    checks.push({ id: 'owner', title: 'Kayıt sahipliği', status: 'ok', detail: 'Kullanıcı kaydın sahibi: tam erişim.', sources: [] });
+    grants.push({ rank: 5, source: t('Kayıt sahibi') });
+    checks.push({ id: 'owner', title: t('Kayıt sahipliği'), status: 'ok', detail: t('Kullanıcı kaydın sahibi: tam erişim.'), sources: [] });
   } else if (owner?.kind === 'group' && inGroup(owner.Id)) {
-    grants.push({ rank: 5, source: `Kuyruk/grup üyeliği: ${owner.Name}` });
-    checks.push({ id: 'owner', title: 'Kayıt sahipliği', status: 'ok', detail: `Kayıt "${owner.Name}" ${owner.Type === 'Queue' ? 'kuyruğuna' : 'grubuna'} ait ve kullanıcı bu grubun üyesi.`, sources: [groupPath(owner.Id, d.groups)] });
+    grants.push({ rank: 5, source: t('Kuyruk/grup üyeliği: {name}', { name: owner.Name }) });
+    checks.push({ id: 'owner', title: t('Kayıt sahipliği'), status: 'ok', detail: (owner.Type === 'Queue' ? t('Kayıt "{name}" kuyruğuna ait ve kullanıcı bu grubun üyesi.', { name: owner.Name }) : t('Kayıt "{name}" grubuna ait ve kullanıcı bu grubun üyesi.', { name: owner.Name })), sources: [groupPath(owner.Id, d.groups)] });
   } else {
-    const who = owner ? `${owner.Name}${owner.kind === 'group' ? ` (${owner.Type === 'Queue' ? 'kuyruk' : 'grup'})` : ''}` : d.record.OwnerId;
-    checks.push({ id: 'owner', title: 'Kayıt sahipliği', status: 'no', detail: `Sahibi başka: ${who}.${owner?.kind === 'group' ? ' Kullanıcı bu grubun üyesi değil.' : ''}`, sources: [] });
+    const who = owner ? (owner.kind === 'group' ? (owner.Type === 'Queue' ? t('{name} (kuyruk)', { name: owner.Name }) : t('{name} (grup)', { name: owner.Name })) : owner.Name) : d.record.OwnerId;
+    checks.push({ id: 'owner', title: t('Kayıt sahipliği'), status: 'no', detail: (owner?.kind === 'group' ? t('Sahibi başka: {who}. Kullanıcı bu grubun üyesi değil.', { who }) : t('Sahibi başka: {who}.', { who })), sources: [] });
   }
 
   // 6. Role hierarchy
@@ -436,30 +441,33 @@ export function explainRecordAccess(d) {
   let hierRank = 0;
   if (userRole && ownerRole && isRoleAbove(userRole, ownerRole, rolesById)) {
     hierRank = 5;
-    hierSources.push(`Sahibin rolü "${roleName(ownerRole, rolesById)}", kullanıcının rolü "${roleName(userRole, rolesById)}" altında: ${roleChain(ownerRole, rolesById).map((r) => roleName(r, rolesById)).join(' → ')}`);
+    hierSources.push(t('Sahibin rolü "{owner}", kullanıcının rolü "{user}" altında: {chain}', { owner: roleName(ownerRole, rolesById), user: roleName(userRole, rolesById), chain: roleChain(ownerRole, rolesById).map((r) => roleName(r, rolesById)).join(' → ') }));
   }
   // Managers also inherit what was shared with users / role groups below them.
   for (const s of d.shares ?? []) {
-    const t = d.shareTargets?.get(id15(s.UserOrGroupId));
-    if (!t || !userRole) continue;
-    const below = t.kind === 'user' ? t.UserRoleId && isRoleAbove(userRole, t.UserRoleId, rolesById)
-      : /^(Role|RoleAndSubordinates|RoleAndSubordinatesInternal)$/.test(t.Type ?? '') && t.RelatedId && isRoleAbove(userRole, t.RelatedId, rolesById);
+    const tg = d.shareTargets?.get(id15(s.UserOrGroupId));
+    if (!tg || !userRole) continue;
+    const below = tg.kind === 'user' ? tg.UserRoleId && isRoleAbove(userRole, tg.UserRoleId, rolesById)
+      : /^(Role|RoleAndSubordinates|RoleAndSubordinatesInternal)$/.test(tg.Type ?? '') && tg.RelatedId && isRoleAbove(userRole, tg.RelatedId, rolesById);
     if (below && s.RowCause !== 'Owner' && levelRank(s.level) > 0) {
       hierRank = Math.max(hierRank, levelRank(s.level));
-      hierSources.push(`Astına yapılan paylaşım devralınır: ${t.Name ?? s.UserOrGroupId} (${rowCauseLabel(s.RowCause)}, ${s.level})`);
+      hierSources.push(t('Astına yapılan paylaşım devralınır: {name} ({cause}, {level})', { name: tg.Name ?? s.UserOrGroupId, cause: rowCauseLabel(s.RowCause), level: s.level }));
     }
   }
-  const hierNote = d.customObject ? ' Özel nesnelerde "Grant Access Using Hierarchies" ayarı API\'den okunamıyor; açık varsayıldı.' : '';
   if (hierRank) {
-    grants.push({ rank: hierRank, source: 'Rol hiyerarşisi' });
-    checks.push({ id: 'hierarchy', title: 'Rol hiyerarşisi', status: 'ok', detail: `Hiyerarşide üstte olduğu için erişir.${hierNote}`, sources: hierSources });
+    grants.push({ rank: hierRank, source: t('Rol hiyerarşisi') });
+    checks.push({
+      id: 'hierarchy', title: t('Rol hiyerarşisi'), status: 'ok',
+      detail: d.customObject ? t('Hiyerarşide üstte olduğu için erişir. Özel nesnelerde "Grant Access Using Hierarchies" ayarı API\'den okunamıyor; açık varsayıldı.') : t('Hiyerarşide üstte olduğu için erişir.'),
+      sources: hierSources,
+    });
   } else {
     checks.push({
-      id: 'hierarchy', title: 'Rol hiyerarşisi', status: controlled ? 'na' : 'no',
-      detail: !userRole ? 'Kullanıcının rolü yok; hiyerarşiden erişim alamaz.'
-        : owner?.kind === 'user' && !ownerRole ? 'Kayıt sahibinin rolü yok.'
-          : owner?.kind === 'group' ? 'Sahip bir kuyruk/grup; hiyerarşi sahip üzerinden işlemez.'
-            : !d.record?.OwnerId ? 'Sahip yok.' : 'Sahibin rolü kullanıcının rolünün altında değil.',
+      id: 'hierarchy', title: t('Rol hiyerarşisi'), status: controlled ? 'na' : 'no',
+      detail: !userRole ? t('Kullanıcının rolü yok; hiyerarşiden erişim alamaz.')
+        : owner?.kind === 'user' && !ownerRole ? t('Kayıt sahibinin rolü yok.')
+          : owner?.kind === 'group' ? t('Sahip bir kuyruk/grup; hiyerarşi sahip üzerinden işlemez.')
+            : !d.record?.OwnerId ? t('Sahip yok.') : t('Sahibin rolü kullanıcının rolünün altında değil.'),
       sources: [],
     });
   }
@@ -471,47 +479,49 @@ export function explainRecordAccess(d) {
     for (const s of d.shares) {
       const direct = id15(s.UserOrGroupId) === id15(user.Id);
       const viaGroup = !direct && inGroup(s.UserOrGroupId);
-      const t = d.shareTargets?.get(id15(s.UserOrGroupId));
-      const name = direct ? 'kullanıcının kendisi' : t?.Name ?? d.groups?.get(id15(s.UserOrGroupId))?.Name ?? s.UserOrGroupId;
+      const tg = d.shareTargets?.get(id15(s.UserOrGroupId));
+      const name = direct ? t('kullanıcının kendisi') : tg?.Name ?? d.groups?.get(id15(s.UserOrGroupId))?.Name ?? s.UserOrGroupId;
       const line = `${rowCauseLabel(s.RowCause)} · ${s.level} · ${direct ? name : viaGroup ? groupPath(s.UserOrGroupId, d.groups) : name}`;
       if (direct || viaGroup) {
         mine.push(line);
-        if (s.RowCause !== 'Owner' || !direct) grants.push({ rank: levelRank(s.level), source: `Paylaşım: ${rowCauseLabel(s.RowCause)}` });
+        if (s.RowCause !== 'Owner' || !direct) grants.push({ rank: levelRank(s.level), source: t('Paylaşım: {cause}', { cause: rowCauseLabel(s.RowCause) }) });
       } else others.push(line);
     }
     checks.push({
-      id: 'shares', title: 'Paylaşım kayıtları',
+      id: 'shares', title: t('Paylaşım kayıtları'),
       status: mine.length ? 'ok' : 'no',
-      detail: mine.length ? `${mine.length} paylaşım kullanıcıya veya üyesi olduğu gruba verilmiş.`
-        : d.shares.length ? `${d.shares.length} paylaşım satırından hiçbiri bu kullanıcıyı veya gruplarını kapsamıyor.` : 'Bu kayıtta paylaşım satırı yok (OWD herkese açıkken Salesforce sahip satırı da tutmaz).',
+      detail: mine.length ? t('{n} paylaşım kullanıcıya veya üyesi olduğu gruba verilmiş.', { n: mine.length })
+        : d.shares.length ? t('{n} paylaşım satırından hiçbiri bu kullanıcıyı veya gruplarını kapsamıyor.', { n: d.shares.length }) : t('Bu kayıtta paylaşım satırı yok (OWD herkese açıkken Salesforce sahip satırı da tutmaz).'),
       sources: mine,
       others,
     });
   } else {
-    checks.push({ id: 'shares', title: 'Paylaşım kayıtları', status: 'na', detail: d.shareNote ?? 'Bu nesnenin paylaşım tablosu yok.', sources: [] });
+    checks.push({ id: 'shares', title: t('Paylaşım kayıtları'), status: 'na', detail: d.shareNote ?? t('Bu nesnenin paylaşım tablosu yok.'), sources: [] });
   }
 
   // 8. Teams
   if (d.teams?.length) {
-    for (const t of d.teams) grants.push({ rank: levelRank(t.level), source: t.label });
-    checks.push({ id: 'teams', title: 'Ekip üyeliği', status: 'ok', detail: 'Kullanıcı kaydın ekibinde.', sources: d.teams.map((t) => `${t.label}${t.role ? ` (${t.role})` : ''} · ${t.level}`) });
+    for (const tm of d.teams) grants.push({ rank: levelRank(tm.level), source: t(tm.label) });
+    checks.push({ id: 'teams', title: t('Ekip üyeliği'), status: 'ok', detail: t('Kullanıcı kaydın ekibinde.'), sources: d.teams.map((tm) => `${t(tm.label)}${tm.role ? ` (${tm.role})` : ''} · ${tm.level}`) });
   }
 
   // 9. Parent
   if (d.parent) {
     const pa = d.parent.access;
     const pRank = pa ? levelRank(pa.MaxAccessLevel) : 0;
-    if (controlled && pRank > 0) grants.push({ rank: pRank, source: `Üst kayıt: ${d.parent.sobject}` });
+    if (controlled && pRank > 0) grants.push({ rank: pRank, source: t('Üst kayıt: {object}', { object: d.parent.sobject }) });
+    const pParams = { object: d.parent.sobject, name: d.parent.name ?? d.parent.id, field: d.parent.field, level: pa ? levelLabel(pa.MaxAccessLevel) : t('bilinmiyor') };
     checks.push({
-      id: 'parent', title: controlled ? 'Üst kayıt (Controlled by Parent)' : 'Üst kayıt (master-detail)',
+      id: 'parent', title: controlled ? t('Üst kayıt (Controlled by Parent)') : t('Üst kayıt (master-detail)'),
       status: controlled ? (pRank > 0 ? 'ok' : 'no') : 'info',
-      detail: `${d.parent.sobject} "${d.parent.name ?? d.parent.id}" (${d.parent.field}) — kullanıcının üst kayıttaki erişimi: ${pa ? LEVEL_LABEL[pa.MaxAccessLevel] ?? pa.MaxAccessLevel : 'bilinmiyor'}.`
-        + (controlled ? ' Bu kaydın erişimi üst kayıttan gelir.' : ''),
+      detail: controlled
+        ? t('{object} "{name}" ({field}) — kullanıcının üst kayıttaki erişimi: {level}. Bu kaydın erişimi üst kayıttan gelir.', pParams)
+        : t('{object} "{name}" ({field}) — kullanıcının üst kayıttaki erişimi: {level}.', pParams),
       sources: [],
       action: { sobject: d.parent.sobject, id: d.parent.id },
     });
   } else if (controlled) {
-    checks.push({ id: 'parent', title: 'Üst kayıt', status: 'warn', detail: 'Paylaşım üst kayda bağlı ama üst kayıt bulunamadı.', sources: [] });
+    checks.push({ id: 'parent', title: t('Üst kayıt'), status: 'warn', detail: t('Paylaşım üst kayda bağlı ama üst kayıt bulunamadı.'), sources: [] });
   }
 
   // Result
@@ -524,30 +534,32 @@ export function explainRecordAccess(d) {
   return { checks, computed, actual: d.access ?? null, verdict, crud: can };
 }
 
-const UNEXPLAINED_HINT = 'Olası nedenler: territory yönetimi, örtük paylaşım (ör. alt kayıtların sahibi olmak Account\'u okuma verir), Apex managed sharing\'in grup üzerinden gelmesi, "Grant access using hierarchies" açık public group\'lar, yönetici grupları, portal paylaşım setleri.';
-const UNEXPECTED_HINT = 'Olası nedenler: restriction rules, lisans kısıtı, muting permission set, özel nesnede "Grant Access Using Hierarchies" kapalı, pasif kullanıcı.';
+const UNEXPLAINED_HINT = tk('Olası nedenler: territory yönetimi, örtük paylaşım (ör. alt kayıtların sahibi olmak Account\'u okuma verir), Apex managed sharing\'in grup üzerinden gelmesi, "Grant access using hierarchies" açık public group\'lar, yönetici grupları, portal paylaşım setleri.');
+const UNEXPECTED_HINT = tk('Olası nedenler: restriction rules, lisans kısıtı, muting permission set, özel nesnede "Grant Access Using Hierarchies" kapalı, pasif kullanıcı.');
 
 /** Compares the computed explanation with UserRecordAccess. */
 export function compareWithActual(computed, access, { cap = 5 } = {}) {
-  if (!access) return { agree: null, tone: 'warn', message: 'UserRecordAccess okunamadı; yalnızca hesaplanan açıklama gösteriliyor.' };
+  if (!access) return { agree: null, tone: 'warn', message: t('UserRecordAccess okunamadı; yalnızca hesaplanan açıklama gösteriliyor.') };
   const read = Boolean(access.HasReadAccess);
   const edit = Boolean(access.HasEditAccess);
   if (read && !computed.read) {
-    return { agree: false, tone: 'warn', kind: 'unexplained', message: `Açıklanamayan erişim: Salesforce kullanıcının kaydı ${edit ? 'düzenleyebildiğini' : 'okuyabildiğini'} söylüyor ama burada bulunan kaynaklar bunu açıklamıyor. ${UNEXPLAINED_HINT}` };
+    return { agree: false, tone: 'warn', kind: 'unexplained', message: edit
+      ? t('Açıklanamayan erişim: Salesforce kullanıcının kaydı düzenleyebildiğini söylüyor ama burada bulunan kaynaklar bunu açıklamıyor. {hint}', { hint: t(UNEXPLAINED_HINT) })
+      : t('Açıklanamayan erişim: Salesforce kullanıcının kaydı okuyabildiğini söylüyor ama burada bulunan kaynaklar bunu açıklamıyor. {hint}', { hint: t(UNEXPLAINED_HINT) }) };
   }
   if (!read && computed.read) {
-    return { agree: false, tone: 'warn', kind: 'unexpected', message: `Beklenmeyen kısıt: hesaplanan kaynaklar ${LEVEL_LABEL[computed.level].toLowerCase()} erişimi veriyor ama Salesforce erişim yok diyor. ${UNEXPECTED_HINT}` };
+    return { agree: false, tone: 'warn', kind: 'unexpected', message: t('Beklenmeyen kısıt: hesaplanan kaynaklar {level} erişimi veriyor ama Salesforce erişim yok diyor. {hint}', { level: levelLabel(computed.level).toLocaleLowerCase(locale()), hint: t(UNEXPECTED_HINT) }) };
   }
   if (edit && !computed.edit) {
-    const why = cap < 2 ? '' : ` ${UNEXPLAINED_HINT}`;
-    return { agree: false, tone: 'warn', kind: 'unexplained', message: `Açıklanamayan düzenleme erişimi: kullanıcı kaydı düzenleyebiliyor ama burada yalnızca okuma bulundu.${why}` };
+    const base = t('Açıklanamayan düzenleme erişimi: kullanıcı kaydı düzenleyebiliyor ama burada yalnızca okuma bulundu.');
+    return { agree: false, tone: 'warn', kind: 'unexplained', message: cap < 2 ? base : `${base} ${t(UNEXPLAINED_HINT)}` };
   }
   if (!edit && computed.edit) {
-    return { agree: false, tone: 'warn', kind: 'unexpected', message: `Beklenmeyen kısıt: hesaplanan erişim düzenlemeye izin veriyor ama Salesforce yalnızca okumaya izin veriyor. ${UNEXPECTED_HINT}` };
+    return { agree: false, tone: 'warn', kind: 'unexpected', message: t('Beklenmeyen kısıt: hesaplanan erişim düzenlemeye izin veriyor ama Salesforce yalnızca okumaya izin veriyor. {hint}', { hint: t(UNEXPECTED_HINT) }) };
   }
   return {
     agree: true, tone: read ? 'ok' : 'neutral', kind: 'agree',
-    message: read ? `Açıklama Salesforce ile uyumlu: ${LEVEL_LABEL[access.MaxAccessLevel] ?? access.MaxAccessLevel}.` : 'Açıklama Salesforce ile uyumlu: kullanıcı kayda erişemiyor.',
+    message: read ? t('Açıklama Salesforce ile uyumlu: {level}.', { level: levelLabel(access.MaxAccessLevel) }) : t('Açıklama Salesforce ile uyumlu: kullanıcı kayda erişemiyor.'),
   };
 }
 
@@ -563,7 +575,9 @@ export const userFieldPermsQuery = (userId, sobject) => `SELECT Field, Permissio
 export const entityParticleQuery = (sobject) => `SELECT QualifiedApiName, Label, DataType, IsPermissionable, IsCompound FROM EntityParticle
   WHERE EntityDefinition.QualifiedApiName = ${lit(sobject)}`;
 
-export const ACCESS_LABEL = { edit: 'Düzenleme', read: 'Okuma', none: 'Yok', notPermissionable: 'FLS dışı' };
+export const ACCESS_LABEL = { edit: tk('Düzenleme'), read: tk('Okuma'), none: tk('Yok'), notPermissionable: tk('FLS dışı') };
+/** Translated field access label. */
+export const accessLabel = (a) => (ACCESS_LABEL[a] ? t(ACCESS_LABEL[a]) : a);
 const accessOf = (r) => (r?.PermissionsEdit ? 'edit' : r?.PermissionsRead ? 'read' : 'none');
 
 /**
@@ -591,7 +605,7 @@ export function fieldMatrix(permSets, fieldPerms, groupNames = new Map()) {
   const counts = { edit: 0, read: 0, none: 0 };
   rows.forEach((r) => counts[r.access]++);
   const kindOrder = { profile: 0, permset: 1, group: 2 };
-  rows.sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind] || a.name.localeCompare(b.name, 'tr'));
+  rows.sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind] || a.name.localeCompare(b.name, locale()));
   return { rows, counts };
 }
 
@@ -618,7 +632,7 @@ export function userFieldAccess(sobject, fields, permSets, fieldPerms, groupName
       field: f.QualifiedApiName, label: f.Label, type: f.DataType, access,
       sources: access === 'edit' ? sourcesOf(edit) : access === 'read' ? sourcesOf(read) : [],
       readOnlySources: access === 'edit' ? sourcesOf(read.filter((r) => !r.PermissionsEdit)) : [],
-      note: access === 'notPermissionable' ? 'FLS uygulanmaz (sistem / zorunlu alan)' : access === 'none' && mad ? 'Modify All Data alan yetkisi vermez' : '',
+      note: access === 'notPermissionable' ? t('FLS uygulanmaz (sistem / zorunlu alan)') : access === 'none' && mad ? t('Modify All Data alan yetkisi vermez') : '',
       sobject,
     };
   });
@@ -643,14 +657,14 @@ const safe = (p, fallback) => p.catch(() => fallback);
  */
 export async function loadRecordAccess(client, { userId, recordId }, onStep = () => {}) {
   const q = (soql) => client.query(soql);
-  onStep('Kullanıcı ve kayıt bulunuyor…');
+  onStep(t('Kullanıcı ve kayıt bulunuyor…'));
   const [[user], globals] = await Promise.all([
     q(`SELECT ${USER_FIELDS} FROM User WHERE Id = ${lit(userId)}`),
     client.describeGlobal(),
   ]);
-  if (!user) throw new Error('Kullanıcı bulunamadı.');
+  if (!user) throw new Error(t('Kullanıcı bulunamadı.'));
   const objInfo = globals.find((o) => o.keyPrefix === recordId.slice(0, 3));
-  if (!objInfo) throw new Error(`"${recordId.slice(0, 3)}" önekli nesne bulunamadı.`);
+  if (!objInfo) throw new Error(t('"{prefix}" önekli nesne bulunamadı.', { prefix: recordId.slice(0, 3) }));
   const sobject = objInfo.name;
   const describe = await client.describe(sobject);
   const fieldNames = new Set(describe.fields.map((f) => f.name));
@@ -659,7 +673,7 @@ export async function loadRecordAccess(client, { userId, recordId }, onStep = ()
   const stdParent = STANDARD_PARENTS[sobject] && fieldNames.has(STANDARD_PARENTS[sobject]) ? STANDARD_PARENTS[sobject] : null;
   const recFields = ['Id', nameField, fieldNames.has('OwnerId') ? 'OwnerId' : null, ...md.map((m) => m.field), stdParent].filter(Boolean);
 
-  onStep('Erişim ve yetkiler alınıyor…');
+  onStep(t('Erişim ve yetkiler alınıyor…'));
   const [[record], [access], permSets, objectPerms, [entityDef], [orgDefaults]] = await Promise.all([
     q(`SELECT ${[...new Set(recFields)].join(', ')} FROM ${sobject} WHERE Id = ${lit(recordId)}`),
     safe(q(`SELECT RecordId, HasReadAccess, HasEditAccess, HasDeleteAccess, HasTransferAccess, HasAllAccess, MaxAccessLevel FROM UserRecordAccess WHERE UserId = ${lit(userId)} AND RecordId = ${lit(recordId)}`), []),
@@ -668,7 +682,7 @@ export async function loadRecordAccess(client, { userId, recordId }, onStep = ()
     safe(q(`SELECT QualifiedApiName, InternalSharingModel, ExternalSharingModel FROM EntityDefinition WHERE QualifiedApiName = ${lit(sobject)}`), []),
     safe(q(ORG_DEFAULTS_QUERY), []),
   ]);
-  if (!record) throw new Error('Kayıt bulunamadı (silinmiş olabilir).');
+  if (!record) throw new Error(t('Kayıt bulunamadı (silinmiş olabilir).'));
   const groupIds = [...new Set(permSets.map((p) => p.PermissionSetGroupId).filter(Boolean))];
   const groupNames = new Map();
   for (const soql of inQueries('SELECT Id, MasterLabel, DeveloperName FROM PermissionSetGroup WHERE', 'Id', groupIds)) {
@@ -676,7 +690,7 @@ export async function loadRecordAccess(client, { userId, recordId }, onStep = ()
   }
   const owd = pickOwd(sobject, entityDef, orgDefaults);
 
-  onStep('Rol hiyerarşisi ve gruplar çözülüyor…');
+  onStep(t('Rol hiyerarşisi ve gruplar çözülüyor…'));
   const ownerId = record.OwnerId ?? null;
   const [roles, ownerRow] = await Promise.all([
     safe(q('SELECT Id, Name, ParentRoleId FROM UserRole LIMIT 5000'), []),
@@ -694,7 +708,7 @@ export async function loadRecordAccess(client, { userId, recordId }, onStep = ()
     fetchParents: async (ids) => (await mapLimit(inQueries(GROUP_MEMBER_HEAD, 'UserOrGroupId', ids), 6, (s) => q(s))).flat(),
   });
 
-  onStep('Paylaşım kayıtları alınıyor…');
+  onStep(t('Paylaşım kayıtları alınıyor…'));
   let shares = null;
   let shareNote = null;
   const shareTargets = new Map();
@@ -702,11 +716,11 @@ export async function loadRecordAccess(client, { userId, recordId }, onStep = ()
   if (globals.some((o) => o.name === shareObject)) {
     try {
       const fields = shareFields(sobject, await client.describe(shareObject));
-      if (!fields) shareNote = `${shareObject} alanları tanınmadı.`;
+      if (!fields) shareNote = t('{object} alanları tanınmadı.', { object: shareObject });
       else {
         const rows = await q(shareQuery(shareObject, fields, recordId));
         shares = rows.map((r) => ({ UserOrGroupId: r.UserOrGroupId, level: r[fields.accessField], RowCause: r.RowCause ?? null }));
-        if (rows.length >= 500) shareNote = 'İlk 500 paylaşım satırı incelendi.';
+        if (rows.length >= 500) shareNote = t('İlk 500 paylaşım satırı incelendi.');
         const uIds = shares.map((s) => s.UserOrGroupId).filter(isUserId);
         const gIds = shares.map((s) => s.UserOrGroupId).filter(isGroupId);
         const [us, gs] = await Promise.all([
@@ -717,13 +731,13 @@ export async function loadRecordAccess(client, { userId, recordId }, onStep = ()
         gs.flat().forEach((g) => shareTargets.set(id15(g.Id), { kind: 'group', ...g, Name: g.Name || (g.RelatedId ? roleName(g.RelatedId, rolesById) : groupLabel(g)) }));
       }
     } catch (err) {
-      shareNote = `${shareObject} okunamadı: ${err.message}`;
+      shareNote = t('{object} okunamadı: {error}', { object: shareObject, error: err.message });
     }
   } else {
-    shareNote = owd.internal?.parent ? 'Paylaşım üst kayıttan geldiği için bu nesnenin kendi paylaşım tablosu yok.' : `${shareObject} bulunamadı (nesne paylaşımı desteklemiyor ya da OWD herkese açık).`;
+    shareNote = owd.internal?.parent ? t('Paylaşım üst kayıttan geldiği için bu nesnenin kendi paylaşım tablosu yok.') : t('{object} bulunamadı (nesne paylaşımı desteklemiyor ya da OWD herkese açık).', { object: shareObject });
   }
 
-  onStep('Üst kayıt ve ekipler kontrol ediliyor…');
+  onStep(t('Üst kayıt ve ekipler kontrol ediliyor…'));
   let parent = null;
   const parentField = md[0]?.field ?? stdParent;
   const parentId = parentField ? record[parentField] : null;
@@ -749,9 +763,9 @@ export async function loadRecordAccess(client, { userId, recordId }, onStep = ()
 }
 
 const TEAMS = {
-  Account: { soql: (r, u) => `SELECT AccountAccessLevel, TeamMemberRole FROM AccountTeamMember WHERE AccountId = ${lit(r)} AND UserId = ${lit(u)}`, map: (t) => ({ label: 'Account ekibi', level: t.AccountAccessLevel, role: t.TeamMemberRole }) },
-  Opportunity: { soql: (r, u) => `SELECT OpportunityAccessLevel, TeamMemberRole FROM OpportunityTeamMember WHERE OpportunityId = ${lit(r)} AND UserId = ${lit(u)}`, map: (t) => ({ label: 'Opportunity ekibi', level: t.OpportunityAccessLevel, role: t.TeamMemberRole }) },
-  Case: { soql: (r, u) => `SELECT TeamRole.Name, TeamRole.AccessLevel FROM CaseTeamMember WHERE ParentId = ${lit(r)} AND MemberId = ${lit(u)}`, map: (t) => ({ label: 'Case ekibi', level: t.TeamRole?.AccessLevel ?? 'Read', role: t.TeamRole?.Name }) },
+  Account: { soql: (r, u) => `SELECT AccountAccessLevel, TeamMemberRole FROM AccountTeamMember WHERE AccountId = ${lit(r)} AND UserId = ${lit(u)}`, map: (t) => ({ label: tk('Account ekibi'), level: t.AccountAccessLevel, role: t.TeamMemberRole }) },
+  Opportunity: { soql: (r, u) => `SELECT OpportunityAccessLevel, TeamMemberRole FROM OpportunityTeamMember WHERE OpportunityId = ${lit(r)} AND UserId = ${lit(u)}`, map: (t) => ({ label: tk('Opportunity ekibi'), level: t.OpportunityAccessLevel, role: t.TeamMemberRole }) },
+  Case: { soql: (r, u) => `SELECT TeamRole.Name, TeamRole.AccessLevel FROM CaseTeamMember WHERE ParentId = ${lit(r)} AND MemberId = ${lit(u)}`, map: (t) => ({ label: tk('Case ekibi'), level: t.TeamRole?.AccessLevel ?? 'Read', role: t.TeamRole?.Name }) },
 };
 
 async function loadTeams(q, sobject, recordId, userId) {

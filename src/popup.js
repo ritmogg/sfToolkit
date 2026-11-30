@@ -1,17 +1,23 @@
 import { isSalesforceHost, extractFlowId, extractRecordId } from './lib/sfApi.js';
 import { h } from './ui/dom.js';
 import { icon } from './ui/icons.js';
+import { t, tk, getLang, translateDom, LANGUAGES } from './i18n/index.js';
+import { loadLang, saveLang } from './i18n/store.js';
+
+await loadLang();
+document.documentElement.lang = getLang();
+translateDom(document);
 
 const TOOLS = [
-  ['query', 'query', 'Veri Sorgula', 'SOQL ve Tooling sorguları'],
-  ['flows', 'flow', 'Flow\'lar', 'Versiyon farkları ve diyagram'],
-  ['formulas', 'fx', 'Formüller', 'Validation rule ve formül editörü'],
-  ['logs', 'bug', 'Debug Loglar', 'Canlı log izleme ve analiz'],
-  ['perms', 'shield', 'Yetki Karşılaştırma', 'Profil ve permission set\'ler'],
-  ['orgCompare', 'compare', 'Org Karşılaştırma', 'Sandbox ↔ prod farkları'],
-  ['users', 'user', 'Kullanıcılar', 'Gizli pencerede kullanıcı olarak giriş'],
-  ['limits', 'gauge', 'Org Limitleri', 'API ve depolama kullanımı'],
-  ['api', 'code', 'REST Explorer', 'API uç noktalarını gezin'],
+  ['query', 'query', tk('Veri Sorgula'), tk('SOQL ve Tooling sorguları')],
+  ['flows', 'flow', tk('Flow\'lar'), tk('Versiyon farkları ve diyagram')],
+  ['formulas', 'fx', tk('Formüller'), tk('Validation rule ve formül editörü')],
+  ['logs', 'bug', tk('Debug Loglar'), tk('Canlı log izleme ve analiz')],
+  ['perms', 'shield', tk('Yetki Karşılaştırma'), tk('Profil ve permission set\'ler')],
+  ['orgCompare', 'compare', tk('Org Karşılaştırma'), tk('Sandbox ↔ prod farkları')],
+  ['users', 'user', tk('Kullanıcılar'), tk('Gizli pencerede kullanıcı olarak giriş')],
+  ['limits', 'gauge', tk('Org Limitleri'), tk('API ve depolama kullanımı')],
+  ['api', 'code', tk('REST Explorer'), tk('API uç noktalarını gezin')],
 ];
 
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -34,12 +40,19 @@ const context = [];
 if (onSalesforce) {
   const flowId = extractFlowId(tab.url);
   const recordId = !flowId && extractRecordId(tab.url);
-  if (flowId) context.push(item('flow', 'Flow versiyonlarını karşılaştır', 'Açık flow', () => open('flowDiff', { id: flowId }), true));
-  if (recordId) context.push(item('record', 'Bu kaydın tüm alanları', recordId, () => open('record', { id: recordId }), true));
+  if (flowId) context.push(item('flow', t('Flow versiyonlarını karşılaştır'), t('Açık flow'), () => open('flowDiff', { id: flowId }), true));
+  if (recordId) context.push(item('record', t('Bu kaydın tüm alanları'), recordId, () => open('record', { id: recordId }), true));
 }
-if (context.length) document.getElementById('context').append(h('div', { class: 'title' }, 'Bu sayfa'), ...context);
+if (context.length) document.getElementById('context').append(h('div', { class: 'title' }, t('Bu sayfa')), ...context);
 
 document.getElementById('tools').append(
-  ...TOOLS.map(([route, iconName, label, sub]) => item(iconName, label, sub, () => open(route))),
-  item('home', 'Ana sayfa', 'Tüm araçlar ve org bilgisi', () => open('home')),
+  ...TOOLS.map(([route, iconName, label, sub]) => item(iconName, t(label), t(sub), () => open(route))),
+  item('home', t('Ana sayfa'), t('Tüm araçlar ve org bilgisi'), () => open('home')),
 );
+
+// UI language for the whole toolkit; reopening the popup shows it in the new language.
+document.getElementById('lang').append(h('select', {
+  'aria-label': 'Dil / Language',
+  title: 'Dil / Language',
+  onchange: (e) => saveLang(e.target.value).then(() => location.reload()),
+}, LANGUAGES.map((l) => h('option', { value: l.code, selected: l.code === getLang() }, l.label))));

@@ -3,6 +3,7 @@
 // imports this file (web_accessible_resources), so it may only import sfApi.js / panelData.js.
 import { API_VERSION, escapeSoql } from './sfApi.js';
 import { fold } from '../content/panelData.js';
+import { t, tk } from '../i18n/index.js';
 
 export const MAX_VALUE = 1000;
 export const MAX_NAME = 80;
@@ -78,22 +79,22 @@ export function snippets(name, ns = null) {
   const lwcNs = s.ns ?? 'c';
   return [
     { id: 'apex', label: 'Apex', text: `System.Label.${dot}` },
-    { id: 'apexShort', label: 'Apex (kısa)', text: `Label.${dot}` },
-    { id: 'vf', label: 'Visualforce / formül / flow', text: `{!$Label.${q}}` },
+    { id: 'apexShort', label: t('Apex (kısa)'), text: `Label.${dot}` },
+    { id: 'vf', label: t('Visualforce / formül / flow'), text: `{!$Label.${q}}` },
     { id: 'lwc', label: 'LWC', text: `import ${n} from '@salesforce/label/${lwcNs}.${n}';` },
     { id: 'aura', label: 'Aura', text: `$A.get("$Label.${lwcNs}.${n}")` },
-    { id: 'auraMarkup', label: 'Aura işaretleme', text: `{!$Label.${lwcNs}.${n}}` },
+    { id: 'auraMarkup', label: t('Aura işaretleme'), text: `{!$Label.${lwcNs}.${n}}` },
   ];
 }
 
 /** API name rules from the Tooling API error message. */
 export function nameError(name) {
-  if (!name) return 'API adı boş.';
-  if (name.length > MAX_NAME) return `API adı ${MAX_NAME} karakteri aşıyor.`;
-  if (!/^[A-Za-z]/.test(name)) return 'API adı harfle başlamalı.';
-  if (/[^A-Za-z0-9_]/.test(name)) return 'API adında yalnızca harf, rakam ve alt çizgi olabilir.';
-  if (/__/.test(name)) return 'API adında art arda iki alt çizgi olamaz.';
-  if (/_$/.test(name)) return 'API adı alt çizgiyle bitemez.';
+  if (!name) return t('API adı boş.');
+  if (name.length > MAX_NAME) return t('API adı {max} karakteri aşıyor.', { max: MAX_NAME });
+  if (!/^[A-Za-z]/.test(name)) return t('API adı harfle başlamalı.');
+  if (/[^A-Za-z0-9_]/.test(name)) return t('API adında yalnızca harf, rakam ve alt çizgi olabilir.');
+  if (/__/.test(name)) return t('API adında art arda iki alt çizgi olamaz.');
+  if (/_$/.test(name)) return t('API adı alt çizgiyle bitemez.');
   return '';
 }
 
@@ -119,9 +120,9 @@ export function placeholderMismatch(master, translation) {
 export const spacingIssue = (s) => {
   const v = String(s ?? '');
   const out = [];
-  if (/^\s/.test(v)) out.push('başta boşluk');
-  if (/\s$/.test(v)) out.push('sonda boşluk');
-  if (/\S {2,}\S/.test(v)) out.push('çift boşluk');
+  if (/^\s/.test(v)) out.push(t('başta boşluk'));
+  if (/\s$/.test(v)) out.push(t('sonda boşluk'));
+  if (/\S {2,}\S/.test(v)) out.push(t('çift boşluk'));
   return out;
 };
 
@@ -157,7 +158,7 @@ export function searchLabels(labels, query, byLabel = new Map()) {
  */
 export function orgLanguages({ translations = [], locs = [], extra = [], defaultLanguage = 'en_US' } = {}) {
   const set = new Set();
-  for (const t of translations) if (t.IsActive) set.add(t.Language);
+  for (const tr of translations) if (tr.IsActive) set.add(tr.Language);
   for (const l of locs) set.add(l.Language);
   for (const x of extra) if (x) set.add(x);
   set.delete(defaultLanguage);
@@ -248,13 +249,13 @@ export function duplicateGroups(labels) {
 }
 
 export const QUALITY_KINDS = {
-  duplicate: { label: 'Aynı değer', tone: 'warn' },
-  spaces: { label: 'Boşluk', tone: 'warn' },
-  length: { label: 'Uzunluk sınırına yakın', tone: 'warn' },
-  placeholder: { label: 'Yer tutucu uyumsuz', tone: 'danger' },
-  category: { label: 'Kategori yok', tone: '' },
-  protected: { label: 'Korumalı', tone: 'info' },
-  naming: { label: 'Ad kuralı', tone: '' },
+  duplicate: { label: tk('Aynı değer'), tone: 'warn' },
+  spaces: { label: tk('Boşluk'), tone: 'warn' },
+  length: { label: tk('Uzunluk sınırına yakın'), tone: 'warn' },
+  placeholder: { label: tk('Yer tutucu uyumsuz'), tone: 'danger' },
+  category: { label: tk('Kategori yok'), tone: '' },
+  protected: { label: tk('Korumalı'), tone: 'info' },
+  naming: { label: tk('Ad kuralı'), tone: '' },
 };
 
 /**
@@ -265,7 +266,7 @@ export function qualityIssues(labels, locs = [], { namingPattern = null } = {}) 
   const out = [];
   const push = (kind, label, message, lang = null) => out.push({ kind, label, name: qualifiedName(label), lang, message });
   for (const g of duplicateGroups(labels)) {
-    for (const l of g) push('duplicate', l, `${g.length} label aynı metni kullanıyor: ${g.filter((x) => x !== l).map(qualifiedName).join(', ')}`);
+    for (const l of g) push('duplicate', l, t('{n} label aynı metni kullanıyor: {names}', { n: g.length, names: g.filter((x) => x !== l).map(qualifiedName).join(', ') }));
   }
   let re = null;
   if (namingPattern) {
@@ -274,23 +275,23 @@ export function qualityIssues(labels, locs = [], { namingPattern = null } = {}) 
   const byId = new Map(labels.map((l) => [String(l.Id).slice(0, 15), l]));
   for (const l of labels) {
     const sp = spacingIssue(l.Value);
-    if (sp.length) push('spaces', l, `Değerde ${sp.join(', ')}`);
+    if (sp.length) push('spaces', l, t('Değerde {issues}', { issues: sp.join(', ') }));
     const len = String(l.Value ?? '').length;
-    if (len >= NEAR_LIMIT) push('length', l, `${len}/${MAX_VALUE} karakter`);
-    if (!String(l.Category ?? '').trim()) push('category', l, 'Kategori boş');
-    if (l.IsProtected && !isManaged(l)) push('protected', l, 'Korumalı: abone org\'larda paket dışından erişilemez');
-    if (re && !re.test(l.Name)) push('naming', l, `Ad kurala uymuyor (${re.source})`);
+    if (len >= NEAR_LIMIT) push('length', l, t('{len}/{max} karakter', { len, max: MAX_VALUE }));
+    if (!String(l.Category ?? '').trim()) push('category', l, t('Kategori boş'));
+    if (l.IsProtected && !isManaged(l)) push('protected', l, t('Korumalı: abone org\'larda paket dışından erişilemez'));
+    if (re && !re.test(l.Name)) push('naming', l, t('Ad kurala uymuyor ({pattern})', { pattern: re.source }));
   }
   for (const loc of locs) {
     const l = byId.get(String(loc.ExternalStringId).slice(0, 15));
     if (!l) continue;
     const mm = placeholderMismatch(l.Value, loc.Value);
     if (mm) {
-      push('placeholder', l, [mm.missing.length ? `eksik ${mm.missing.join(' ')}` : '', mm.extra.length ? `fazla ${mm.extra.join(' ')}` : ''].filter(Boolean).join(', '), loc.Language);
+      push('placeholder', l, [mm.missing.length ? t('eksik {list}', { list: mm.missing.join(' ') }) : '', mm.extra.length ? t('fazla {list}', { list: mm.extra.join(' ') }) : ''].filter(Boolean).join(', '), loc.Language);
     }
     const sp = spacingIssue(loc.Value);
-    if (sp.length) push('spaces', l, `Çeviride ${sp.join(', ')}`, loc.Language);
-    if (String(loc.Value ?? '').length >= NEAR_LIMIT) push('length', l, `Çeviri ${loc.Value.length}/${MAX_VALUE} karakter`, loc.Language);
+    if (sp.length) push('spaces', l, t('Çeviride {issues}', { issues: sp.join(', ') }), loc.Language);
+    if (String(loc.Value ?? '').length >= NEAR_LIMIT) push('length', l, t('Çeviri {len}/{max} karakter', { len: loc.Value.length, max: MAX_VALUE }), loc.Language);
   }
   return out;
 }
@@ -321,7 +322,7 @@ export function compareLabels(labelsA, labelsB, locsA = [], locsB = []) {
     const ta = new Map((la.get(String(a.Id).slice(0, 15)) ?? []).map((x) => [x.Language, x.Value ?? '']));
     const tb = new Map((lb.get(String(b.Id).slice(0, 15)) ?? []).map((x) => [x.Language, x.Value ?? '']));
     const langs = [...new Set([...ta.keys(), ...tb.keys()])].filter((lang) => (ta.get(lang) ?? '') !== (tb.get(lang) ?? '')).sort();
-    for (const lang of langs) diffs.push({ field: `Çeviri (${lang})`, lang, a: ta.get(lang) ?? '', b: tb.get(lang) ?? '' });
+    for (const lang of langs) diffs.push({ field: t('Çeviri ({lang})', { lang }), lang, a: ta.get(lang) ?? '', b: tb.get(lang) ?? '' });
     const valueDiff = diffs.some((d) => !d.lang);
     return { name, status: valueDiff ? 'value' : langs.length ? 'translation' : 'same', a, b, diffs, langs };
   });
@@ -332,12 +333,12 @@ export function compareLabels(labelsA, labelsB, locsA = [], locsB = []) {
 const headerKey = (s) => fold(s).replace(/[\s_\-().]/g, '');
 const COLUMN_ALIASES = {
   name: ['name', 'fullname', 'apiname', 'apiadi', 'ad', 'label', 'labelname', 'developername'],
-  value: ['value', 'deger', 'değer', 'text', 'metin', 'mastervalue'],
-  masterLabel: ['shortdescription', 'masterlabel', 'description', 'kisaaciklama', 'kısaaçıklama', 'aciklama', 'açıklama'],
+  value: ['value', 'deger', 'değer', 'text', 'metin', 'mastervalue'], // i18n-ignore (header aliases, data)
+  masterLabel: ['shortdescription', 'masterlabel', 'description', 'kisaaciklama', 'kısaaçıklama', 'aciklama', 'açıklama'], // i18n-ignore
   category: ['category', 'categories', 'kategori'],
   language: ['language', 'lang', 'dil'],
-  isProtected: ['isprotected', 'protected', 'korumali', 'korumalı'],
-  translation: ['translation', 'translatedvalue', 'ceviri', 'çeviri', 'translationvalue'],
+  isProtected: ['isprotected', 'protected', 'korumali', 'korumalı'], // i18n-ignore
+  translation: ['translation', 'translatedvalue', 'ceviri', 'çeviri', 'translationvalue'], // i18n-ignore
 };
 
 /** Column index per known field (−1 when absent). */
@@ -346,7 +347,7 @@ export function mapColumns(columns, fields = Object.keys(COLUMN_ALIASES)) {
   return Object.fromEntries(fields.map((f) => [f, keys.findIndex((k) => COLUMN_ALIASES[f].map(headerKey).includes(k))]));
 }
 
-const BOOL = { true: true, false: false, '1': true, '0': false, yes: true, no: false, evet: true, hayir: false, 'hayır': false, x: true, '': null };
+const BOOL = { true: true, false: false, '1': true, '0': false, yes: true, no: false, evet: true, hayir: false, 'hayır': false, x: true, '': null }; // i18n-ignore
 export function parseBool(raw) {
   const k = fold(String(raw ?? '').trim());
   return k in BOOL ? BOOL[k] : undefined;
@@ -368,8 +369,8 @@ export function resolveLanguage(raw, languageOptions) {
 export function buildLabelPlan(parsed, labels, { languageOptions = [], defaultLanguage = 'en_US' } = {}) {
   const col = mapColumns(parsed.columns);
   const errors = [];
-  if (col.name < 0) errors.push('"Name" (API adı) sütunu bulunamadı.');
-  if (col.value < 0 && col.masterLabel < 0 && col.category < 0 && col.isProtected < 0) errors.push('Değiştirilecek sütun yok (Value, ShortDescription, Category, IsProtected).');
+  if (col.name < 0) errors.push(t('"Name" (API adı) sütunu bulunamadı.'));
+  if (col.value < 0 && col.masterLabel < 0 && col.category < 0 && col.isProtected < 0) errors.push(t('Değiştirilecek sütun yok (Value, ShortDescription, Category, IsProtected).'));
   if (errors.length) return { rows: [], errors, columns: col };
   const byName = new Map(labels.map((l) => [qualifiedName(l).toLowerCase(), l]));
   const seen = new Set();
@@ -379,32 +380,32 @@ export function buildLabelPlan(parsed, labels, { languageOptions = [], defaultLa
     const base = { row, name, changes: [], message: '' };
     const fail = (message) => ({ ...base, action: 'error', message });
     const existing = byName.get(name.toLowerCase());
-    if (!name) return fail('API adı boş.');
-    if (seen.has(name.toLowerCase())) return fail('Bu API adı dosyada birden fazla kez geçiyor.');
+    if (!name) return fail(t('API adı boş.'));
+    if (seen.has(name.toLowerCase())) return fail(t('Bu API adı dosyada birden fazla kez geçiyor.'));
     seen.add(name.toLowerCase());
-    if (existing && isManaged(existing)) return fail('Yönetilen paket label\'ı; değiştirilemez.');
+    if (existing && isManaged(existing)) return fail(t('Yönetilen paket label\'ı; değiştirilemez.'));
     if (!existing) {
       const err = nameError(name);
-      if (err) return fail(/__/.test(name) ? `${err} (Paket label'ı bu org'da yok.)` : err);
+      if (err) return fail(/__/.test(name) ? t('{err} (Paket label\'ı bu org\'da yok.)', { err }) : err);
     }
     const value = get(r, 'value');
     const masterLabel = get(r, 'masterLabel').trim();
     const category = get(r, 'category').trim();
     const protRaw = get(r, 'isProtected');
     const prot = parseBool(protRaw);
-    if (prot === undefined) return fail(`IsProtected anlaşılmadı: "${protRaw}" (true/false).`);
-    if (value.length > MAX_VALUE) return fail(`Değer ${value.length} karakter; sınır ${MAX_VALUE}.`);
-    if (masterLabel.length > MAX_MASTER_LABEL) return fail(`Kısa açıklama ${masterLabel.length} karakter; sınır ${MAX_MASTER_LABEL}.`);
-    if (category.length > MAX_CATEGORY) return fail(`Kategori ${category.length} karakter; sınır ${MAX_CATEGORY}.`);
+    if (prot === undefined) return fail(t('IsProtected anlaşılmadı: "{raw}" (true/false).', { raw: protRaw }));
+    if (value.length > MAX_VALUE) return fail(t('Değer {len} karakter; sınır {max}.', { len: value.length, max: MAX_VALUE }));
+    if (masterLabel.length > MAX_MASTER_LABEL) return fail(t('Kısa açıklama {len} karakter; sınır {max}.', { len: masterLabel.length, max: MAX_MASTER_LABEL }));
+    if (category.length > MAX_CATEGORY) return fail(t('Kategori {len} karakter; sınır {max}.', { len: category.length, max: MAX_CATEGORY }));
     const langRaw = get(r, 'language');
     const lang = languageOptions.length ? resolveLanguage(langRaw, languageOptions) : (langRaw.trim() || null);
-    if (lang === undefined) return fail(`Geçersiz dil: "${langRaw}".`);
+    if (lang === undefined) return fail(t('Geçersiz dil: "{lang}".', { lang: langRaw }));
     if (!existing) {
-      if (!value.trim()) return fail('Değer boş.');
+      if (!value.trim()) return fail(t('Değer boş.'));
       const body = { Name: name, Value: value, MasterLabel: masterLabel || name.slice(0, MAX_MASTER_LABEL), Language: lang || defaultLanguage };
       if (category) body.Category = category;
       if (prot !== null) body.IsProtected = prot;
-      return { ...base, action: 'create', body, message: masterLabel ? '' : 'Kısa açıklama boş; API adı kullanılacak.' };
+      return { ...base, action: 'create', body, message: masterLabel ? '' : t('Kısa açıklama boş; API adı kullanılacak.') };
     }
     // Update: blank cells keep the current value; Language cannot change after creation.
     const body = {};
@@ -418,7 +419,7 @@ export function buildLabelPlan(parsed, labels, { languageOptions = [], defaultLa
     if (category) change('Category', category, existing.Category ?? '');
     if (prot !== null) change('IsProtected', prot, Boolean(existing.IsProtected));
     const notes = [];
-    if (lang && lang !== existing.Language) notes.push(`Dil değiştirilemez (${existing.Language}); yok sayıldı.`);
+    if (lang && lang !== existing.Language) notes.push(t('Dil değiştirilemez ({lang}); yok sayıldı.', { lang: existing.Language }));
     if (!Object.keys(body).length) return { ...base, id: existing.Id, action: 'same', message: notes.join(' ') };
     return { ...base, id: existing.Id, action: 'update', body, message: notes.join(' ') };
   });
@@ -433,9 +434,9 @@ export function buildTranslationPlan(parsed, labels, locs, { languageOptions = [
   const col = mapColumns(parsed.columns);
   const valueCol = col.translation >= 0 ? col.translation : col.value;
   const errors = [];
-  if (col.name < 0) errors.push('"Name" (label API adı) sütunu bulunamadı.');
-  if (col.language < 0) errors.push('"Language" sütunu bulunamadı.');
-  if (valueCol < 0) errors.push('"Translation" sütunu bulunamadı.');
+  if (col.name < 0) errors.push(t('"Name" (label API adı) sütunu bulunamadı.'));
+  if (col.language < 0) errors.push(t('"Language" sütunu bulunamadı.'));
+  if (valueCol < 0) errors.push(t('"Translation" sütunu bulunamadı.'));
   if (errors.length) return { rows: [], errors };
   const byName = new Map(labels.map((l) => [qualifiedName(l).toLowerCase(), l]));
   const byLabel = locsByLabel(locs);
@@ -446,20 +447,20 @@ export function buildTranslationPlan(parsed, labels, locs, { languageOptions = [
     const value = String(r[valueCol] ?? '');
     const base = { row, name, lang: langRaw, value, message: '' };
     const fail = (message) => ({ ...base, action: 'error', message });
-    if (!name) return fail('Label API adı boş.');
+    if (!name) return fail(t('Label API adı boş.'));
     const label = byName.get(name.toLowerCase());
-    if (!label) return fail('Bu org\'da böyle bir label yok.');
+    if (!label) return fail(t('Bu org\'da böyle bir label yok.'));
     const lang = languageOptions.length ? resolveLanguage(langRaw, languageOptions) : (langRaw || null);
-    if (!lang) return fail(langRaw ? `Geçersiz dil: "${langRaw}".` : 'Dil boş.');
+    if (!lang) return fail(langRaw ? t('Geçersiz dil: "{lang}".', { lang: langRaw }) : t('Dil boş.'));
     base.lang = lang;
-    if (lang === label.Language) return fail('Bu, label\'ın ana dili; çeviri değil.');
+    if (lang === label.Language) return fail(t('Bu, label\'ın ana dili; çeviri değil.'));
     const key = `${name.toLowerCase()}|${lang}`;
-    if (seen.has(key)) return fail('Bu label/dil dosyada birden fazla kez geçiyor.');
+    if (seen.has(key)) return fail(t('Bu label/dil dosyada birden fazla kez geçiyor.'));
     seen.add(key);
-    if (!value.trim()) return { ...base, action: 'skip', message: 'Çeviri boş; atlandı.' };
-    if (value.length > MAX_VALUE) return fail(`Çeviri ${value.length} karakter; sınır ${MAX_VALUE}.`);
+    if (!value.trim()) return { ...base, action: 'skip', message: t('Çeviri boş; atlandı.') };
+    if (value.length > MAX_VALUE) return fail(t('Çeviri {len} karakter; sınır {max}.', { len: value.length, max: MAX_VALUE }));
     const mm = placeholderMismatch(label.Value, value);
-    const warning = mm ? `Yer tutucular ana metinle uyuşmuyor (${[...mm.missing.map((p) => `eksik ${p}`), ...mm.extra.map((p) => `fazla ${p}`)].join(', ')}).` : '';
+    const warning = mm ? t('Yer tutucular ana metinle uyuşmuyor ({list}).', { list: [...mm.missing.map((p) => t('eksik {list}', { list: p })), ...mm.extra.map((p) => t('fazla {list}', { list: p }))].join(', ') }) : '';
     const existing = (byLabel.get(String(label.Id).slice(0, 15)) ?? []).find((x) => x.Language === lang);
     if (existing && existing.Value === value) return { ...base, action: 'same', id: existing.Id, old: existing.Value, warning };
     if (existing) return { ...base, action: 'update', id: existing.Id, old: existing.Value, body: { Value: value }, warning };

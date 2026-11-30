@@ -6,42 +6,43 @@
 // app's SalesforceClient and with the panel's background bridge:
 //   { query(soql) -> records, tooling?(soql) -> records, toolingRecord?(sobject, id) -> record }
 import { escapeSoql, mapLimit } from './sfApi.js';
+import { t, tk, locale } from '../i18n/index.js';
 
 export const EVENTS = ['insert', 'update', 'delete', 'undelete'];
-export const EVENT_LABELS = { insert: 'Oluşturma', update: 'Güncelleme', delete: 'Silme', undelete: 'Geri yükleme' };
+export const EVENT_LABELS = { insert: tk('Oluşturma'), update: tk('Güncelleme'), delete: tk('Silme'), undelete: tk('Geri yükleme') };
 
 // Steps in execution order. `objects` limits a step to the objects it exists for.
 export const STEPS = [
-  { id: 'load', system: true, events: ['insert', 'update'], title: 'Kayıt yüklenir, yeni değerler atanır',
-    note: 'UI\'dan kaydedilirse sistem doğrulaması da çalışır: sayfa düzeni zorunlu alanları, alan biçimleri ve uzunlukları.' },
-  { id: 'beforeDeleteFlow', events: ['delete'], title: 'Silmeden önce çalışan flow\'lar', note: 'Record-triggered, "kayıt silinmeden önce".' },
-  { id: 'beforeSaveFlow', events: ['insert', 'update'], title: 'Kaydetmeden önce çalışan flow\'lar (before-save)', note: 'Hızlı alan güncellemeleri. Trigger Order sırasıyla.' },
-  { id: 'beforeTrigger', events: ['insert', 'update', 'delete'], title: 'Before trigger\'lar', note: 'Aynı olaydaki trigger\'ların sırası garanti edilmez.' },
-  { id: 'validation', events: ['insert', 'update'], title: 'Sistem doğrulaması + custom validation rule\'lar',
-    note: 'Zorunlu alanlar ve alan biçimleri tekrar kontrol edilir, ardından validation rule\'lar çalışır.' },
-  { id: 'duplicate', events: ['insert', 'update'], title: 'Duplicate rule\'lar', note: 'Engelleme ayarlı kural eşleşirse kayıt kaydedilmez.' },
-  { id: 'save', system: true, events: EVENTS, title: 'Kayıt veritabanına yazılır (henüz commit yok)' },
-  { id: 'afterTrigger', events: EVENTS, title: 'After trigger\'lar', note: 'Aynı olaydaki trigger\'ların sırası garanti edilmez.' },
-  { id: 'assignment', events: ['insert', 'update'], objects: ['Case', 'Lead'], title: 'Atama kuralları (assignment rules)',
-    note: 'Güncellemede yalnızca "aktif atama kuralını kullan" seçilirse çalışır.' },
-  { id: 'autoResponse', events: ['insert'], objects: ['Case', 'Lead'], title: 'Otomatik yanıt kuralları (auto-response rules)' },
-  { id: 'workflow', events: ['insert', 'update'], title: 'Workflow rule\'lar',
-    note: 'Alan güncellemesi yaparsa before/after update trigger\'lar bir kez daha çalışır (validation ve duplicate rule tekrar çalışmaz).' },
-  { id: 'escalation', events: ['insert', 'update'], objects: ['Case'], title: 'Eskalasyon kuralları (escalation rules)' },
-  { id: 'process', events: ['insert', 'update'], title: 'Process Builder süreçleri', note: 'Süreçler ve onların başlattığı flow\'lar; aralarındaki sıra garanti edilmez.' },
-  { id: 'afterSaveFlow', events: ['insert', 'update'], title: 'Kaydettikten sonra çalışan flow\'lar (after-save)', note: 'Trigger Order sırasıyla.' },
-  { id: 'entitlement', system: true, events: ['insert', 'update'], objects: ['Case', 'WorkOrder'], title: 'Entitlement kuralları' },
-  { id: 'rollup', system: true, events: EVENTS, title: 'Roll-up summary hesaplanır',
-    note: 'Nesne master-detail ilişkinin alt nesnesiyse üst (ve üstün üstü) kayıt da bu kaydetme sürecinden geçer.' },
-  { id: 'sharing', system: true, events: ['insert', 'update'], title: 'Kriter tabanlı paylaşım yeniden hesaplanır' },
-  { id: 'commit', system: true, events: EVENTS, title: 'Commit' },
-  { id: 'async', events: EVENTS, title: 'Commit sonrası (async)',
-    note: 'E-posta gönderimi, async Apex (future, queueable), flow\'ların async ve zamanlanmış path\'leri.' },
+  { id: 'load', system: true, events: ['insert', 'update'], title: tk('Kayıt yüklenir, yeni değerler atanır'),
+    note: tk('UI\'dan kaydedilirse sistem doğrulaması da çalışır: sayfa düzeni zorunlu alanları, alan biçimleri ve uzunlukları.') },
+  { id: 'beforeDeleteFlow', events: ['delete'], title: tk('Silmeden önce çalışan flow\'lar'), note: tk('Record-triggered, "kayıt silinmeden önce".') },
+  { id: 'beforeSaveFlow', events: ['insert', 'update'], title: tk('Kaydetmeden önce çalışan flow\'lar (before-save)'), note: tk('Hızlı alan güncellemeleri. Trigger Order sırasıyla.') },
+  { id: 'beforeTrigger', events: ['insert', 'update', 'delete'], title: tk('Before trigger\'lar'), note: tk('Aynı olaydaki trigger\'ların sırası garanti edilmez.') },
+  { id: 'validation', events: ['insert', 'update'], title: tk('Sistem doğrulaması + custom validation rule\'lar'),
+    note: tk('Zorunlu alanlar ve alan biçimleri tekrar kontrol edilir, ardından validation rule\'lar çalışır.') },
+  { id: 'duplicate', events: ['insert', 'update'], title: tk('Duplicate rule\'lar'), note: tk('Engelleme ayarlı kural eşleşirse kayıt kaydedilmez.') },
+  { id: 'save', system: true, events: EVENTS, title: tk('Kayıt veritabanına yazılır (henüz commit yok)') },
+  { id: 'afterTrigger', events: EVENTS, title: tk('After trigger\'lar'), note: tk('Aynı olaydaki trigger\'ların sırası garanti edilmez.') },
+  { id: 'assignment', events: ['insert', 'update'], objects: ['Case', 'Lead'], title: tk('Atama kuralları (assignment rules)'),
+    note: tk('Güncellemede yalnızca "aktif atama kuralını kullan" seçilirse çalışır.') },
+  { id: 'autoResponse', events: ['insert'], objects: ['Case', 'Lead'], title: tk('Otomatik yanıt kuralları (auto-response rules)') },
+  { id: 'workflow', events: ['insert', 'update'], title: tk('Workflow rule\'lar'),
+    note: tk('Alan güncellemesi yaparsa before/after update trigger\'lar bir kez daha çalışır (validation ve duplicate rule tekrar çalışmaz).') },
+  { id: 'escalation', events: ['insert', 'update'], objects: ['Case'], title: tk('Eskalasyon kuralları (escalation rules)') },
+  { id: 'process', events: ['insert', 'update'], title: tk('Process Builder süreçleri'), note: tk('Süreçler ve onların başlattığı flow\'lar; aralarındaki sıra garanti edilmez.') },
+  { id: 'afterSaveFlow', events: ['insert', 'update'], title: tk('Kaydettikten sonra çalışan flow\'lar (after-save)'), note: tk('Trigger Order sırasıyla.') },
+  { id: 'entitlement', system: true, events: ['insert', 'update'], objects: ['Case', 'WorkOrder'], title: tk('Entitlement kuralları') },
+  { id: 'rollup', system: true, events: EVENTS, title: tk('Roll-up summary hesaplanır'),
+    note: tk('Nesne master-detail ilişkinin alt nesnesiyse üst (ve üstün üstü) kayıt da bu kaydetme sürecinden geçer.') },
+  { id: 'sharing', system: true, events: ['insert', 'update'], title: tk('Kriter tabanlı paylaşım yeniden hesaplanır') },
+  { id: 'commit', system: true, events: EVENTS, title: tk('Commit') },
+  { id: 'async', events: EVENTS, title: tk('Commit sonrası (async)'),
+    note: tk('E-posta gönderimi, async Apex (future, queueable), flow\'ların async ve zamanlanmış path\'leri.') },
 ];
 
 export const TYPE_LABELS = {
   trigger: 'Apex Trigger', flow: 'Flow', validation: 'Validation Rule', duplicate: 'Duplicate Rule', workflow: 'Workflow Rule',
-  assignment: 'Atama Kuralı', autoResponse: 'Otomatik Yanıt', escalation: 'Eskalasyon', process: 'Process Builder', path: 'Flow path',
+  assignment: tk('Atama Kuralı'), autoResponse: tk('Otomatik Yanıt'), escalation: tk('Eskalasyon'), process: 'Process Builder', path: 'Flow path',
 };
 
 // --- Links ------------------------------------------------------------------
@@ -103,9 +104,9 @@ export function normalizeFlows(records, metaById = {}) {
     const scheduled = (start.scheduledPaths ?? []).map((p) => ({
       label: p.label ?? p.name ?? '',
       async: p.pathType === 'AsyncAfterCommit',
-      when: p.pathType === 'AsyncAfterCommit' ? 'Commit sonrası hemen' : scheduleText(p),
+      when: p.pathType === 'AsyncAfterCommit' ? t('Commit sonrası hemen') : scheduleText(p),
     }));
-    if (f.HasAsyncAfterCommitPath && !scheduled.some((p) => p.async)) scheduled.unshift({ label: 'Async path', async: true, when: 'Commit sonrası hemen' });
+    if (f.HasAsyncAfterCommitPath && !scheduled.some((p) => p.async)) scheduled.unshift({ label: 'Async path', async: true, when: t('Commit sonrası hemen') });
     return {
       type: 'flow', id: f.DurableId ?? f.Id, name: f.Label ?? f.ApiName, apiName: f.ApiName, active: Boolean(f.IsActive),
       managed: Boolean(f.NamespacePrefix), step: FLOW_STEP[f.TriggerType], events: FLOW_EVENTS[f.RecordTriggerType] ?? [],
@@ -114,7 +115,7 @@ export function normalizeFlows(records, metaById = {}) {
       onlyWhenChanged: start.doesRequireRecordChangedToMeetCriteria === true,
       links: [
         versionId ? { label: 'Flow Builder', setup: flowBuilderPath(versionId) } : null,
-        { label: 'Flow\'lar', route: 'flows', params: { q: f.ApiName } },
+        { label: t('Flow\'lar'), route: 'flows', params: { q: f.ApiName } },
       ].filter(Boolean),
     };
   });
@@ -122,18 +123,20 @@ export function normalizeFlows(records, metaById = {}) {
 
 function scheduleText(p) {
   const n = Number(p.offsetNumber ?? 0);
-  const unit = { Minutes: 'dakika', Hours: 'saat', Days: 'gün', Months: 'ay' }[p.offsetUnit] ?? p.offsetUnit ?? '';
-  const src = p.timeSource === 'RecordField' ? (p.recordField ?? 'alan') : 'tetiklenme';
-  if (!n) return `${src} zamanında`;
-  return `${src} ${n < 0 ? `${-n} ${unit} öncesi` : `${n} ${unit} sonrası`}`;
+  const unit = { Minutes: t('dakika'), Hours: t('saat'), Days: t('gün'), Months: t('ay') }[p.offsetUnit] ?? p.offsetUnit ?? '';
+  const src = p.timeSource === 'RecordField' ? (p.recordField ?? t('alan')) : t('tetiklenme');
+  if (!n) return t('{src} zamanında', { src });
+  return n < 0 ? t('{src} {n} {unit} öncesi', { src, n: -n, unit }) : t('{src} {n} {unit} sonrası', { src, n, unit });
 }
 
 const OPS = {
   EqualTo: '=', NotEqualTo: '≠', GreaterThan: '>', LessThan: '<', GreaterThanOrEqualTo: '≥', LessThanOrEqualTo: '≤',
-  StartsWith: 'ile başlar', EndsWith: 'ile biter', Contains: 'içerir', IsNull: 'boş mu', IsChanged: 'değişti mi', WasSet: 'atandı mı', WasSelected: 'seçildi mi',
+  StartsWith: tk('ile başlar'), EndsWith: tk('ile biter'), Contains: tk('içerir'), IsNull: tk('boş mu'), IsChanged: tk('değişti mi'), WasSet: tk('atandı mı'), WasSelected: tk('seçildi mi'),
   equals: '=', notEqual: '≠', greaterThan: '>', lessThan: '<', greaterOrEqual: '≥', lessOrEqual: '≤',
-  contains: 'içerir', notContain: 'içermez', startsWith: 'ile başlar', includes: 'içerir', excludes: 'içermez', within: 'içinde',
+  contains: tk('içerir'), notContain: tk('içermez'), startsWith: tk('ile başlar'), includes: tk('içerir'), excludes: tk('içermez'), within: tk('içinde'),
 };
+
+const opText = (op) => (OPS[op] ? t(OPS[op]) : op);
 
 function flowValue(v) {
   if (!v) return '';
@@ -149,31 +152,33 @@ function flowValue(v) {
 /** Readable entry criteria of a record-triggered flow's start element ('' when none). */
 export function flowCriteria(start = {}) {
   if (start.filterFormula) return start.filterFormula;
-  const parts = (start.filters ?? []).map((f) => `${f.field} ${OPS[f.operator] ?? f.operator} ${flowValue(f.value)}`.trim());
+  const parts = (start.filters ?? []).map((f) => `${f.field} ${opText(f.operator)} ${flowValue(f.value)}`.trim());
   return joinCriteria(parts, start.filterLogic);
 }
 
 function joinCriteria(parts, logic) {
   if (!parts.length) return '';
   const l = String(logic ?? 'and').trim();
-  if (/^and$/i.test(l)) return parts.join(' VE ');
-  if (/^or$/i.test(l)) return parts.join(' VEYA ');
-  return l.replace(/\d+/g, (n) => (parts[n - 1] ? `(${parts[n - 1]})` : n)).replace(/\bAND\b/gi, 'VE').replace(/\bOR\b/gi, 'VEYA');
+  const and = t('VE');
+  const or = t('VEYA');
+  if (/^and$/i.test(l)) return parts.join(` ${and} `);
+  if (/^or$/i.test(l)) return parts.join(` ${or} `);
+  return l.replace(/\d+/g, (n) => (parts[n - 1] ? `(${parts[n - 1]})` : n)).replace(/\bAND\b/gi, and).replace(/\bOR\b/gi, or);
 }
 
 const WF_EVENTS = { onCreateOnly: ['insert'], onCreateOrTriggeringUpdate: ['insert', 'update'], onAllChanges: ['insert', 'update'] };
-const WF_LABELS = { onCreateOnly: 'Yalnızca oluşturulunca', onCreateOrTriggeringUpdate: 'Oluşturulunca ve kriter yeni sağlanınca', onAllChanges: 'Her oluşturma ve düzenlemede' };
+const WF_LABELS = { onCreateOnly: tk('Yalnızca oluşturulunca'), onCreateOrTriggeringUpdate: tk('Oluşturulunca ve kriter yeni sağlanınca'), onAllChanges: tk('Her oluşturma ve düzenlemede') };
 
 /** Workflow rules (Tooling) with optional Metadata (active, trigger type, criteria) by id. */
 export function normalizeWorkflow(records, metaById = {}) {
   return records.map((r) => {
     const m = metaById[r.Id];
-    const criteria = m ? (m.formula ?? joinCriteria((m.criteriaItems ?? []).map((c) => `${c.field} ${OPS[c.operation] ?? c.operation} ${c.value ?? c.valueField ?? ''}`.trim()), m.booleanFilter)) : null;
+    const criteria = m ? (m.formula ?? joinCriteria((m.criteriaItems ?? []).map((c) => `${c.field} ${opText(c.operation)} ${c.value ?? c.valueField ?? ''}`.trim()), m.booleanFilter)) : null;
     return {
       type: 'workflow', id: r.Id, name: r.Name, managed: Boolean(r.NamespacePrefix),
       active: m ? m.active === true : null, // null: unknown (metadata not loaded)
       events: m ? (WF_EVENTS[m.triggerType] ?? ['insert', 'update']) : ['insert', 'update'],
-      detail: m ? WF_LABELS[m.triggerType] ?? m.triggerType : null,
+      detail: m ? (WF_LABELS[m.triggerType] ? t(WF_LABELS[m.triggerType]) : m.triggerType) : null,
       onlyWhenChanged: m?.triggerType === 'onCreateOrTriggeringUpdate',
       criteria,
       links: [{ label: 'Setup', setup: setupPage('WorkflowRules', r.Id) }],
@@ -193,10 +198,10 @@ export function normalizeProcesses(records, metaById, sobject) {
       type: 'process', id: f.DurableId ?? f.Id, name: f.Label ?? f.ApiName, apiName: f.ApiName, active: Boolean(f.IsActive),
       managed: Boolean(f.NamespacePrefix),
       events: pmv.TriggerType === 'onCreateOnly' ? ['insert'] : ['insert', 'update'],
-      detail: pmv.TriggerType === 'onCreateOnly' ? 'Yalnızca oluşturulunca' : 'Oluşturma ve düzenlemede',
+      detail: pmv.TriggerType === 'onCreateOnly' ? t('Yalnızca oluşturulunca') : t('Oluşturma ve düzenlemede'),
       links: [
         { label: 'Setup', setup: '/lightning/setup/ProcessAutomation/home' },
-        { label: 'Flow\'lar', route: 'flows', params: { q: f.ApiName } },
+        { label: t('Flow\'lar'), route: 'flows', params: { q: f.ApiName } },
       ],
     });
   }
@@ -206,8 +211,8 @@ export function normalizeProcesses(records, metaById, sobject) {
 export function normalizeValidation(records, sobject) {
   return records.map((r) => ({
     type: 'validation', id: r.Id, name: r.ValidationName, active: Boolean(r.Active), managed: Boolean(r.NamespacePrefix),
-    detail: r.ErrorMessage ? `Hata: ${r.ErrorMessage}` : null,
-    links: [{ label: 'Formüller', route: 'formulas', params: { obj: sobject, item: `rule:${r.Id}` } }],
+    detail: r.ErrorMessage ? t('Hata: {message}', { message: r.ErrorMessage }) : null,
+    links: [{ label: t('Formüller'), route: 'formulas', params: { obj: sobject, item: `rule:${r.Id}` } }],
   }));
 }
 
@@ -231,7 +236,7 @@ export function normalizeRules(kind, records, sobject) {
 }
 
 // Turkish-safe case folding (same as panelData.fold, kept local so this file has no content/ imports).
-const fold = (s) => String(s ?? '').toLocaleLowerCase('tr').replace(/ı/g, 'i');
+const fold = (s) => String(s ?? '').toLocaleLowerCase('tr').replace(/ı/g, 'i'); // i18n-ignore
 
 // --- Ordering ---------------------------------------------------------------
 
@@ -244,7 +249,7 @@ export function compareFlowOrder(a, b) {
   return band(a.order) - band(b.order) || (a.order ?? 0) - (b.order ?? 0) || String(a.apiName ?? a.name).localeCompare(String(b.apiName ?? b.name), 'en');
 }
 
-const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'tr');
+const byName = (a, b) => String(a.name).localeCompare(String(b.name), locale());
 
 /**
  * Builds the ordered plan for one event.
@@ -288,7 +293,7 @@ export function buildPlan(sobject, event, sources = {}, { showInactive = false, 
         break;
       }
       case 'escalation':
-        res.items = [{ type: 'escalation', name: 'Eskalasyon kuralları', active: null, detail: 'API ile sorgulanamıyor; Setup\'tan kontrol edin.',
+        res.items = [{ type: 'escalation', name: t('Eskalasyon kuralları'), active: null, detail: t('API ile sorgulanamıyor; Setup\'tan kontrol edin.'),
           links: [{ label: 'Setup', setup: '/lightning/setup/CaseEscalation/home' }] }];
         break;
       case 'async':
@@ -303,7 +308,7 @@ export function buildPlan(sobject, event, sources = {}, { showInactive = false, 
       default:
         break;
     }
-    steps.push({ id: step.id, title: step.title, note: step.note ?? '', system: Boolean(step.system), items: res.items, hidden: res.hidden, unavailable });
+    steps.push({ id: step.id, title: t(step.title), note: step.note ? t(step.note) : '', system: Boolean(step.system), items: res.items, hidden: res.hidden, unavailable });
   }
   return { steps };
 }
@@ -322,9 +327,9 @@ const FLOW_FIELDS = 'Id, DurableId, ApiName, Label, ProcessType, TriggerType, Re
 const META_LIMIT = 60;
 
 export const SOURCE_LABELS = {
-  triggers: 'Apex trigger\'lar', flows: 'Record-triggered flow\'lar', validation: 'Validation rule\'lar', duplicate: 'Duplicate rule\'lar',
-  workflow: 'Workflow rule\'lar', process: 'Process Builder', assignment: 'Atama kuralları', autoResponse: 'Otomatik yanıt kuralları',
-  flowMeta: 'Flow giriş kriterleri', workflowMeta: 'Workflow rule ayrıntıları',
+  triggers: tk('Apex trigger\'lar'), flows: tk('Record-triggered flow\'lar'), validation: tk('Validation rule\'lar'), duplicate: tk('Duplicate rule\'lar'),
+  workflow: tk('Workflow rule\'lar'), process: 'Process Builder', assignment: tk('Atama kuralları'), autoResponse: tk('Otomatik yanıt kuralları'),
+  flowMeta: tk('Flow giriş kriterleri'), workflowMeta: tk('Workflow rule ayrıntıları'),
 };
 
 /**
@@ -337,7 +342,7 @@ export async function loadAutomation(runner, sobject, { onProgress } = {}) {
   const sources = {};
   const tooling = typeof runner.tooling === 'function';
   const withMeta = typeof runner.toolingRecord === 'function';
-  const toolingOnly = (key) => warnings.push({ source: key, toolingOnly: true, message: 'Panelde okunamaz; tam ekran uygulamada (Tooling API) görülebilir.' });
+  const toolingOnly = (key) => warnings.push({ source: key, toolingOnly: true, message: t('Panelde okunamaz; tam ekran uygulamada (Tooling API) görülebilir.') });
   const guard = async (key, fn) => {
     try {
       const value = await fn();
@@ -379,7 +384,7 @@ export async function loadAutomation(runner, sobject, { onProgress } = {}) {
       let meta = {};
       if (withMeta) {
         meta = await metaOf('Flow', rows, flowVersion);
-        if (rows.some(flowVersion) && !Object.keys(meta).length) warnings.push({ source: 'flowMeta', message: 'Giriş kriterleri alınamadı.' });
+        if (rows.some(flowVersion) && !Object.keys(meta).length) warnings.push({ source: 'flowMeta', message: t('Giriş kriterleri alınamadı.') });
       }
       return normalizeFlows(rows, meta);
     }),
@@ -400,7 +405,7 @@ export async function loadAutomation(runner, sobject, { onProgress } = {}) {
       ? guard('workflow', async () => {
         const rows = await runner.tooling(`SELECT Id, Name, TableEnumOrId, NamespacePrefix FROM WorkflowRule WHERE TableEnumOrId IN (${names})`);
         const meta = await metaOf('WorkflowRule', rows, (r) => r.Id);
-        if (rows.length && !Object.keys(meta).length) warnings.push({ source: 'workflowMeta', message: 'Aktif/pasif durumu alınamadı.' });
+        if (rows.length && !Object.keys(meta).length) warnings.push({ source: 'workflowMeta', message: t('Aktif/pasif durumu alınamadı.') });
         return normalizeWorkflow(rows, meta);
       })
       : toolingOnly('workflow'),
@@ -409,10 +414,10 @@ export async function loadAutomation(runner, sobject, { onProgress } = {}) {
       const rows = await runner.query(`SELECT ${FLOW_FIELDS} FROM FlowDefinitionView WHERE ProcessType = 'Workflow'`);
       if (!rows.length) return [];
       if (!withMeta) {
-        warnings.push({ source: 'process', toolingOnly: true, message: `Org'da ${rows.length} süreç var; hangi nesnede çalıştıkları yalnızca tam ekran uygulamada belirlenebilir.` });
+        warnings.push({ source: 'process', toolingOnly: true, message: t('Org\'da {n} süreç var; hangi nesnede çalıştıkları yalnızca tam ekran uygulamada belirlenebilir.', { n: rows.length }) });
         return undefined;
       }
-      if (rows.length > META_LIMIT) warnings.push({ source: 'process', message: `İlk ${META_LIMIT} süreç incelendi (toplam ${rows.length}).` });
+      if (rows.length > META_LIMIT) warnings.push({ source: 'process', message: t('İlk {limit} süreç incelendi (toplam {n}).', { limit: META_LIMIT, n: rows.length }) });
       return normalizeProcesses(rows, await metaOf('Flow', rows, flowVersion), sobject);
     }),
   ].filter(Boolean));

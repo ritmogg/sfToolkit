@@ -6,6 +6,8 @@
 import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import * as cs from './changeSetData.js';
+import { t, tk, locale } from '../i18n/index.js';
+import { loadLang } from '../i18n/store.js';
 
 const STORE_TARGET = 'sf-toolkit:csTarget';
 // Last date range / modifier, shared by the change set pages so the add page opens with the same range.
@@ -26,7 +28,7 @@ async function chromeSend(msg) {
   try {
     res = await chrome.runtime.sendMessage(msg);
   } catch {
-    throw new Error('Eklenti güncellendi; sayfayı yenileyin.');
+    throw new Error(t('Eklenti güncellendi; sayfayı yenileyin.'));
   }
   if (res?.error) throw new Error(res.error);
   return res?.result;
@@ -58,15 +60,15 @@ tr.sftk-flash td { animation: sftk-flash 1.2s ease; }
 @keyframes sftk-flash { from { background: #e8f2fd; } }
 `;
 
-const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : '');
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' }) : '');
 function relative(iso) {
   if (!iso) return '';
   const days = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
-  if (days <= 0) return 'bugün';
-  if (days === 1) return 'dün';
-  if (days < 30) return `${days} gün önce`;
-  if (days < 365) return `${Math.floor(days / 30)} ay önce`;
-  return `${Math.floor(days / 365)} yıl önce`;
+  if (days <= 0) return t('bugün');
+  if (days === 1) return t('dün');
+  if (days < 30) return t('{n} gün önce', { n: days });
+  if (days < 365) return t('{n} ay önce', { n: Math.floor(days / 30) });
+  return t('{n} yıl önce', { n: Math.floor(days / 365) });
 }
 
 /** The component table: the list table with the most rows that carry a component id. */
@@ -81,7 +83,7 @@ function findTable(doc) {
   }
   if (best) return best.table;
   // No component ids found: still enhance the biggest Salesforce list table (search/sort work without ids).
-  const lists = [...doc.querySelectorAll('table.list')].filter((t) => !t.querySelector('table')).map((table) => ({ table, n: [...table.rows].filter(isDataRow).length })).filter((x) => x.n);
+  const lists = [...doc.querySelectorAll('table.list')].filter((tb) => !tb.querySelector('table')).map((table) => ({ table, n: [...table.rows].filter(isDataRow).length })).filter((x) => x.n);
   return lists.sort((a, b) => b.n - a.n)[0]?.table ?? null;
 }
 
@@ -96,9 +98,9 @@ function log(event, detail) {
   console.info('[SF Toolkit] change set:', event, detail ?? '');
 }
 function watchPage(doc) {
-  doc.addEventListener('submit', (e) => log('form gönderildi', e.target?.getAttribute?.('action') ?? ''), true);
+  doc.addEventListener('submit', (e) => log('form gönderildi', /* i18n-ignore */ e.target?.getAttribute?.('action') ?? ''), true);
   window.addEventListener('pagehide', () => {
-    log('sayfadan çıkılıyor');
+    log('sayfadan çıkılıyor'); // i18n-ignore: diagnostics log
     try { sessionStorage.setItem(TRACE_KEY, JSON.stringify(trace)); } catch { /* storage blocked */ }
   });
   window.addEventListener('error', (e) => { if (String(e.filename).includes('chrome-extension')) log('hata', e.message); });
@@ -114,12 +116,12 @@ function diagnostics(doc, url) {
     previousPageLog: previousTrace,
     pagerLinks: pagerLinks(doc),
     forms: [...doc.forms].slice(0, 3).map((f) => `${f.method} ${(f.getAttribute('action') ?? '').replace(/([?&](id|cid)=)[^&]+/g, '$1…')}`),
-    tables: [...doc.querySelectorAll('table')].filter((t) => t.rows.length > 1).slice(0, 12).map((t) => ({
-      class: t.className,
-      id: t.id,
-      rows: t.rows.length,
-      header: t.rows[0]?.textContent.replace(/\s+/g, ' ').trim().slice(0, 160),
-      sample: t.rows[1]?.outerHTML.replace(/\s+/g, ' ').slice(0, 900),
+    tables: [...doc.querySelectorAll('table')].filter((tb) => tb.rows.length > 1).slice(0, 12).map((tb) => ({
+      class: tb.className,
+      id: tb.id,
+      rows: tb.rows.length,
+      header: tb.rows[0]?.textContent.replace(/\s+/g, ' ').trim().slice(0, 160),
+      sample: tb.rows[1]?.outerHTML.replace(/\s+/g, ' ').slice(0, 900),
     })),
   }, null, 1);
 }
@@ -132,11 +134,11 @@ function diagnosticBar(doc, url, text) {
   root.append(h('div', { class: 'bar' },
     h('div', { class: 'top' },
       h('img', { class: 'logo', src: chrome.runtime.getURL('icons/icon48.png'), alt: '', width: 22, height: 22 }),
-      h('div', { class: 'title' }, h('strong', {}, 'SF Toolkit'), h('span', {}, 'Change set yardımcısı')),
+      h('div', { class: 'title' }, h('strong', {}, 'SF Toolkit'), h('span', {}, t('Change set yardımcısı'))),
       h('button', {
         class: 'btn', type: 'button',
-        onclick: () => navigator.clipboard.writeText(diagnostics(doc, url)).then(() => { msg.textContent = 'Tanı bilgisi kopyalandı. Sohbete yapıştırabilirsiniz.'; }),
-      }, 'Tanı bilgisini kopyala')),
+        onclick: () => navigator.clipboard.writeText(diagnostics(doc, url)).then(() => { msg.textContent = t('Tanı bilgisi kopyalandı. Sohbete yapıştırabilirsiniz.'); }),
+      }, t('Tanı bilgisini kopyala'))),
     msg));
   (doc.querySelector('.bPageBlock, form, #bodyCell') ?? doc.body).prepend(hostEl);
 }
@@ -154,13 +156,14 @@ function rowId(tr) {
 export async function start({ send = chromeSend, url = location.href, doc = document } = {}) {
   const kind = cs.changeSetPage(url);
   if (!kind || doc.getElementById('sftk-cs-root')) return null;
+  await loadLang().catch(() => {});
   if (!trace.length) watchPage(doc);
-  log('başladı', kind);
+  log('başladı', kind); // i18n-ignore: diagnostics log
   // An empty email template folder has only a header row; keep the helper (search all folders) there too.
   const table = await waitFor(() => findTable(doc) ?? (kind === 'emailTemplates' ? doc.querySelector('table.list') : null), 10000);
   if (!table) {
-    log('tablo bulunamadı');
-    diagnosticBar(doc, url, 'Bileşen tablosu bulunamadı. Bu sayfanın yapısı beklenenden farklı.');
+    log('tablo bulunamadı'); // i18n-ignore: diagnostics log
+    diagnosticBar(doc, url, t('Bileşen tablosu bulunamadı. Bu sayfanın yapısı beklenenden farklı.'));
     return null;
   }
 
@@ -215,20 +218,20 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     ...[...doc.querySelectorAll('input[type="hidden"]')].map((i) => i.value),
     ...[...doc.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')),
   ]);
-  log('change set', csId ?? 'Id bulunamadı');
+  log('change set', csId ?? 'Id bulunamadı'); // i18n-ignore: diagnostics log
 
   // --- Table columns ---------------------------------------------------------
   // The detail page already has Salesforce's own Type column; the add page lists one type but doesn't say which.
-  const hasTypeColumn = [...(headerRow?.cells ?? [])].some((th) => /^(type|tür|tip|bileşen türü|component type)$/i.test(th.textContent.trim()));
-  const COLS = [...(hasTypeColumn || kind === 'emailTemplates' ? [] : [['type', 'Tür']]), ['name', 'API Adı'], ['by', 'Son Değiştiren'], ['modified', 'Son Değişiklik'], ['status', 'Hedef Org']];
-  const ths = Object.fromEntries(COLS.map(([key, label]) => [key, h('th', { class: 'sftk-th sftk-sortable', scope: 'col', title: 'Sırala', onclick: () => sortBy(key) }, label)]));
+  const hasTypeColumn = [...(headerRow?.cells ?? [])].some((th) => /^(type|tür|tip|bileşen türü|component type)$/i.test(th.textContent.trim())); // i18n-ignore: Salesforce header text
+  const COLS = [...(hasTypeColumn || kind === 'emailTemplates' ? [] : [['type', t('Tür')]]), ['name', t('API Adı')], ['by', t('Son Değiştiren')], ['modified', t('Son Değişiklik')], ['status', t('Hedef Org')]];
+  const ths = Object.fromEntries(COLS.map(([key, label]) => [key, h('th', { class: 'sftk-th sftk-sortable', scope: 'col', title: t('Sırala'), onclick: () => sortBy(key) }, label)]));
   ths.status.classList.add('sftk-hidden');
   if (headerRow) {
     headerRow.append(...COLS.map(([key]) => ths[key]));
     [...headerRow.cells].slice(0, origCols).forEach((th, i) => {
       if (!th.textContent.trim() || th.querySelector('input')) return;
       th.classList.add('sftk-sortable');
-      th.title = 'Sırala';
+      th.title = t('Sırala');
       th.addEventListener('click', (e) => {
         // Salesforce's own sort links reload the page; sort in place instead.
         e.preventDefault();
@@ -252,7 +255,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   const bar = h('div', { class: 'bar' });
   root.append(bar);
   table.before(hostEl);
-  log('tablo bulundu', `${table.rows.length} satır · sütunlar: ${[...(headerRow?.cells ?? [])].slice(0, origCols).map((c) => c.textContent.trim()).join(' | ')} · sayfalama: ${paging.pager ? 'var' : 'yok'}${paging.next ? ` (${paging.next.base.replace(/([?&](id|cid)=)[^&]+/g, '$1…')})` : ''}, toplam ${paging.total ?? '?'}`);
+  log('tablo bulundu', /* i18n-ignore */ `${table.rows.length} satır · sütunlar: ${[...(headerRow?.cells ?? [])].slice(0, origCols).map((c) => c.textContent.trim()).join(' | ')} · sayfalama: ${paging.pager ? 'var' : 'yok'}${paging.next ? ` (${paging.next.base.replace(/([?&](id|cid)=)[^&]+/g, '$1…')})` : ''}, toplam ${paging.total ?? '?'}`);
 
   // Visualforce re-renders parts of the page with AJAX, which drops our toolbar and columns.
   // Put the toolbar back if only it went away; start over if the table was replaced.
@@ -260,20 +263,20 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   const keeper = new MutationObserver(() => {
     if (hostEl.isConnected || restarting) return;
     if (table.isConnected) {
-      log('çubuk silindi, geri eklendi');
+      log('çubuk silindi, geri eklendi'); // i18n-ignore: diagnostics log
       table.before(hostEl);
       if (!doc.getElementById('sftk-cs-style')) doc.head.append(h('style', { id: 'sftk-cs-style' }, PAGE_CSS));
       return;
     }
     restarting = true;
     keeper.disconnect();
-    log('tablo yeniden çizildi, yeniden kuruluyor');
+    log('tablo yeniden çizildi, yeniden kuruluyor'); // i18n-ignore: diagnostics log
     setTimeout(() => start({ send, url, doc }), 300);
   });
   keeper.observe(doc.body, { childList: true, subtree: true });
 
   const search = h('input', {
-    type: 'search', placeholder: kind === 'emailTemplates' ? 'Şablon ara — bu klasörde ve tüm klasörlerde (ad, API adı, konu)…' : 'Ad, API adı, tür veya değiştiren ile ara…', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Bileşen ara',
+    type: 'search', placeholder: kind === 'emailTemplates' ? t('Şablon ara — bu klasörde ve tüm klasörlerde (ad, API adı, konu)…') : t('Ad, API adı, tür veya değiştiren ile ara…'), spellcheck: 'false', autocomplete: 'off', 'aria-label': t('Bileşen ara'),
     oninput: () => { state.q = search.value; apply(); searchAllFolders(); },
     onkeydown: (e) => { if (e.key === 'Enter') e.preventDefault(); },
   });
@@ -290,16 +293,16 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   let saved = null;
   try { saved = JSON.parse(store.get(STORE_RANGE) ?? 'null'); } catch { /* ignore */ }
   const stop = (e) => { if (e.key === 'Enter') e.preventDefault(); };
-  const fromIn = h('input', { type: 'date', class: 'date', 'aria-label': 'Başlangıç tarihi', value: saved?.from ?? '', onchange: rangeChanged });
-  const toIn = h('input', { type: 'date', class: 'date', 'aria-label': 'Bitiş tarihi', value: saved?.to ?? '', onchange: rangeChanged });
-  const byIn = h('input', { type: 'search', class: 'by', placeholder: 'Değiştiren', 'aria-label': 'Değiştiren', spellcheck: 'false', value: saved?.by ?? '', oninput: rangeChanged, onkeydown: stop });
+  const fromIn = h('input', { type: 'date', class: 'date', 'aria-label': t('Başlangıç tarihi'), value: saved?.from ?? '', onchange: rangeChanged });
+  const toIn = h('input', { type: 'date', class: 'date', 'aria-label': t('Bitiş tarihi'), value: saved?.to ?? '', onchange: rangeChanged });
+  const byIn = h('input', { type: 'search', class: 'by', placeholder: t('Değiştiren'), 'aria-label': t('Değiştiren'), spellcheck: 'false', value: saved?.by ?? '', oninput: rangeChanged, onkeydown: stop });
   // The org scan answers "what changed in this range"; on the outbound page it shows what's missing from the set.
   const canScan = kind === 'outbound' || kind === 'add';
-  const scanBtn = canScan ? h('button', { class: 'btn', type: 'button', title: 'Desteklenen tüm türlerde bu aralıkta değişen bileşenleri org\'dan listeler (salt-okunur)', onclick: scan }, icon('search', 14), 'Org\'da değişenleri listele') : '';
+  const scanBtn = canScan ? h('button', { class: 'btn', type: 'button', title: t('Desteklenen tüm türlerde bu aralıkta değişen bileşenleri org\'dan listeler (salt-okunur)'), onclick: scan }, icon('search', 14), t('Org\'da değişenleri listele')) : '';
   const rangeRow = h('div', { class: 'row range' },
-    h('span', { class: 'label' }, icon('history', 14), 'Değişiklik aralığı'),
+    h('span', { class: 'label' }, icon('history', 14), t('Değişiklik aralığı')),
     fromIn, h('span', { class: 'dash' }, '–'), toIn, byIn,
-    h('button', { class: 'btn ghost', type: 'button', onclick: clearRange }, 'Temizle'),
+    h('button', { class: 'btn ghost', type: 'button', onclick: clearRange }, t('Temizle')),
     scanBtn);
 
   function readRange() {
@@ -313,7 +316,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     store.set(STORE_RANGE, JSON.stringify({ from: fromIn.value, to: toIn.value, by }));
     state.range = days || by ? { ...(days ?? {}), by } : null;
     rangeRow.classList.toggle('on', Boolean(state.range));
-    if (bad) note('Başlangıç tarihi bitişten sonra olamaz.', 'danger');
+    if (bad) note(t('Başlangıç tarihi bitişten sonra olamaz.'), 'danger');
     apply();
     if (state.scan) renderScan();
   }
@@ -329,17 +332,17 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
 
   async function scan() {
     const { days } = readRange();
-    if (!days) { note('Önce bir başlangıç ve/veya bitiş tarihi seçin.', 'danger'); return; }
+    if (!days) { note(t('Önce bir başlangıç ve/veya bitiş tarihi seçin.'), 'danger'); return; }
     const from = days.from ?? '2000-01-01T00:00:00.000Z';
     const to = days.to ?? new Date(Date.now() + 86400000).toISOString();
     scanBtn.disabled = true;
-    scanEl.replaceChildren(h('div', { class: 'hint' }, 'Org taranıyor… (tüm desteklenen türler)'));
+    scanEl.replaceChildren(h('div', { class: 'hint' }, t('Org taranıyor… (tüm desteklenen türler)')));
     try {
       state.scan = await send({ type: 'changeSet', action: 'changed', from, to });
-      log('org taraması', `${state.scan.items.length} bileşen${state.scan.errors.length ? `, hatalar: ${state.scan.errors.map((e) => e.type).join(',')}` : ''}`);
+      log('org taraması', /* i18n-ignore */ `${state.scan.items.length} bileşen${state.scan.errors.length ? `, hatalar: ${state.scan.errors.map((e) => e.type).join(',')}` : ''}`);
       renderScan();
     } catch (err) {
-      scanEl.replaceChildren(h('div', { class: 'msg danger' }, `Org taranamadı: ${err.message}`));
+      scanEl.replaceChildren(h('div', { class: 'msg danger' }, t('Org taranamadı: {message}', { message: err.message })));
     } finally {
       scanBtn.disabled = false;
     }
@@ -347,7 +350,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
 
   function renderScan() {
     const res = state.scan;
-    const listedLabel = kind === 'outbound' ? 'Change set\'te' : 'Bu listede';
+    const listedLabel = kind === 'outbound' ? t('Change set\'te') : t('Bu listede');
     const { rows: list, total, missing } = cs.scanRows(res.items, { by: byIn.value, listed: rows.map((r) => r.id), onlyMissing: state.onlyMissing });
     const shown = list.slice(0, 300);
     const canQueue = kind === 'outbound' || kind === 'add';
@@ -358,57 +361,57 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     const allPicked = () => list.filter(pickable).every((i) => state.pick.has(i.id));
     // Ticking a row only updates these two buttons, so the list keeps its scroll position.
     const toggleBtn = canQueue ? h('button', {
-      class: 'btn ghost', type: 'button', title: 'Listede görünen (eklenebilir) tüm bileşenleri seçer',
+      class: 'btn ghost', type: 'button', title: t('Listede görünen (eklenebilir) tüm bileşenleri seçer'),
       onclick: () => { const on = !allPicked(); list.filter(pickable).forEach((i) => (on ? state.pick.add(i.id) : state.pick.delete(i.id))); renderScan(); },
-    }, allPicked() && picked ? 'Seçimi kaldır' : 'Tümünü seç') : '';
+    }, allPicked() && picked ? t('Seçimi kaldır') : t('Tümünü seç')) : '';
     const addBtn = canQueue ? h('button', {
       class: 'btn primary', type: 'button', disabled: !picked,
-      title: 'Seçilenleri türlerine göre sıraya alır; Add sayfasında tür açılır ve satırlar işaretlenir, eklemeyi siz onaylarsınız',
+      title: t('Seçilenleri türlerine göre sıraya alır; Add sayfasında tür açılır ve satırlar işaretlenir, eklemeyi siz onaylarsınız'),
       onclick: queuePicked,
     }) : '';
     const updatePick = () => {
       if (!canQueue) return;
       addBtn.disabled = !state.pick.size;
-      addBtn.replaceChildren(icon('plus', 13), `Seçilenleri change set'e ekle${state.pick.size ? ` (${state.pick.size})` : ''}`);
-      toggleBtn.textContent = allPicked() && state.pick.size ? 'Seçimi kaldır' : 'Tümünü seç';
+      addBtn.replaceChildren(icon('plus', 13), state.pick.size ? t('Seçilenleri change set\'e ekle ({n})', { n: state.pick.size }) : t('Seçilenleri change set\'e ekle'));
+      toggleBtn.textContent = allPicked() && state.pick.size ? t('Seçimi kaldır') : t('Tümünü seç');
     };
     updatePick();
     const head = kind === 'outbound'
-      ? `Org'da bu aralıkta ${total} bileşen değişmiş · ${missing} tanesi change set'te yok`
-      : `Org'da bu aralıkta ${total} bileşen değişmiş`;
+      ? t('Org\'da bu aralıkta {total} bileşen değişmiş · {missing} tanesi change set\'te yok', { total, missing })
+      : t('Org\'da bu aralıkta {total} bileşen değişmiş', { total });
     scanEl.replaceChildren(
       h('div', { class: 'all-head' }, icon('history', 13), head,
         h('span', { class: 'spacer' }),
         kind === 'outbound' ? h('button', {
           class: `chip warn${state.onlyMissing ? ' active' : ''}`, type: 'button',
           onclick: () => { state.onlyMissing = !state.onlyMissing; renderScan(); },
-        }, 'Yalnızca eksikler', h('b', {}, String(missing))) : '',
+        }, t('Yalnızca eksikler'), h('b', {}, String(missing))) : '',
         toggleBtn,
         addBtn,
-        h('button', { class: 'btn ghost', type: 'button', onclick: () => navigator.clipboard.writeText(cs.scanText(list, listedLabel)).then(() => note(`${list.length} satır kopyalandı (tablo olarak yapıştırılabilir).`)) }, icon('copy', 13), 'Kopyala'),
-        h('button', { class: 'btn ghost', type: 'button', title: 'Kapat', onclick: () => { state.scan = null; scanEl.replaceChildren(); } }, icon('close', 13))),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => navigator.clipboard.writeText(cs.scanText(list, listedLabel)).then(() => note(t('{n} satır kopyalandı (tablo olarak yapıştırılabilir).', { n: list.length }))) }, icon('copy', 13), t('Kopyala')),
+        h('button', { class: 'btn ghost', type: 'button', title: t('Kapat'), onclick: () => { state.scan = null; scanEl.replaceChildren(); } }, icon('close', 13))),
       res.errors.length || res.truncated.length
         ? h('div', { class: 'msg warn' }, [
-          res.errors.length ? `Okunamayan türler: ${res.errors.map((e) => `${e.type} (${e.message})`).join(', ')}` : '',
-          res.truncated.length ? `İlk 500 kayıtla sınırlandı: ${res.truncated.join(', ')}` : '',
+          res.errors.length ? t('Okunamayan türler: {list}', { list: res.errors.map((e) => `${t(e.type)} (${e.message})`).join(', ') }) : '',
+          res.truncated.length ? t('İlk 500 kayıtla sınırlandı: {types}', { types: res.truncated.map((x) => t(x)).join(', ') }) : '',
         ].filter(Boolean).join(' · '))
         : '',
       shown.length
         ? h('ul', { class: 'all-list' }, shown.map((i) => h('li', {},
           h('div', { class: 'all-main' },
             canQueue ? h('input', {
-              type: 'checkbox', class: 'pick', 'aria-label': `${i.name} seç`,
+              type: 'checkbox', class: 'pick', 'aria-label': t('{name} seç', { name: i.name }),
               checked: state.pick.has(i.id), disabled: !pickable(i),
               onchange: (e) => { if (e.target.checked) state.pick.add(i.id); else state.pick.delete(i.id); updatePick(); },
             }) : '',
-            h('span', { class: 'sftk-type-tag' }, i.type),
-            h('span', { class: 'all-name mono', title: 'Kopyalamak için tıkla', onclick: () => navigator.clipboard.writeText(i.name).then(() => note(`Kopyalandı: ${i.name}`)) }, i.name),
+            h('span', { class: 'sftk-type-tag' }, t(i.type)),
+            h('span', { class: 'all-name mono', title: t('Kopyalamak için tıkla'), onclick: () => navigator.clipboard.writeText(i.name).then(() => note(t('Kopyalandı: {name}', { name: i.name }))) }, i.name),
             h('span', { class: 'spacer' }),
-            i.listed ? h('span', { class: 'tag ok' }, listedLabel) : kind === 'outbound' ? h('span', { class: 'tag' }, 'Eksik') : ''),
+            i.listed ? h('span', { class: 'tag ok' }, listedLabel) : kind === 'outbound' ? h('span', { class: 'tag' }, t('Eksik')) : ''),
           h('div', { class: 'all-sub' }, `${fmtDate(i.modified)} · ${relative(i.modified)}${i.by ? ` · ${i.by}` : ''}`))))
-        : h('div', { class: 'hint' }, state.onlyMissing && total ? 'Bu aralıkta değişen her şey change set\'te.' : 'Bu aralıkta değişen bileşen yok.'),
-      list.length > shown.length ? h('div', { class: 'hint' }, `İlk ${shown.length} satır gösteriliyor; tamamı için "Kopyala".`) : '',
-      canQueue ? h('div', { class: 'hint' }, 'Seçip "Seçilenleri change set\'e ekle" deyin: tek onayla tüm türler otomatik eklenir ya da adım adım (tür açılır, satırlar işaretlenir, butona siz basarsınız) ilerlersiniz.') : '',
+        : h('div', { class: 'hint' }, state.onlyMissing && total ? t('Bu aralıkta değişen her şey change set\'te.') : t('Bu aralıkta değişen bileşen yok.')),
+      list.length > shown.length ? h('div', { class: 'hint' }, t('İlk {n} satır gösteriliyor; tamamı için "Kopyala".', { n: shown.length })) : '',
+      canQueue ? h('div', { class: 'hint' }, t('Seçip "Seçilenleri change set\'e ekle" deyin: tek onayla tüm türler otomatik eklenir ya da adım adım (tür açılır, satırlar işaretlenir, butona siz basarsınız) ilerlersiniz.')) : '',
     );
     const listEl = scanEl.querySelector('.all-list');
     if (listEl) listEl.scrollTop = scrollTop;
@@ -419,22 +422,22 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   // that is not in the set; picked items go to the add queue like the scan rows.
   const depsBtn = kind === 'outbound' ? h('button', {
     class: 'btn', type: 'button', onclick: findDeps,
-    title: 'Change set\'teki bileşenlerin kullandığı ama change set\'te olmayan özel bileşenleri bulur (salt-okunur)',
-  }, icon('link', 14), 'Eksikleri bul') : '';
+    title: t('Change set\'teki bileşenlerin kullandığı ama change set\'te olmayan özel bileşenleri bulur (salt-okunur)'),
+  }, icon('link', 14), t('Eksikleri bul')) : '';
 
   async function findDeps() {
     const ids = rows.map((r) => r.id).filter(Boolean);
     if (!ids.length) { note(whyNoInfo(), 'danger'); return; }
     depsBtn.disabled = true;
-    depsEl.replaceChildren(h('div', { class: 'hint' }, `Bağımlılıklar aranıyor… (${ids.length} bileşen)`));
+    depsEl.replaceChildren(h('div', { class: 'hint' }, t('Bağımlılıklar aranıyor… ({n} bileşen)', { n: ids.length })));
     try {
       state.deps = await send({ type: 'changeSet', action: 'dependencies', ids });
       state.depPick.clear();
       state.depCompare = new Map();
-      log('eksik bağımlılıklar', `${state.deps.items.length} eksik, ${state.deps.manual.length} elle${state.deps.errors.length ? `, hatalar: ${state.deps.errors.map((e) => e.type).join(',')}` : ''}`);
+      log('eksik bağımlılıklar', /* i18n-ignore */ `${state.deps.items.length} eksik, ${state.deps.manual.length} elle${state.deps.errors.length ? `, hatalar: ${state.deps.errors.map((e) => e.type).join(',')}` : ''}`);
       renderDeps();
     } catch (err) {
-      depsEl.replaceChildren(h('div', { class: 'msg danger' }, `Bağımlılıklar okunamadı: ${err.message}`));
+      depsEl.replaceChildren(h('div', { class: 'msg danger' }, t('Bağımlılıklar okunamadı: {message}', { message: err.message })));
     } finally {
       depsBtn.disabled = false;
     }
@@ -454,7 +457,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
       }
     } catch (err) {
       list.forEach((i) => { if (state.depCompare.get(i.id.slice(0, 15)) === 'pending') state.depCompare.set(i.id.slice(0, 15), 'error'); });
-      note(`Hedef org kontrol edilemedi: ${err.message}`, 'danger');
+      note(t('Hedef org kontrol edilemedi: {message}', { message: err.message }), 'danger');
     }
     state.depChecking = false;
     renderDeps();
@@ -474,7 +477,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     });
     const addBtn = h('button', {
       class: 'btn primary', type: 'button',
-      title: 'Seçilenleri türlerine göre ekleme sırasına alır; otomatik ya da adım adım eklenir',
+      title: t('Seçilenleri türlerine göre ekleme sırasına alır; otomatik ya da adım adım eklenir'),
       onclick: () => {
         const items = res.items.filter((i) => state.depPick.has(i.id));
         state.depPick.clear();
@@ -484,8 +487,8 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     });
     const updatePick = () => {
       addBtn.disabled = !state.depPick.size;
-      addBtn.replaceChildren(icon('plus', 13), `Seçilenleri change set'e ekle${state.depPick.size ? ` (${state.depPick.size})` : ''}`);
-      toggleBtn.textContent = allPicked() ? 'Seçimi kaldır' : 'Tümünü seç';
+      addBtn.replaceChildren(icon('plus', 13), state.depPick.size ? t('Seçilenleri change set\'e ekle ({n})', { n: state.depPick.size }) : t('Seçilenleri change set\'e ekle'));
+      toggleBtn.textContent = allPicked() ? t('Seçimi kaldır') : t('Tümünü seç');
     };
     updatePick();
     const others = state.orgs.filter((o) => !o.current);
@@ -494,66 +497,66 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     const lowCount = res.items.filter(inTarget).length;
     const targetBtn = res.items.length && targetOrg ? h('button', {
       class: 'btn', type: 'button', disabled: state.depChecking,
-      title: 'Eksiklerin seçili hedef org\'da olup olmadığına bakar (salt-okunur); hedefte olanlar düşük öncelikli olarak sona alınır',
+      title: t('Eksiklerin seçili hedef org\'da olup olmadığına bakar (salt-okunur); hedefte olanlar düşük öncelikli olarak sona alınır'),
       onclick: checkDepsInTarget,
-    }, icon('compare', 13), state.depChecking ? 'Kontrol ediliyor…' : `Hedefte kontrol et (${cs.orgLabel(targetOrg, state.orgs)})`) : '';
+    }, icon('compare', 13), state.depChecking ? t('Kontrol ediliyor…') : t('Hedefte kontrol et ({org})', { org: cs.orgLabel(targetOrg, state.orgs) })) : '';
     const pickMissingBtn = checked && lowCount ? h('button', {
-      class: 'btn ghost', type: 'button', title: 'Yalnızca hedef org\'da bulunmayanları seçer',
+      class: 'btn ghost', type: 'button', title: t('Yalnızca hedef org\'da bulunmayanları seçer'),
       onclick: () => { state.depPick.clear(); res.items.filter((i) => status(i) === 'missing').forEach((i) => state.depPick.add(i.id)); renderDeps(); },
-    }, 'Hedefte olmayanları seç') : '';
+    }, t('Hedefte olmayanları seç')) : '';
     const skippedText = [
-      res.skipped.standard ? `${res.skipped.standard} standart bileşen` : '',
-      res.skipped.managed ? `${res.skipped.managed} yönetilen paket bileşeni` : '',
-      res.skipped.other ? `${res.skipped.other} change set dışı tür (profil, kullanıcı…)` : '',
+      res.skipped.standard ? t('{n} standart bileşen', { n: res.skipped.standard }) : '',
+      res.skipped.managed ? t('{n} yönetilen paket bileşeni', { n: res.skipped.managed }) : '',
+      res.skipped.other ? t('{n} change set dışı tür (profil, kullanıcı…)', { n: res.skipped.other }) : '',
     ].filter(Boolean).join(', ');
     const pill = (i) => {
       const s = status(i);
       if (!s) return '';
-      if (s === 'pending') return h('span', { class: 'tag muted' }, 'kontrol ediliyor…');
-      if (s === 'missing') return h('span', { class: 'tag new', title: 'Hedef org\'da yok: change set\'e eklenmezse deploy hata verebilir' }, 'Hedefte yok');
-      if (s === 'error') return h('span', { class: 'tag', title: 'Hedef org kontrol edilemedi' }, 'Hata');
-      return h('span', { class: 'tag info', title: 'Hedef org\'da zaten var; eklemek gerekmeyebilir' }, 'Hedefte var · düşük öncelik');
+      if (s === 'pending') return h('span', { class: 'tag muted' }, t('kontrol ediliyor…'));
+      if (s === 'missing') return h('span', { class: 'tag new', title: t('Hedef org\'da yok: change set\'e eklenmezse deploy hata verebilir') }, t('Hedefte yok'));
+      if (s === 'error') return h('span', { class: 'tag', title: t('Hedef org kontrol edilemedi') }, t('Hata'));
+      return h('span', { class: 'tag info', title: t('Hedef org\'da zaten var; eklemek gerekmeyebilir') }, t('Hedefte var · düşük öncelik'));
     };
     const itemLine = (i) => h('li', { class: inTarget(i) ? 'low' : '' },
       h('div', { class: 'all-main' },
         h('input', {
-          type: 'checkbox', class: 'pick', 'aria-label': `${i.name} seç`, checked: state.depPick.has(i.id),
+          type: 'checkbox', class: 'pick', 'aria-label': t('{name} seç', { name: i.name }), checked: state.depPick.has(i.id),
           onchange: (e) => { if (e.target.checked) state.depPick.add(i.id); else state.depPick.delete(i.id); updatePick(); },
         }),
-        h('span', { class: 'all-name mono', title: 'Kopyalamak için tıkla', onclick: () => navigator.clipboard.writeText(i.name).then(() => note(`Kopyalandı: ${i.name}`)) }, i.name),
+        h('span', { class: 'all-name mono', title: t('Kopyalamak için tıkla'), onclick: () => navigator.clipboard.writeText(i.name).then(() => note(t('Kopyalandı: {name}', { name: i.name }))) }, i.name),
         h('span', { class: 'spacer' }),
         pill(i)),
-      h('div', { class: 'all-sub', title: i.refs.map((r) => `${r.name} (${r.label})`).join('\n') },
-        i.refs.length === 1 ? `${i.refs[0].name} (${i.refs[0].label}) bunu kullanıyor` : `Kullananlar: ${cs.refsText(i.refs)}`,
+      h('div', { class: 'all-sub', title: i.refs.map((r) => `${r.name} (${t(r.label)})`).join('\n') },
+        i.refs.length === 1 ? t('{name} ({type}) bunu kullanıyor', { name: i.refs[0].name, type: t(i.refs[0].label) }) : t('Kullananlar: {list}', { list: cs.refsText(i.refs) }),
         i.modified ? ` · ${fmtDate(i.modified)}${i.by ? ` · ${i.by}` : ''}` : ''));
     const total = res.items.length + res.manual.length;
     depsEl.replaceChildren(
       h('div', { class: 'all-head' }, icon('link', 13),
-        total ? `Change set'teki bileşenlerin kullandığı ${total} bileşen change set'te yok` : 'Eksik bağımlılık bulunamadı',
+        total ? t('Change set\'teki bileşenlerin kullandığı {n} bileşen change set\'te yok', { n: total }) : t('Eksik bağımlılık bulunamadı'),
         h('span', { class: 'spacer' }),
-        h('button', { class: 'btn ghost', type: 'button', title: 'Kapat', onclick: () => { state.deps = null; depsEl.replaceChildren(); } }, icon('close', 13))),
+        h('button', { class: 'btn ghost', type: 'button', title: t('Kapat'), onclick: () => { state.deps = null; depsEl.replaceChildren(); } }, icon('close', 13))),
       res.items.length ? h('div', { class: 'row dep-actions' }, addBtn, toggleBtn, pickMissingBtn, h('span', { class: 'spacer' }), targetBtn) : '',
       res.errors.length || res.truncated
         ? h('div', { class: 'msg warn' }, [
-          res.errors.length ? `Okunamayanlar: ${res.errors.map((e) => `${e.type} (${e.message})`).join(', ')}` : '',
-          res.truncated ? 'Bir sorgu 2000 satır sınırına ulaştı; liste eksik olabilir.' : '',
+          res.errors.length ? t('Okunamayanlar: {list}', { list: res.errors.map((e) => `${t(e.type)} (${e.message})`).join(', ') }) : '',
+          res.truncated ? t('Bir sorgu 2000 satır sınırına ulaştı; liste eksik olabilir.') : '',
         ].filter(Boolean).join(' · '))
         : '',
       groups.length
         ? h('ul', { class: 'all-list dep-list' }, groups.flatMap((g) => [
-          h('li', { class: 'grp' }, h('span', { class: 'sftk-type-tag' }, g.type), h('b', {}, String(g.items.length))),
+          h('li', { class: 'grp' }, h('span', { class: 'sftk-type-tag' }, t(g.type)), h('b', {}, String(g.items.length))),
           ...g.items.map(itemLine),
         ]))
         : '',
       res.manual.length
         ? h('div', { class: 'manual' },
-          h('div', { class: 'all-sub' }, 'Yardımcının ekleyemediği türler — Salesforce listesinden elle ekleyin:'),
+          h('div', { class: 'all-sub' }, t('Yardımcının ekleyemediği türler — Salesforce listesinden elle ekleyin:')),
           h('ul', { class: 'all-list dep-list' }, res.manual.map((m) => h('li', {},
-            h('div', { class: 'all-main' }, h('span', { class: 'sftk-type-tag' }, m.label), h('span', { class: 'all-name mono' }, m.name)),
-            h('div', { class: 'all-sub' }, `Kullananlar: ${cs.refsText(m.refs)}`)))))
+            h('div', { class: 'all-main' }, h('span', { class: 'sftk-type-tag' }, t(m.label)), h('span', { class: 'all-name mono' }, m.name)),
+            h('div', { class: 'all-sub' }, t('Kullananlar: {list}', { list: cs.refsText(m.refs) }))))))
         : '',
-      h('div', { class: 'msg warn' }, 'Referans bulunmaması tam güvence değildir: MetadataComponentDependency (beta) her bağımlılığı göstermez (ör. dinamik Apex referansları, sayfa düzenlerindeki bazı alanlar, rapor/e-posta şablonu içerikleri). Yalnızca doğrudan bağımlılıklar listelenir; eklediklerinizin bağımlılıkları için yeniden "Eksikleri bul" deyin.'),
-      skippedText ? h('div', { class: 'hint' }, `Atlananlar: ${skippedText}.`) : '',
+      h('div', { class: 'msg warn' }, t('Referans bulunmaması tam güvence değildir: MetadataComponentDependency (beta) her bağımlılığı göstermez (ör. dinamik Apex referansları, sayfa düzenlerindeki bazı alanlar, rapor/e-posta şablonu içerikleri). Yalnızca doğrudan bağımlılıklar listelenir; eklediklerinizin bağımlılıkları için yeniden "Eksikleri bul" deyin.')),
+      skippedText ? h('div', { class: 'hint' }, t('Atlananlar: {list}.', { list: skippedText })) : '',
     );
     const listEl = depsEl.querySelector('.all-list');
     if (listEl) listEl.scrollTop = scrollTop;
@@ -561,16 +564,18 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
 
   const actionsEl = h('div', { class: 'actions' });
 
-  const noun = kind === 'emailTemplates' ? 'şablon' : 'bileşen';
-  const title = { add: 'Change set\'e bileşen ekle', outbound: 'Giden change set', inbound: 'Gelen change set', emailTemplates: 'E-posta şablonları' }[kind];
+  const isTemplates = kind === 'emailTemplates';
+  /** "12 bileşen" / "12 şablon" in the current language. */
+  const nounCount = (n) => (isTemplates ? t('{n} şablon', { n }) : t('{n} bileşen', { n }));
+  const title = { add: t('Change set\'e bileşen ekle'), outbound: t('Giden change set'), inbound: t('Gelen change set'), emailTemplates: t('E-posta şablonları') }[kind];
   bar.append(
     h('div', { class: 'top' },
       h('img', { class: 'logo', src: chrome.runtime.getURL('icons/icon48.png'), alt: '', width: 22, height: 22 }),
       h('div', { class: 'title' }, h('strong', {}, 'SF Toolkit'), h('span', {}, title)),
       h('button', {
-        class: 'btn ghost', type: 'button', title: 'Sorun bildirmek için sayfa yapısını ve yardımcının kaydını kopyalar',
-        onclick: () => navigator.clipboard.writeText(diagnostics(doc, url)).then(() => note('Tanı bilgisi kopyalandı. Sohbete yapıştırabilirsiniz.')),
-      }, 'Tanı'),
+        class: 'btn ghost', type: 'button', title: t('Sorun bildirmek için sayfa yapısını ve yardımcının kaydını kopyalar'),
+        onclick: () => navigator.clipboard.writeText(diagnostics(doc, url)).then(() => note(t('Tanı bilgisi kopyalandı. Sohbete yapıştırabilirsiniz.'))),
+      }, t('Tanı')),
     ),
     h('div', { class: 'row' }, h('label', { class: 'search' }, icon('search', 15), search), countEl, actionsEl),
     rangeRow,
@@ -584,18 +589,18 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
 
   if (kind === 'outbound') {
     actionsEl.append(depsBtn, h('button', {
-      class: 'btn', type: 'button', title: 'Deploy Öncesi Kontrol: bağımlılık, hedefte üzerine yazma, test kapsamı, flow ve FLS (salt-okunur, uygulamada açılır)',
+      class: 'btn', type: 'button', title: t('Deploy Öncesi Kontrol: bağımlılık, hedefte üzerine yazma, test kapsamı, flow ve FLS (salt-okunur, uygulamada açılır)'),
       onclick: () => {
         const ids = rows.map((r) => r.id).filter(Boolean);
         if (!ids.length) { note(whyNoInfo(), 'danger'); return; }
         send({ type: 'open', route: 'deployCheck', params: { ids: ids.join(','), ...(state.target ? { target: state.target } : {}) } }).catch((err) => note(err.message, 'danger'));
       },
-    }, icon('shield', 14), 'Deploy kontrolü'));
+    }, icon('shield', 14), t('Deploy kontrolü')));
   }
   if (kind === 'add') {
     actionsEl.append(
-      h('button', { class: 'btn', type: 'button', onclick: () => select(true) }, icon('check', 14), 'Görünenleri seç'),
-      h('button', { class: 'btn ghost', type: 'button', onclick: () => select(false) }, 'Seçimi temizle'),
+      h('button', { class: 'btn', type: 'button', onclick: () => select(true) }, icon('check', 14), t('Görünenleri seç')),
+      h('button', { class: 'btn ghost', type: 'button', onclick: () => select(false) }, t('Seçimi temizle')),
     );
   }
 
@@ -609,7 +614,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
       }
       if (on) n++;
     }
-    note(on ? `${n} bileşen seçildi. Eklemek için Salesforce'un "Add To Change Set" butonunu kullanın.` : 'Seçim temizlendi.');
+    note(on ? t('{n} bileşen seçildi. Eklemek için Salesforce\'un "Add To Change Set" butonunu kullanın.', { n }) : t('Seçim temizlendi.'));
   }
 
   let noteTimer;
@@ -622,13 +627,16 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
 
   function renderMessage() {
     const parts = [];
-    if (state.errors.length) parts.push(`Bazı türler okunamadı: ${state.errors.map((e) => `${e.type} (${e.message})`).join(', ')}`);
+    if (state.errors.length) parts.push(t('Bazı türler okunamadı: {list}', { list: state.errors.map((e) => `${t(e.type)} (${e.message})`).join(', ') }));
     if (state.compareError) parts.push(state.compareError);
     const p = state.pages;
     const partial = p?.loading
-      ? `Diğer sayfalar yükleniyor… (${rows.length} ${noun})`
+      ? t('Diğer sayfalar yükleniyor… ({count})', { count: nounCount(rows.length) })
       : p?.stopped || (paging.pager && !p) || (paging.total ?? 0) > rows.length
-        ? `Liste sayfalı ve tüm sayfalar yüklenemedi${p?.stopped ? ` (${p.stopped})` : ''}: ${paging.total ? `${paging.total} bileşenin ` : ''}${rows.length} tanesi görünüyor; sıralama, arama ve karşılaştırma yalnızca bunları kapsar. "Tanı"ya basıp sonucu iletin.`
+        ? t('Liste sayfalı ve tüm sayfalar yüklenemedi{reason}: {shown}; sıralama, arama ve karşılaştırma yalnızca bunları kapsar. "Tanı"ya basıp sonucu iletin.', {
+          reason: p?.stopped ? ` (${p.stopped})` : '',
+          shown: paging.total ? t('{total} bileşenin {n} tanesi görünüyor', { total: paging.total, n: rows.length }) : t('{n} tanesi görünüyor', { n: rows.length }),
+        })
         : '';
     msgEl.className = parts.length ? 'msg danger' : partial && !p?.loading ? 'msg warn' : 'msg';
     msgEl.textContent = [...parts, partial].filter(Boolean).join(' · ');
@@ -648,39 +656,39 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     const q = state.q.trim();
     if (!q) { allEl.replaceChildren(); return; }
     if (!templates) {
-      allEl.replaceChildren(h('div', { class: 'hint' }, 'Tüm klasörlerdeki şablonlar yükleniyor…'));
+      allEl.replaceChildren(h('div', { class: 'hint' }, t('Tüm klasörlerdeki şablonlar yükleniyor…')));
       templates = send({ type: 'changeSet', action: 'emailTemplates' });
-      templates.catch((err) => log('şablon listesi hatası', err.message));
+      templates.catch((err) => log('şablon listesi hatası', err.message)); // i18n-ignore: diagnostics log
     }
     let list;
     try {
       list = await templates;
     } catch (err) {
       templates = null;
-      allEl.replaceChildren(h('div', { class: 'msg danger' }, `Şablonlar okunamadı: ${err.message}`));
+      allEl.replaceChildren(h('div', { class: 'msg danger' }, t('Şablonlar okunamadı: {message}', { message: err.message })));
       return;
     }
     if (state.q.trim() !== q) return; // a newer search is on its way
     const here = new Set(rows.map((r) => r.id).filter(Boolean));
     const { items, total } = cs.searchTemplates(list, q, { exclude: here });
     if (!total) {
-      allEl.replaceChildren(h('div', { class: 'hint' }, `Diğer klasörlerde eşleşen şablon yok (${list.length} şablon arandı).`));
+      allEl.replaceChildren(h('div', { class: 'hint' }, t('Diğer klasörlerde eşleşen şablon yok ({n} şablon arandı).', { n: list.length })));
       return;
     }
     allEl.replaceChildren(
-      h('div', { class: 'all-head' }, icon('search', 13), `Diğer klasörlerde ${total} şablon`, total > items.length ? h('span', { class: 'hint' }, ` · en yeni ${items.length} tanesi gösteriliyor`) : ''),
-      h('ul', { class: 'all-list' }, items.map((t) => {
-        const links = cs.templateLinks(t);
+      h('div', { class: 'all-head' }, icon('search', 13), t('Diğer klasörlerde {n} şablon', { n: total }), total > items.length ? h('span', { class: 'hint' }, ` · ${t('en yeni {n} tanesi gösteriliyor', { n: items.length })}`) : ''),
+      h('ul', { class: 'all-list' }, items.map((tpl) => {
+        const links = cs.templateLinks(tpl);
         return h('li', {},
           h('div', { class: 'all-main' },
-            links.template ? h('a', { href: links.template, target: '_self', class: 'all-name', title: 'Şablonu aç' }, t.name) : h('span', { class: 'all-name' }, t.name),
-            t.active ? '' : h('span', { class: 'tag' }, 'pasif'),
-            h('span', { class: 'all-api' }, t.apiName)),
+            links.template ? h('a', { href: links.template, target: '_self', class: 'all-name', title: t('Şablonu aç') }, tpl.name) : h('span', { class: 'all-name' }, tpl.name),
+            tpl.active ? '' : h('span', { class: 'tag' }, t('pasif')),
+            h('span', { class: 'all-api' }, tpl.apiName)),
           h('div', { class: 'all-sub' },
-            links.folder ? h('a', { href: links.folder, target: '_self', title: 'Klasöre git' }, t.folder ?? 'Klasör') : (t.folder ?? ''),
-            t.type ? ` · ${t.type}` : '',
-            t.subject ? ` · Konu: ${t.subject}` : '',
-            t.modified ? ` · ${fmtDate(t.modified)}${t.by ? ` · ${t.by}` : ''}` : ''));
+            links.folder ? h('a', { href: links.folder, target: '_self', title: t('Klasöre git') }, tpl.folder ?? t('Klasör')) : (tpl.folder ?? ''),
+            tpl.type ? ` · ${tpl.type}` : '',
+            tpl.subject ? ` · ${t('Konu: {subject}', { subject: tpl.subject })}` : '',
+            tpl.modified ? ` · ${fmtDate(tpl.modified)}${tpl.by ? ` · ${tpl.by}` : ''}` : ''));
       })),
     );
   }
@@ -704,14 +712,14 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     get: (k) => { try { return JSON.parse(sessionStorage.getItem(k) ?? 'null'); } catch { return null; } },
     set: (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } },
   };
-  const clearBtn = () => h('button', { class: 'btn ghost', type: 'button', onclick: () => { saveQueue(null); queueEl.replaceChildren(); note('Ekleme sırası temizlendi.'); } }, 'Sırayı temizle');
-  const stopBtn = () => h('button', { class: 'btn danger', type: 'button', onclick: () => stopAuto('Otomatik ekleme durduruldu.') }, 'Durdur');
-  const typesText = (q) => cs.queueGroups(q).map((g) => `${g.type} ${g.items.length}`).join(' · ');
+  const clearBtn = () => h('button', { class: 'btn ghost', type: 'button', onclick: () => { saveQueue(null); queueEl.replaceChildren(); note(t('Ekleme sırası temizlendi.')); } }, t('Sırayı temizle'));
+  const stopBtn = () => h('button', { class: 'btn danger', type: 'button', onclick: () => stopAuto(t('Otomatik ekleme durduruldu.')) }, t('Durdur'));
+  const typesText = (q) => cs.queueGroups(q).map((g) => `${t(g.type)} ${g.items.length}`).join(' · ');
 
   function stopAuto(message, tone = 'warn') {
     const q = readQueue();
     if (q) saveQueue({ ...q, auto: false, lastSubmit: null });
-    log('otomatik ekleme durdu', message);
+    log('otomatik ekleme durdu', message); // i18n-ignore: diagnostics log
     if (kind === 'add') runQueue(); else renderQueueStatus();
     queueEl.prepend(h('div', { class: `msg ${tone}` }, message));
   }
@@ -721,8 +729,8 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     saveQueue(null);
     const skipped = q.skipped ?? [];
     queueEl.replaceChildren(
-      h('div', { class: 'msg ok' }, `Ekleme tamamlandı${q.added ? `: ${q.added} bileşen change set'e eklendi` : ''}.`),
-      skipped.length ? h('div', { class: 'msg warn' }, `Eklenemeyen ${skipped.length}: ${skipped.map((s) => `${s.name} (${s.type} — ${s.reason})`).join(', ')}`) : '',
+      h('div', { class: 'msg ok' }, q.added ? t('Ekleme tamamlandı: {n} bileşen change set\'e eklendi.', { n: q.added }) : t('Ekleme tamamlandı.')),
+      skipped.length ? h('div', { class: 'msg warn' }, t('Eklenemeyen {n}: {list}', { n: skipped.length, list: skipped.map((s) => `${s.name} (${t(s.type)} — ${t(s.reason)})`).join(', ') })) : '',
     );
   }
 
@@ -737,24 +745,24 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   function queueItems(items) {
     let q = cs.makeQueue(csId ?? '*', items);
     if (kind === 'outbound') q = { ...cs.reconcileQueue(q, rows.map((r) => r.id)).queue, added: 0 };
-    if (!q.items.length) { note('Seçilenlerin hepsi zaten change set\'te.'); return; }
+    if (!q.items.length) { note(t('Seçilenlerin hepsi zaten change set\'te.')); return; }
     const start = (auto) => {
       saveQueue({ ...q, auto, steps: 0 });
-      log('ekleme sırası', `${q.items.length} bileşen, ${auto ? 'otomatik' : 'adım adım'}`);
+      log('ekleme sırası', `${q.items.length} bileşen, ${auto ? 'otomatik' : 'adım adım'}`); // i18n-ignore: diagnostics log
       if (kind === 'outbound') goToAdd();
-      else if (state.pages?.loading) queueEl.replaceChildren(h('div', { class: 'hint' }, 'Liste yükleniyor, ardından başlayacak…'));
+      else if (state.pages?.loading) queueEl.replaceChildren(h('div', { class: 'hint' }, t('Liste yükleniyor, ardından başlayacak…')));
       else runQueue();
     };
     // One confirmation for the whole run: it changes the change set in this org.
     queueEl.replaceChildren(
       h('div', { class: 'confirm' },
-        h('div', { class: 'all-head' }, icon('plus', 13), `${q.items.length} bileşen change set'e eklenecek`),
+        h('div', { class: 'all-head' }, icon('plus', 13), t('{n} bileşen change set\'e eklenecek', { n: q.items.length })),
         h('div', { class: 'all-sub' }, `Org: ${location.hostname} · ${typesText(q)}`),
-        h('div', { class: 'all-sub' }, `"Otomatik ekle": her tür için Salesforce'un "Add To Change Set" butonuna yardımcı basar (Salesforce'un kendi formu; istediğiniz an "Durdur"). "Adım adım": tür açılır, satırlar işaretlenir, butona siz basarsınız.`),
+        h('div', { class: 'all-sub' }, t('"Otomatik ekle": her tür için Salesforce\'un "Add To Change Set" butonuna yardımcı basar (Salesforce\'un kendi formu; istediğiniz an "Durdur"). "Adım adım": tür açılır, satırlar işaretlenir, butona siz basarsınız.')),
         h('div', { class: 'row' },
-          h('button', { class: 'btn primary', type: 'button', onclick: () => start(true) }, icon('check', 13), 'Otomatik ekle'),
-          h('button', { class: 'btn', type: 'button', onclick: () => start(false) }, 'Adım adım'),
-          h('button', { class: 'btn ghost', type: 'button', onclick: () => queueEl.replaceChildren() }, 'Vazgeç'))),
+          h('button', { class: 'btn primary', type: 'button', onclick: () => start(true) }, icon('check', 13), t('Otomatik ekle')),
+          h('button', { class: 'btn', type: 'button', onclick: () => start(false) }, t('Adım adım')),
+          h('button', { class: 'btn ghost', type: 'button', onclick: () => queueEl.replaceChildren() }, t('Vazgeç')))),
     );
   }
 
@@ -763,7 +771,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     const btn = [...doc.querySelectorAll('input[type="button"], input[type="submit"], button')]
       .find((b) => !b.closest('#sftk-cs-root') && /^(add|ekle)$/i.test((b.value || b.textContent || '').trim()));
     if (btn) { btn.click(); return; }
-    if (!csId) { stopAuto('Change set sayfasındaki "Add" butonu bulunamadı; ona siz basın, sıra Add sayfasında devam eder.', 'danger'); return; }
+    if (!csId) { stopAuto(t('Change set sayfasındaki "Add" butonu bulunamadı; ona siz basın, sıra Add sayfasında devam eder.'), 'danger'); return; }
     location.assign(new URL(`/p/mfpkg/AddToPackageFromChangeMgmtUi?id=${csId}`, url).toString());
   }
 
@@ -797,12 +805,12 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     if (last?.prefix === prefix && Date.now() - last.at < 20000) return false;
     session.set(SWITCH_KEY, { prefix, at: Date.now() });
     switching = true;
-    log('tür değiştiriliyor', prefix);
+    log('tür değiştiriliyor', prefix); // i18n-ignore: diagnostics log
     picker.value = value;
     // Salesforce submits the type form on change; submit it ourselves if nothing navigated.
     picker.dispatchEvent(new Event('change', { bubbles: true }));
     setTimeout(() => picker.form?.submit(), 1200);
-    queueEl.replaceChildren(h('div', { class: 'hint' }, 'Tür açılıyor…'));
+    queueEl.replaceChildren(h('div', { class: 'hint' }, t('Tür açılıyor…')));
     return true;
   }
 
@@ -823,11 +831,11 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     const picker = typePicker();
     const openable = (g) => picker && cs.entityOptionFor([...picker.options], g.prefix) != null;
     const auto = q.auto && !early;
-    if (q.auto && !picker) { stopAuto('Bileşen türü listesi bulunamadı; türü elle seçin.', 'danger'); return; }
+    if (q.auto && !picker) { stopAuto(t('Bileşen türü listesi bulunamadı; türü elle seçin.'), 'danger'); return; }
     if (auto) {
       // Types this page can't open are reported at the end instead of blocking the run.
       const closed = cs.queueGroups(q).filter((g) => !openable(g)).flatMap((g) => g.items.map((i) => i.id));
-      if (closed.length) { q = cs.skipQueued(q, closed, 'tür listesinde yok'); saveQueue(q); }
+      if (closed.length) { q = cs.skipQueued(q, closed, tk('tür listesinde yok')); saveQueue(q); }
       if (!q.items.length) { renderSummary(q); return; }
     }
     const current = currentPrefix(picker);
@@ -845,20 +853,20 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
         if (!r.box.checked) { r.box.checked = true; r.box.dispatchEvent(new Event('change', { bubbles: true })); }
         ticked.push({ id, r });
       }
-      const found = new Set(ticked.map((t) => t.id));
+      const found = new Set(ticked.map((x) => x.id));
       notFound = here.items.filter((i) => !found.has(i.id));
     }
 
     if (auto && here) {
-      if (notFound.length) { q = cs.skipQueued(q, notFound.map((i) => i.id), 'Add listesinde yok, zaten change set\'te olabilir'); saveQueue(q); }
+      if (notFound.length) { q = cs.skipQueued(q, notFound.map((i) => i.id), tk('Add listesinde yok, zaten change set\'te olabilir')); saveQueue(q); }
       if (ticked.length) {
         const btn = addSubmitButton(ticked[0].r.box.form);
-        if (!btn) { stopAuto('"Add To Change Set" butonu bulunamadı; işaretli satırlar için ona siz basın.', 'danger'); return; }
-        if ((q.steps ?? 0) >= MAX_STEPS) { stopAuto(`Güvenlik sınırı (${MAX_STEPS} adım) aşıldı.`, 'danger'); return; }
-        saveQueue({ ...q, steps: (q.steps ?? 0) + 1, lastSubmit: { prefix: here.prefix, ids: ticked.map((t) => t.id) } });
+        if (!btn) { stopAuto(t('"Add To Change Set" butonu bulunamadı; işaretli satırlar için ona siz basın.'), 'danger'); return; }
+        if ((q.steps ?? 0) >= MAX_STEPS) { stopAuto(t('Güvenlik sınırı ({n} adım) aşıldı.', { n: MAX_STEPS }), 'danger'); return; }
+        saveQueue({ ...q, steps: (q.steps ?? 0) + 1, lastSubmit: { prefix: here.prefix, ids: ticked.map((x) => x.id) } });
         log('otomatik ekleme', `${here.type}: ${ticked.length}`);
         queueEl.replaceChildren(h('div', { class: 'all-head' }, icon('plus', 13),
-          `Otomatik ekleniyor: ${ticked.length} ${here.type} · kalan ${q.items.length - ticked.length} bileşen`, h('span', { class: 'spacer' }), stopBtn()));
+          t('Otomatik ekleniyor: {n} {type} · kalan {left} bileşen', { n: ticked.length, type: t(here.type), left: q.items.length - ticked.length }), h('span', { class: 'spacer' }), stopBtn()));
         // A short pause so "Durdur" can still be pressed.
         setTimeout(() => { if (readQueue()?.auto) btn.click(); }, 800);
         return;
@@ -868,32 +876,34 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     if ((auto || early) && !ticked.length) {
       const target = cs.queueGroups(q).find((g) => g.prefix !== current && openable(g));
       if (target && switchType(picker, target.prefix)) return;
-      if (auto && target) { stopAuto(`${target.type} türü açılamadı; türü elle seçin.`, 'danger'); return; }
+      if (auto && target) { stopAuto(t('{type} türü açılamadı; türü elle seçin.', { type: t(target.type) }), 'danger'); return; }
     }
 
     const groupLine = (g) => {
       const isHere = g.prefix === current;
       return h('li', { class: isHere ? 'here' : '' },
-        h('span', { class: 'sftk-type-tag' }, g.type), h('b', {}, String(g.items.length)),
+        h('span', { class: 'sftk-type-tag' }, t(g.type)), h('b', {}, String(g.items.length)),
         h('span', { class: 'names' }, g.items.slice(0, 4).map((i) => i.name).join(', ') + (g.items.length > 4 ? ` +${g.items.length - 4}` : '')),
         h('span', { class: 'spacer' }),
-        isHere ? h('span', { class: 'tag ok' }, 'bu sayfada')
-          : openable(g) ? h('button', { class: 'btn ghost', type: 'button', onclick: () => { session.set(SWITCH_KEY, null); switchType(picker, g.prefix); } }, 'Bu türü aç')
-            : h('span', { class: 'tag', title: 'Tür listesinde bu tür bulunamadı; türü listeden elle seçin' }, 'elle seçin'));
+        isHere ? h('span', { class: 'tag ok' }, t('bu sayfada'))
+          : openable(g) ? h('button', { class: 'btn ghost', type: 'button', onclick: () => { session.set(SWITCH_KEY, null); switchType(picker, g.prefix); } }, t('Bu türü aç'))
+            : h('span', { class: 'tag', title: t('Tür listesinde bu tür bulunamadı; türü listeden elle seçin') }, t('elle seçin')));
     };
     const autoOn = q.auto;
     queueEl.replaceChildren(
-      h('div', { class: 'all-head' }, icon('plus', 13), `${autoOn ? 'Otomatik ekleme' : 'Ekleme sırası'}: ${q.items.length} bileşen, ${groups.length} tür`,
+      h('div', { class: 'all-head' }, icon('plus', 13), autoOn
+        ? t('Otomatik ekleme: {n} bileşen, {types} tür', { n: q.items.length, types: groups.length })
+        : t('Ekleme sırası: {n} bileşen, {types} tür', { n: q.items.length, types: groups.length }),
         h('span', { class: 'spacer' }),
-        autoOn ? stopBtn() : h('button', { class: 'btn', type: 'button', onclick: () => { saveQueue({ ...readQueue(), auto: true }); runQueue(); } }, 'Otomatik devam et'),
+        autoOn ? stopBtn() : h('button', { class: 'btn', type: 'button', onclick: () => { saveQueue({ ...readQueue(), auto: true }); runQueue(); } }, t('Otomatik devam et')),
         clearBtn()),
       autoOn
-        ? h('div', { class: 'hint' }, 'Liste yükleniyor…')
+        ? h('div', { class: 'hint' }, t('Liste yükleniyor…'))
         : here
           ? h('div', { class: `msg ${notFound.length ? 'warn' : 'ok'}` },
-            `${ticked.length} ${here.type} işaretlendi. Şimdi Salesforce'un "Add To Change Set" butonuna basın; change set sayfasından tekrar "Add"e geldiğinizde sıradaki tür açılır.`,
-            notFound.length ? ` Bu listede bulunamayan ${notFound.length}: ${notFound.slice(0, 6).map((i) => i.name).join(', ')}${notFound.length > 6 ? '…' : ''} (zaten change set'te olabilir).` : '')
-          : h('div', { class: 'msg warn' }, next ? 'Bu türde sırada bileşen yok. Aşağıdan sıradaki türü açın.' : 'Sıradaki türler bu sayfanın tür listesinde bulunamadı; türü Salesforce listesinden elle seçin.'),
+            t('{n} {type} işaretlendi. Şimdi Salesforce\'un "Add To Change Set" butonuna basın; change set sayfasından tekrar "Add"e geldiğinizde sıradaki tür açılır.', { n: ticked.length, type: t(here.type) }),
+            notFound.length ? ` ${t('Bu listede bulunamayan {n}: {names} (zaten change set\'te olabilir).', { n: notFound.length, names: `${notFound.slice(0, 6).map((i) => i.name).join(', ')}${notFound.length > 6 ? '…' : ''}` })}` : '')
+          : h('div', { class: 'msg warn' }, next ? t('Bu türde sırada bileşen yok. Aşağıdan sıradaki türü açın.') : t('Sıradaki türler bu sayfanın tür listesinde bulunamadı; türü Salesforce listesinden elle seçin.')),
       h('ul', { class: 'all-list queue-list' }, groups.map(groupLine)),
     );
   }
@@ -907,20 +917,20 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     let warn = '';
     if (stalled && queue.auto) {
       queue = { ...queue, auto: false };
-      warn = `Salesforce son adımda (${q0.lastSubmit.ids.length} bileşen) hiçbir şey eklemedi; otomatik ekleme durduruldu. Add sayfasındaki hata mesajını kontrol edin veya "Tanı"yı iletin.`;
+      warn = t('Salesforce son adımda ({n} bileşen) hiçbir şey eklemedi; otomatik ekleme durduruldu. Add sayfasındaki hata mesajını kontrol edin veya "Tanı"yı iletin.', { n: q0.lastSubmit.ids.length });
     }
     saveQueue(queue);
     queueEl.replaceChildren(
       warn ? h('div', { class: 'msg danger' }, warn) : '',
       h('div', { class: 'all-head' }, icon('plus', 13),
-        `${queue.auto ? 'Otomatik ekleme sürüyor' : 'Ekleme sırası'}: ${queue.items.length} bileşen kaldı${queue.added ? ` (${queue.added} eklendi)` : ''} · ${typesText(queue)}`,
+        `${queue.auto ? t('Otomatik ekleme sürüyor') : t('Ekleme sırası')}: ${queue.added ? t('{n} bileşen kaldı ({added} eklendi)', { n: queue.items.length, added: queue.added }) : t('{n} bileşen kaldı', { n: queue.items.length })} · ${typesText(queue)}`,
         h('span', { class: 'spacer' }),
-        queue.auto ? stopBtn() : h('button', { class: 'btn primary', type: 'button', onclick: () => { saveQueue({ ...readQueue(), auto: true }); goToAdd(); } }, 'Otomatik devam et'),
-        queue.auto ? '' : h('button', { class: 'btn', type: 'button', onclick: goToAdd }, 'Adım adım devam et'),
+        queue.auto ? stopBtn() : h('button', { class: 'btn primary', type: 'button', onclick: () => { saveQueue({ ...readQueue(), auto: true }); goToAdd(); } }, t('Otomatik devam et')),
+        queue.auto ? '' : h('button', { class: 'btn', type: 'button', onclick: goToAdd }, t('Adım adım devam et')),
         clearBtn()),
     );
     if (queue.auto) setTimeout(() => { if (readQueue()?.auto) goToAdd(); }, 900);
-    else if (done) log('ekleme sırası', `${done} eklendi`);
+    else if (done) log('ekleme sırası', `${done} eklendi`); // i18n-ignore: diagnostics log
   }
 
   // --- Filter, sort -----------------------------------------------------------
@@ -946,7 +956,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
       const th = typeof state.sort.key === 'number' ? headerRow.cells[state.sort.key] : ths[state.sort.key];
       th?.setAttribute('data-sftk-sort', state.sort.dir);
     }
-    countEl.textContent = visible.size === rows.length ? `${rows.length} ${noun}` : `${visible.size} / ${rows.length} ${noun}`;
+    countEl.textContent = visible.size === rows.length ? nounCount(rows.length) : `${visible.size} / ${nounCount(rows.length)}`;
     renderChips();
   }
 
@@ -958,8 +968,8 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
       onclick: () => { state.status = state.status === key && key !== 'all' ? 'all' : key; apply(); },
     }, label, h('b', {}, String(counts[key] ?? 0)));
     chipsEl.replaceChildren(
-      chip('all', 'Tümü'),
-      ...['missing', 'different', 'same', 'exists', 'error'].filter((k) => counts[k]).map((k) => chip(k, cs.STATUS[k].label, cs.STATUS[k].tone)),
+      chip('all', t('Tümü')),
+      ...['missing', 'different', 'same', 'exists', 'error'].filter((k) => counts[k]).map((k) => chip(k, t(cs.STATUS[k].label), cs.STATUS[k].tone)),
     );
   }
 
@@ -967,16 +977,16 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   function renderInfo(r) {
     const i = r.info;
     if (!i) {
-      r.td.name.replaceChildren(r.id ? h('span', { class: 'sftk-muted', title: 'Bu bileşen türü için ek bilgi yok' }, '—') : '');
+      r.td.name.replaceChildren(r.id ? h('span', { class: 'sftk-muted', title: t('Bu bileşen türü için ek bilgi yok') }, '—') : '');
       r.td.by.replaceChildren();
       r.td.type?.replaceChildren();
       r.td.modified.replaceChildren();
       return;
     }
-    r.td.type?.replaceChildren(h('span', { class: 'sftk-type' }, i.type));
+    r.td.type?.replaceChildren(h('span', { class: 'sftk-type' }, t(i.type)));
     r.td.name.replaceChildren(h('span', {
-      class: 'sftk-api', title: `${i.type} · kopyalamak için tıkla`,
-      onclick: () => navigator.clipboard.writeText(i.name).then(() => note(`Kopyalandı: ${i.name}`)),
+      class: 'sftk-api', title: t('{type} · kopyalamak için tıkla', { type: t(i.type) }),
+      onclick: () => navigator.clipboard.writeText(i.name).then(() => note(t('Kopyalandı: {name}', { name: i.name }))),
     }, i.name));
     r.td.by.replaceChildren(i.by ?? '');
     r.td.modified.replaceChildren(h('span', { class: 'sftk-date', title: fmtDate(i.modified) }, fmtDate(i.modified)), h('span', { class: 'sftk-sub' }, relative(i.modified)));
@@ -986,16 +996,17 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     const c = r.compare;
     if (!c) { r.td.status.replaceChildren(r.id ? h('span', { class: 'sftk-muted' }, '—') : ''); return; }
     const s = cs.STATUS[c.status];
-    const pill = h('span', { class: `sftk-pill ${s.tone}`, title: c.message ?? '' }, s.label);
+    const pill = h('span', { class: `sftk-pill ${s.tone}`, title: c.message ?? '' }, t(s.label));
     const parts = [pill];
     if (c.status === 'different' && r.info?.orgCompare) {
-      parts.push(h('a', { class: 'sftk-diff', title: 'Farkı tam ekran Org Karşılaştırma\'da aç', onclick: () => openDiff(r) }, 'Farkı gör ↗'));
+      parts.push(h('a', { class: 'sftk-diff', title: t('Farkı tam ekran Org Karşılaştırma\'da aç'), onclick: () => openDiff(r) }, t('Farkı gör ↗')));
     }
     if (c.targetModified) {
       // A later change in the target only matters when the content differs (or wasn't compared).
       const newer = c.status === 'same' ? null : cs.newerSide(r.info?.modified, c.targetModified);
-      parts.push(h('span', { class: `sftk-sub${newer === 'target' ? ' newer' : ''}`, title: `Hedefte son değişiklik: ${fmtDate(c.targetModified)}${c.targetBy ? ` · ${c.targetBy}` : ''}` },
-        newer === 'target' ? `Hedef daha yeni · ${c.targetBy ?? ''}` : `Hedef: ${relative(c.targetModified)}${c.targetBy ? ` · ${c.targetBy}` : ''}`));
+      const by = c.targetBy ? ` · ${c.targetBy}` : '';
+      parts.push(h('span', { class: `sftk-sub${newer === 'target' ? ' newer' : ''}`, title: `${t('Hedefte son değişiklik: {date}', { date: fmtDate(c.targetModified) })}${by}` },
+        newer === 'target' ? t('Hedef daha yeni · {by}', { by: c.targetBy ?? '' }) : `${t('Hedef: {when}', { when: relative(c.targetModified) })}${by}`));
     }
     r.td.status.replaceChildren(...parts);
   }
@@ -1008,19 +1019,19 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   function renderCompareControls() {
     const others = state.orgs.filter((o) => !o.current);
     if (!others.length) {
-      compareEl.replaceChildren(h('span', { class: 'hint' }, icon('compare', 14), 'Başka bir org\'la karşılaştırmak için o org\'a da bu tarayıcıda giriş yapın.'));
+      compareEl.replaceChildren(h('span', { class: 'hint' }, icon('compare', 14), t('Başka bir org\'la karşılaştırmak için o org\'a da bu tarayıcıda giriş yapın.')));
       return;
     }
     if (!others.some((o) => o.apiHost === state.target)) state.target = others[0].apiHost;
-    const sel = h('select', { 'aria-label': 'Hedef org', onchange: () => { state.target = sel.value; store.set(STORE_TARGET, sel.value); if (state.deps) { state.depCompare = new Map(); renderDeps(); } } },
+    const sel = h('select', { 'aria-label': t('Hedef org'), onchange: () => { state.target = sel.value; store.set(STORE_TARGET, sel.value); if (state.deps) { state.depCompare = new Map(); renderDeps(); } } },
       others.map((o) => h('option', { value: o.apiHost, selected: o.apiHost === state.target }, cs.orgLabel(o, state.orgs))));
     const busy = Boolean(state.comparing);
     if (state.deps && !state.depChecking) renderDeps();
     compareEl.replaceChildren(
-      h('span', { class: 'label' }, icon('compare', 14), 'Hedef org'),
+      h('span', { class: 'label' }, icon('compare', 14), t('Hedef org')),
       sel,
       h('button', { class: 'btn primary', type: 'button', disabled: busy || state.loading, onclick: compare },
-        busy ? `Karşılaştırılıyor ${state.comparing.done}/${state.comparing.total}` : 'Karşılaştır'),
+        busy ? t('Karşılaştırılıyor {done}/{total}', { done: state.comparing.done, total: state.comparing.total }) : t('Karşılaştır')),
     );
   }
 
@@ -1028,7 +1039,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     const items = rows.filter((r) => r.info).map((r) => ({ id: r.info.id, prefix: r.info.prefix, key: r.info.key, localName: r.info.localName }));
     if (!items.length) { note(whyNoInfo(), 'danger'); return; }
     const target = state.target;
-    log('karşılaştırma başladı', `${items.length} bileşen → ${target}`);
+    log('karşılaştırma başladı', /* i18n-ignore */ `${items.length} bileşen → ${target}`);
     const byId = new Map(rows.filter((r) => r.info).map((r) => [r.info.id, r]));
     state.compareError = null;
     state.comparing = { done: 0, total: items.length };
@@ -1044,14 +1055,14 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
       const part = items.slice(i, i + COMPARE_BATCH);
       try {
         const result = await send({ type: 'changeSet', action: 'compare', target, items: part });
-        log('karşılaştırma yanıtı', `${result?.length ?? 0} sonuç`);
+        log('karşılaştırma yanıtı', /* i18n-ignore */ `${result?.length ?? 0} sonuç`);
         for (const c of result) {
           const r = byId.get(c.id);
           if (r) { r.compare = c; renderCompare(r); }
         }
       } catch (err) {
-        state.compareError = `Karşılaştırma hatası: ${err.message}`;
-        log('karşılaştırma hatası', err.message);
+        state.compareError = t('Karşılaştırma hatası: {message}', { message: err.message });
+        log('karşılaştırma hatası', err.message); // i18n-ignore: diagnostics log
         part.forEach((it) => { const r = byId.get(it.id); r.compare = { status: 'error', message: err.message }; renderCompare(r); });
       }
       state.comparing.done = Math.min(items.length, i + COMPARE_BATCH);
@@ -1070,19 +1081,19 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     rangeRow.classList.toggle('on', Boolean(state.range));
   }
   apply();
-  compareEl.append(h('span', { class: 'hint' }, 'Org\'lar yükleniyor…'));
+  compareEl.append(h('span', { class: 'hint' }, t('Org\'lar yükleniyor…')));
   state.target = store.get(STORE_TARGET);
 
   const ids = rows.map((r) => r.id).filter(Boolean);
-  log('satırlar', `${rows.length} satır, ${ids.length} ID${ids.length ? ` (örnek: ${ids.slice(0, 3).join(', ')})` : ''}`);
-  if (!ids.length) log('ilk satır', rows[0]?.el.outerHTML.replace(/\s+/g, ' ').slice(0, 600));
+  log('satırlar', /* i18n-ignore */ `${rows.length} satır, ${ids.length} ID${ids.length ? ` (örnek: ${ids.slice(0, 3).join(', ')})` : ''}`);
+  if (!ids.length) log('ilk satır', /* i18n-ignore */ rows[0]?.el.outerHTML.replace(/\s+/g, ' ').slice(0, 600));
 
   /** Why no row has component info, in words the user can act on. */
   function whyNoInfo() {
-    if (!ids.length) return `Satırlarda bileşen ID'si bulunamadı (${rows.length} satır). "Tanı"ya basıp sonucu iletin.`;
-    if (state.errors.length) return `Bileşen bilgisi alınamadı: ${state.errors.map((e) => `${e.type}: ${e.message}`).join(' · ')}`;
-    if (state.unsupported.length) return `Bu bileşen türü henüz desteklenmiyor (ID öneki: ${state.unsupported.join(', ')}). "Tanı"ya basıp sonucu iletin.`;
-    return `Satırlardaki ${ids.length} ID için Salesforce kayıt döndürmedi (örnek: ${ids[0]}). "Tanı"ya basıp sonucu iletin.`;
+    if (!ids.length) return t('Satırlarda bileşen ID\'si bulunamadı ({n} satır). "Tanı"ya basıp sonucu iletin.', { n: rows.length });
+    if (state.errors.length) return t('Bileşen bilgisi alınamadı: {list}', { list: state.errors.map((e) => `${t(e.type)}: ${e.message}`).join(' · ') });
+    if (state.unsupported.length) return t('Bu bileşen türü henüz desteklenmiyor (ID öneki: {prefixes}). "Tanı"ya basıp sonucu iletin.', { prefixes: state.unsupported.join(', ') });
+    return t('Satırlardaki {n} ID için Salesforce kayıt döndürmedi (örnek: {id}). "Tanı"ya basıp sonucu iletin.', { n: ids.length, id: ids[0] });
   }
   /** API name / last modified for the given rows (from Salesforce, read-only). */
   async function loadInfo(list) {
@@ -1095,10 +1106,10 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
         for (const r of list) r.info = r.id ? byId.get(r.id) ?? byId.get([...byId.keys()].find((k) => k.startsWith(r.id))) ?? null : null;
         state.errors.push(...value.errors);
         state.unsupported = [...new Set([...state.unsupported, ...(value.unsupported ?? [])])];
-        log('bilgi', `${value.items.length}/${want.length} bileşen${value.unsupported?.length ? `, desteklenmeyen önek: ${value.unsupported.join(',')}` : ''}${value.errors.length ? `, hatalar: ${value.errors.map((e) => `${e.type}: ${e.message}`).join(' | ')}` : ''}`);
+        log('bilgi', /* i18n-ignore */ `${value.items.length}/${want.length} bileşen${value.unsupported?.length ? `, desteklenmeyen önek: ${value.unsupported.join(',')}` : ''}${value.errors.length ? `, hatalar: ${value.errors.map((e) => `${e.type}: ${e.message}`).join(' | ')}` : ''}`);
       } catch (err) {
-        state.errors.push({ type: 'Tümü', message: err.message });
-        log('bilgi hatası', err.message);
+        state.errors.push({ type: tk('Tümü'), message: err.message });
+        log('bilgi hatası', err.message); // i18n-ignore: diagnostics log
       }
     }
     list.forEach(renderInfo);
@@ -1121,7 +1132,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
         const pageRows = pageTable ? [...pageTable.rows].filter(isDataRow) : [];
         const fresh = pageRows.filter((tr) => { const id = rowId(tr); return id && !seen.has(id); });
         // Rows of another component type mean the pager URL doesn't carry the type: stop.
-        if (fresh.some((tr) => !prefixes.has(rowId(tr).slice(0, 3)))) throw new Error('başka bileşen türü döndü');
+        if (fresh.some((tr) => !prefixes.has(rowId(tr).slice(0, 3)))) throw new Error(t('başka bileşen türü döndü'));
         for (const tr of fresh) {
           const el = doc.importNode(tr, true);
           const r = makeRow(el, rows.length);
@@ -1131,14 +1142,14 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
           rows.push(r);
           added.push(r);
         }
-        log('sayfa', `lsr=${offset}: ${pageRows.length} satır, ${fresh.length} yeni`);
+        log('sayfa', `lsr=${offset}: ${pageRows.length} satır, ${fresh.length} yeni`); // i18n-ignore: diagnostics log
         if (pageRows.length < step) break;
-        countEl.textContent = `${rows.length} ${noun}…`;
+        countEl.textContent = `${nounCount(rows.length)}…`;
       }
       state.pages = { loaded: added.length };
     } catch (err) {
       state.pages = { stopped: err.message };
-      log('sayfa yükleme durdu', err.message);
+      log('sayfa yükleme durdu', err.message); // i18n-ignore: diagnostics log
     }
     await loadInfo(added);
     if (rows.some((r) => r.compare)) {
@@ -1152,7 +1163,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   if (kind === 'add') runQueue({ early: true });
   const [, orgs] = await Promise.allSettled([loadInfo(rows), send({ type: 'orgs' })]);
   state.loading = false;
-  if (!ids.length && rows.length) state.errors.push({ type: 'Satırlar', message: 'bileşen ID\'si okunamadı; arama ve sıralama çalışır, API adı ve karşılaştırma çalışmaz' });
+  if (!ids.length && rows.length) state.errors.push({ type: tk('Satırlar'), message: t('bileşen ID\'si okunamadı; arama ve sıralama çalışır, API adı ve karşılaştırma çalışmaz') });
   state.orgs = orgs.status === 'fulfilled' ? orgs.value : [];
   renderCompareControls();
   renderMessage();
@@ -1163,7 +1174,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   return { rows, state };
 }
 
-const NEXT_PAGE = /^(next|sonraki|ileri)( page| sayfa)?\b/i;
+const NEXT_PAGE = /^(next|sonraki|ileri)( page| sayfa)?\b/i; // i18n-ignore: matches Salesforce link text
 
 /** Whether the list is paginated (pager links, a "next page" link or a "1-25 of 120" total) and its pager URL. */
 function pagingOf(doc, url) {
@@ -1178,7 +1189,7 @@ function pagingOf(doc, url) {
 /** Links that look like list paging, for the diagnostics. */
 function pagerLinks(doc) {
   return [...doc.querySelectorAll('a')]
-    .filter((a) => !a.closest('#sftk-cs-root') && (/lsr|rowsperpage|lsi|lso/i.test(a.getAttribute('href') ?? '') || NEXT_PAGE.test(a.textContent.trim()) || /previous|önceki|more|fewer|daha/i.test(a.textContent)))
+    .filter((a) => !a.closest('#sftk-cs-root') && (/lsr|rowsperpage|lsi|lso/i.test(a.getAttribute('href') ?? '') || NEXT_PAGE.test(a.textContent.trim()) || /previous|önceki|more|fewer|daha/i.test(a.textContent))) // i18n-ignore: Salesforce link text
     .slice(0, 12)
     .map((a) => `${a.textContent.trim().slice(0, 40)} → ${(a.getAttribute('href') ?? '').replace(/([?&](id|cid)=)[^&]+/g, '$1…').slice(0, 220)}`);
 }

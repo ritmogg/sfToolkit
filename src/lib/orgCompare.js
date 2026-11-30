@@ -1,6 +1,7 @@
 // Metadata inventory of two orgs, matched by API name, with lazy content comparison.
 
 import { diffFlows, diffValues, normalize } from './flowDiff.js';
+import { t, tk, locale } from '../i18n/index.js';
 import { listPermissionSets, loadPermissionSet, comparePermissions, permissionSetLabel } from './permissions.js';
 
 const ns = (r, name) => (r.NamespacePrefix ? `${r.NamespacePrefix}__${name}` : name);
@@ -39,7 +40,7 @@ export const COMPARE_TYPES = {
         label: r.LatestVersion?.MasterLabel ?? r.DeveloperName,
         id: r.Id,
         versionId: r.ActiveVersionId ?? r.LatestVersionId,
-        extra: r.ActiveVersion ? `aktif v${r.ActiveVersion.VersionNumber}` : `taslak v${r.LatestVersion?.VersionNumber ?? '?'}`,
+        extra: r.ActiveVersion ? t('aktif v{n}', { n: r.ActiveVersion.VersionNumber }) : t('taslak v{n}', { n: r.LatestVersion?.VersionNumber ?? '?' }),
         modified: r.LastModifiedDate,
         by: r.LastModifiedBy?.Name,
       }));
@@ -51,7 +52,7 @@ export const COMPARE_TYPES = {
     },
   },
   apexClass: {
-    label: 'Apex Sınıfı',
+    label: tk('Apex Sınıfı'),
     async list(client) {
       const recs = await client.query('SELECT Id, Name, LastModifiedDate, LastModifiedBy.Name, ApiVersion FROM ApexClass WHERE NamespacePrefix = null');
       return recs.map((r) => ({ key: r.Name, label: r.Name, id: r.Id, extra: `API ${r.ApiVersion}`, modified: r.LastModifiedDate, by: r.LastModifiedBy?.Name }));
@@ -63,7 +64,7 @@ export const COMPARE_TYPES = {
     label: 'Apex Trigger',
     async list(client) {
       const recs = await client.query('SELECT Id, Name, TableEnumOrId, Status, LastModifiedDate, LastModifiedBy.Name FROM ApexTrigger WHERE NamespacePrefix = null');
-      return recs.map((r) => ({ key: r.Name, label: r.Name, id: r.Id, extra: `${r.TableEnumOrId} · ${r.Status === 'Active' ? 'aktif' : 'pasif'}`, modified: r.LastModifiedDate, by: r.LastModifiedBy?.Name }));
+      return recs.map((r) => ({ key: r.Name, label: r.Name, id: r.Id, extra: `${r.TableEnumOrId} · ${r.Status === 'Active' ? t('aktif') : t('pasif')}`, modified: r.LastModifiedDate, by: r.LastModifiedBy?.Name }));
     },
     content: async (client, item) => (await apexBodies(client, 'ApexTrigger')).get(item.key),
     same: (a, b) => normalizeCode(a) === normalizeCode(b),
@@ -76,7 +77,7 @@ export const COMPARE_TYPES = {
       );
       return recs.map((r) => {
         const obj = r.EntityDefinition?.QualifiedApiName ?? '?';
-        return { key: `${obj}.${ns(r, r.ValidationName)}`, label: r.ValidationName, id: r.Id, extra: `${obj} · ${r.Active ? 'aktif' : 'pasif'}`, modified: r.LastModifiedDate, by: r.LastModifiedBy?.Name };
+        return { key: `${obj}.${ns(r, r.ValidationName)}`, label: r.ValidationName, id: r.Id, extra: `${obj} · ${r.Active ? t('aktif') : t('pasif')}`, modified: r.LastModifiedDate, by: r.LastModifiedBy?.Name };
       });
     },
     content: (client, item) => client.cached(`vr:${item.id}`, () => client.toolingRecord('ValidationRule', item.id).then((r) => r.Metadata)),
@@ -87,13 +88,13 @@ export const COMPARE_TYPES = {
     async list(client) {
       const recs = await listPermissionSets(client);
       return recs.filter((r) => !r.IsOwnedByProfile && !r.NamespacePrefix && r.Type !== 'Session' && !r.Name.startsWith('X00'))
-        .map((r) => ({ key: r.Name, label: r.Label, id: r.Id, extra: r.Type === 'Group' ? 'grup' : '' }));
+        .map((r) => ({ key: r.Name, label: r.Label, id: r.Id, extra: r.Type === 'Group' ? t('grup') : '' }));
     },
     content: permSummary,
     same: (a, b) => comparePermissions([a, b]).every((s) => s.diffCount === 0),
   },
   profile: {
-    label: 'Profil',
+    label: tk('Profil'),
     async list(client) {
       const recs = await listPermissionSets(client);
       return recs.filter((r) => r.IsOwnedByProfile).map((r) => ({ key: permissionSetLabel(r), label: permissionSetLabel(r), id: r.Id }));
@@ -107,7 +108,7 @@ export const COMPARE_TYPES = {
 export function mergeInventory(listA, listB) {
   const a = new Map(listA.map((i) => [i.key, i]));
   const b = new Map(listB.map((i) => [i.key, i]));
-  const keys = [...new Set([...a.keys(), ...b.keys()])].sort((x, y) => x.localeCompare(y, 'tr'));
+  const keys = [...new Set([...a.keys(), ...b.keys()])].sort((x, y) => x.localeCompare(y, locale()));
   return keys.map((key) => {
     const ia = a.get(key);
     const ib = b.get(key);

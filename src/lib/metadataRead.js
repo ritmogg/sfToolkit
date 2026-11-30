@@ -2,6 +2,7 @@
 // GET-only SalesforceClient: this module sends exactly one operation, `readMetadata`, and only for
 // the types in METADATA_READ_ALLOWLIST. Nothing here can create, update or delete metadata.
 import { API_VERSION } from './sfApi.js';
+import { t, tk } from '../i18n/index.js';
 
 export const METADATA_READ_ALLOWLIST = new Set(['SharingRules']);
 export const SOAP_PATH = `/services/Soap/m/${API_VERSION.replace(/^v/, '')}`;
@@ -59,14 +60,14 @@ function find(el, name) {
 export function parseReadResponse(xml) {
   const doc = parseXml(xml);
   const fault = find(doc, 'Fault');
-  if (fault) throw new Error(txt(fault, 'faultstring') || 'Metadata API hatası');
+  if (fault) throw new Error(txt(fault, 'faultstring') || t('Metadata API hatası'));
   const result = find(doc, 'result');
-  if (!result) throw new Error('Metadata API yanıtı okunamadı.');
+  if (!result) throw new Error(t('Metadata API yanıtı okunamadı.'));
   return kids(result, 'records').filter((r) => r.attrs.nil !== 'true' && r.children.length);
 }
 
 export async function readMetadata(client, type, fullNames) {
-  if (!METADATA_READ_ALLOWLIST.has(type)) throw new Error(`${type} için readMetadata izinli değil.`);
+  if (!METADATA_READ_ALLOWLIST.has(type)) throw new Error(t('{type} için readMetadata izinli değil.', { type }));
   if (!fullNames.length) return [];
   const records = [];
   for (let i = 0; i < fullNames.length; i += 10) { // API limit: 10 names per call
@@ -76,8 +77,8 @@ export async function readMetadata(client, type, fullNames) {
       body: readMetadataEnvelope(client.sid, type, fullNames.slice(i, i + 10)),
     });
     const text = await res.text();
-    if (res.status === 401) throw new Error('Oturum süresi dolmuş. Salesforce sekmesini yenileyip tekrar deneyin.');
-    if (!res.ok && !/Fault/.test(text)) throw new Error(`Metadata API isteği başarısız (${res.status})`);
+    if (res.status === 401) throw new Error(t('Oturum süresi dolmuş. Salesforce sekmesini yenileyip tekrar deneyin.'));
+    if (!res.ok && !/Fault/.test(text)) throw new Error(t('Metadata API isteği başarısız ({status})', { status: res.status }));
     records.push(...parseReadResponse(text));
   }
   return records;
@@ -85,58 +86,59 @@ export async function readMetadata(client, type, fullNames) {
 
 // --- SharingRules ----------------------------------------------------------------------------
 const RULE_KINDS = [
-  ['sharingCriteriaRules', 'criteria', 'Kriter'],
-  ['sharingOwnerRules', 'owner', 'Sahip'],
-  ['sharingGuestRules', 'guest', 'Misafir kullanıcı'],
-  ['sharingTerritoryRules', 'territory', 'Bölge'],
+  ['sharingCriteriaRules', 'criteria', tk('Kriter')],
+  ['sharingOwnerRules', 'owner', tk('Sahip')],
+  ['sharingGuestRules', 'guest', tk('Misafir kullanıcı')],
+  ['sharingTerritoryRules', 'territory', tk('Bölge')],
 ];
 
 export const SHARED_TO_LABELS = {
-  allCustomerPortalUsers: 'Tüm müşteri portalı kullanıcıları',
-  allInternalUsers: 'Tüm dahili kullanıcılar',
-  allPartnerUsers: 'Tüm partner kullanıcıları',
-  channelProgramGroup: 'Kanal programı grubu',
-  channelProgramGroups: 'Kanal programı grubu',
-  group: 'Grup',
-  guestUser: 'Misafir kullanıcı',
-  managerSubordinates: 'Yönetici ve astları',
-  managers: 'Yöneticiler',
-  portalRole: 'Portal rolü',
-  portalRoleAndSubordinates: 'Portal rolü ve astları',
-  queue: 'Kuyruk',
-  role: 'Rol',
-  roleAndInternalSubordinates: 'Rol ve dahili astları',
-  roleAndSubordinates: 'Rol ve astları',
-  roleAndSubordinatesInternal: 'Rol ve dahili astları',
-  territory: 'Bölge',
-  territoryAndSubordinates: 'Bölge ve alt bölgeleri',
+  allCustomerPortalUsers: tk('Tüm müşteri portalı kullanıcıları'),
+  allInternalUsers: tk('Tüm dahili kullanıcılar'),
+  allPartnerUsers: tk('Tüm partner kullanıcıları'),
+  channelProgramGroup: tk('Kanal programı grubu'),
+  channelProgramGroups: tk('Kanal programı grubu'),
+  group: tk('Grup'),
+  guestUser: tk('Misafir kullanıcı'),
+  managerSubordinates: tk('Yönetici ve astları'),
+  managers: tk('Yöneticiler'),
+  portalRole: tk('Portal rolü'),
+  portalRoleAndSubordinates: tk('Portal rolü ve astları'),
+  queue: tk('Kuyruk'),
+  role: tk('Rol'),
+  roleAndInternalSubordinates: tk('Rol ve dahili astları'),
+  roleAndSubordinates: tk('Rol ve astları'),
+  roleAndSubordinatesInternal: tk('Rol ve dahili astları'),
+  territory: tk('Bölge'),
+  territoryAndSubordinates: tk('Bölge ve alt bölgeleri'),
 };
 
 export const OPERATION_LABELS = {
-  equals: 'eşittir',
-  notEqual: 'eşit değil',
+  equals: tk('eşittir'),
+  notEqual: tk('eşit değil'),
   lessThan: '<',
   greaterThan: '>',
   lessOrEqual: '≤',
   greaterOrEqual: '≥',
-  contains: 'içerir',
-  notContain: 'içermez',
-  startsWith: 'ile başlar',
-  includes: 'şunları içerir',
-  excludes: 'şunları içermez',
-  within: 'içinde',
+  contains: tk('içerir'),
+  notContain: tk('içermez'),
+  startsWith: tk('ile başlar'),
+  includes: tk('şunları içerir'),
+  excludes: tk('şunları içermez'),
+  within: tk('içinde'),
 };
 
 /** `<sharedTo><group>Sales</group></sharedTo>` → [{ kind: 'group', label: 'Grup', name: 'Sales' }] */
 export function principals(el) {
-  return (el?.children ?? []).map((c) => ({ kind: c.name, label: SHARED_TO_LABELS[c.name] ?? c.name, name: c.text.trim() }));
+  return (el?.children ?? []).map((c) => ({ kind: c.name, label: SHARED_TO_LABELS[c.name] ? t(SHARED_TO_LABELS[c.name]) : c.name, name: c.text.trim() }));
 }
 export const principalText = (list) => list.map((p) => (p.name && !/^all|^guestUser$/.test(p.kind) ? `${p.label}: ${p.name}` : p.label)).join(', ');
 
 export function criteriaText(items, booleanFilter) {
-  const parts = items.map((c, i) => `${booleanFilter ? `${i + 1}. ` : ''}${c.field} ${OPERATION_LABELS[c.operation] ?? c.operation} ${c.value === '' ? '(boş)' : `"${c.value}"`}`);
+  const op = (o) => (OPERATION_LABELS[o] ? t(OPERATION_LABELS[o]) : o);
+  const parts = items.map((c, i) => `${booleanFilter ? `${i + 1}. ` : ''}${c.field} ${op(c.operation)} ${c.value === '' ? t('(boş)') : `"${c.value}"`}`);
   if (!parts.length) return '';
-  return booleanFilter ? `${parts.join(' · ')} — Mantık: ${booleanFilter}` : parts.join(' VE ');
+  return booleanFilter ? t('{criteria} — Mantık: {logic}', { criteria: parts.join(' · '), logic: booleanFilter }) : parts.join(` ${t('VE')} `);
 }
 
 /** One `records` element of type SharingRules → plain rules. */
@@ -151,7 +153,7 @@ export function normalizeSharingRules(record) {
     return {
       object,
       type,
-      typeLabel,
+      typeLabel: t(typeLabel),
       name: txt(r, 'fullName'),
       label: txt(r, 'label') || txt(r, 'fullName'),
       description: txt(r, 'description'),
@@ -175,6 +177,6 @@ export async function readSharingRules(client, objects) {
 }
 
 export function sharingRulesCsv(rules) {
-  return [['Nesne', 'Tür', 'Ad', 'Etiket', 'Kaynak / Kriter', 'Paylaşılan', 'Erişim', 'Ek erişim', 'Açıklama'],
+  return [[t('Nesne'), t('Tür'), t('Ad'), t('Etiket'), t('Kaynak / Kriter'), t('Paylaşılan'), t('Erişim'), t('Ek erişim'), t('Açıklama')],
     ...rules.map((r) => [r.object, r.typeLabel, r.name, r.label, r.source, r.target, r.accessLevel, r.extra.map((e) => `${e.label}: ${e.value}`).join('; '), r.description])];
 }
