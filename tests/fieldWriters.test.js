@@ -51,12 +51,21 @@ test('flowFieldWrites: Get Records output counts as a record of the object', () 
   assert.equal(flowValueText({ formulaExpression: 'TODAY()' }), 'TODAY()');
 });
 
+test('apexFieldMentions: yorumlar sayılmaz, atama satırı önce gösterilir', () => {
+  const body = '/** sets Flag__c */\nif (a.Flag__c == 1) {}\nx(a.Flag__c);\ny(a.Flag__c);\na.Flag__c = 2;\nnew Account(Flag__c = 3);';
+  const m = apexFieldMentions(body, 'Flag__c', 2);
+  assert.equal(m.count, 5);
+  assert.deepEqual(m.lines.map((l) => l.n), [5, 6]);
+  assert.equal(isApexTest('@IsTest\nprivate class X {}'), true);
+  assert.equal(isApexTest('// @isTest\nclass X {}'), false);
+});
+
 test('apexFieldMentions: whole word, case-insensitive, assignment detection', () => {
   const body = 'trigger T on Account (before update) {\n  for (Account a : Trigger.new) {\n    if (a.rating == null) a.Rating = \'Hot\';\n    a.RatingScore__c = 1;\n  }\n  // Rating\n}';
   const m = apexFieldMentions(body, 'Rating');
-  assert.equal(m.count, 2);
+  assert.equal(m.count, 1); // the "// Rating" comment no longer counts
   assert.equal(m.assigns, true);
-  assert.deepEqual(m.lines.map((l) => l.n), [3, 6]);
+  assert.deepEqual(m.lines.map((l) => l.n), [3]);
   const r = apexFieldMentions('if (a.Rating == \'x\') {}', 'Rating');
   assert.equal(r.assigns, false);
   assert.equal(apexFieldMentions('a.put(\'Rating\', 1);', 'Rating').assigns, true);
@@ -106,6 +115,7 @@ test('loadFieldWriters: all sources through a fake runner; one failing source is
       if (/FROM FlowDefinitionView/.test(soql)) return [{ DurableId: '300a', ApiName: 'Acc_Before', Label: 'Acc Before', ProcessType: 'AutoLaunchedFlow', TriggerType: 'RecordBeforeSave', TriggerObjectOrEventId: 'Account', ActiveVersionId: '301000000000001AAA' }];
       if (/FROM FieldDefinition/.test(soql)) return [{ DurableId: 'Account.Rating' }];
       if (/FROM ApexTrigger/.test(soql)) return [{ Id: '01q1', Name: 'AccT', Status: 'Active', Body: 'a.Rating = 1;' }, { Id: '01q2', Name: 'Other', Status: 'Active', Body: 'nothing' }];
+      if (/FROM ApexClass/.test(soql)) return [];
       throw new Error(`unexpected ${soql}`);
     },
     async tooling(soql) {
@@ -243,4 +253,96 @@ test('userLensRows: FLS, record access, formula fields and layout read-only', ()
   assert.deepEqual(filterLensRows(full.rows, { status: 'read' }).map((r) => r.field), ['Puan', 'Toplam'].map((l) => full.rows.find((r) => r.label === l).field));
   assert.deepEqual(filterLensRows(readOnly.rows, { layoutOnly: true }).map((r) => r.field), ['Rating']);
   assert.deepEqual(filterLensRows(full.rows, { term: 'gizl' }).map((r) => r.field), ['Secret__c']);
+});
+
+import { apexClassRefs, stripApexComments, isApexTest } from '../src/lib/fieldWriters.js';
+
+test('stripApexComments: yorumlar atılır, metin içindeki // korunur', () => {
+  const code = stripApexComments("a = 'http://x'; // Helper.run()\n/* Other.go(); */ b();");
+  assert.match(code, /'http:\/\/x'/);
+  assert.doesNotMatch(code, /Helper|Other/);
+  assert.equal(code.split('\n').length, 2);
+});
+
+test('apexClassRefs: new, statik çağrı, tip bildirimi, generic ve Type.forName', () => {
+  const body = `trigger AccT on Account (before update) {
+    new AccountTriggerHandler().run();
+    AccountService svc = AccountService.instance();
+    List<AccountWrapper> ws = new List<AccountWrapper>();
+    Utils.log(Trigger.new);
+    System.debug(acc.put('X', 1));
+    Type t = Type.forName('DynamicHandler');
+    // CommentedOut.run();
+    String s = 'Quoted.run()';
+  }`;
+  const refs = apexClassRefs(body, 'AccT');
+  for (const n of ['AccountTriggerHandler', 'AccountService', 'AccountWrapper', 'Utils', 'DynamicHandler']) assert.ok(refs.includes(n), n);
+  for (const n of ['System', 'Trigger', 'List', 'String', 'acc', 'CommentedOut', 'Quoted', 'AccT', 'Type']) assert.ok(!refs.includes(n), n);
+});
+
+test('loadFieldWriters: trigger → handler → helper zincirindeki sınıflarda atama bulunur', async () => {
+  const classes = {
+    AccountTriggerHandler: { Id: '01p1', Name: 'AccountTriggerHandler', Body: 'public class AccountTriggerHandler { public void run() { AccountHelper.setFlag(Trigger.new); } }' },
+    AccountHelper: { Id: '01p2', Name: 'AccountHelper', Body: 'public class AccountHelper {\n  public static void setFlag(List<Account> rows) {\n    for (Account a : rows) a.AiWorker_HasError__c = true;\n  }\n}' },
+    Unrelated: { Id: '01p3', Name: 'Unrelated', Body: 'public class Unrelated {}' },
+    BatchJob: { Id: '01p4', Name: 'BatchJob', Body: 'global class BatchJob { void x(Account a) { a.put(\'AiWorker_HasError__c\', false); } }' },
+    Reader: { Id: '01p5', Name: 'Reader', Body: 'public class Reader { Boolean x(Account a) { return a.AiWorker_HasError__c; } }' },
+    HelperTest: { Id: '01p6', Name: 'HelperTest', Body: '@isTest private class HelperTest { static void t() { a.AiWorker_HasError__c = true; } }' },
+  };
+  const asked = [];
+  const runner = {
+    async query(soql) {
+      if (/FROM EntityDefinition/.test(soql)) return [{ DurableId: 'Account' }];
+      if (/FROM ApexTrigger/.test(soql)) return [{ Id: '01q1', Name: 'AccT', Status: 'Active', Body: 'trigger AccT on Account (before update) { new AccountTriggerHandler().run(); }' }];
+      if (/FROM ApexClass WHERE Name IN/.test(soql)) {
+        asked.push(soql);
+        const names = [...soql.matchAll(/'(\w+)'/g)].map((m) => m[1].toLowerCase());
+        return Object.values(classes).filter((c) => names.includes(c.Name.toLowerCase()));
+      }
+      if (/FROM ApexClass WHERE Id IN/.test(soql)) return [classes.BatchJob, classes.Reader, classes.HelperTest].filter((c) => soql.includes(c.Id));
+      return [];
+    },
+    async tooling(soql) {
+      if (/FROM CustomField/.test(soql)) { assert.match(soql, /DeveloperName = 'AiWorker_HasError'/); return [{ Id: '00N1' }]; }
+      if (/FROM MetadataComponentDependency/.test(soql)) {
+        assert.match(soql, /RefMetadataComponentId = '00N1'/);
+        return ['01p2', '01p4', '01p5', '01p6'].map((id) => ({ MetadataComponentId: id }));
+      }
+      return [];
+    },
+    toolingRecord: async () => ({}),
+    describeGlobal: async () => [],
+    describe: async () => ({ fields: [] }),
+  };
+  const res = await loadFieldWriters(runner, { sobject: 'Account', field: { name: 'AiWorker_HasError__c', label: 'Has Error', type: 'boolean', custom: true } });
+  assert.deepEqual(res.triggers, []);
+  const byName = Object.fromEntries(res.apex.classes.map((c) => [c.name, c]));
+  assert.deepEqual(Object.keys(byName).sort(), ['AccountHelper', 'BatchJob']);
+  assert.deepEqual(byName.AccountHelper.path, ['AccT', 'AccountTriggerHandler', 'AccountHelper']);
+  assert.equal(byName.AccountHelper.viaTrigger, true);
+  assert.equal(byName.AccountHelper.assigns, true);
+  assert.deepEqual(byName.AccountHelper.lines.map((l) => l.n), [3]);
+  assert.equal(byName.BatchJob.viaTrigger, false);
+  assert.equal(byName.BatchJob.assigns, true);
+  assert.equal(res.apex.scanned, 5);
+  assert.equal(res.apex.tests, 1);
+  assert.equal(res.apex.readers, 1);
+  assert.equal(writerCount(res), 2);
+  assert.equal(asked.length, 3); // trigger → handler → helper (helper's List<Account> yields one last empty lookup)
+  assert.deepEqual(res.warnings, []);
+});
+
+test('loadFieldWriters: bağımlılık API hatası sınıf taramasını düşürmez', async () => {
+  const runner = {
+    async query(soql) {
+      if (/FROM ApexTrigger/.test(soql)) return [{ Id: '01q1', Name: 'AccT', Status: 'Active', Body: 'AccountHelper.go();' }];
+      if (/FROM ApexClass WHERE Name IN/.test(soql)) return [{ Id: '01p2', Name: 'AccountHelper', Body: 'a.Flag__c = 1;' }];
+      return [];
+    },
+    async tooling(soql) { if (/MetadataComponentDependency|CustomField/.test(soql)) throw new Error('beta kapalı'); return []; },
+    toolingRecord: async () => ({}), describeGlobal: async () => [], describe: async () => ({ fields: [] }),
+  };
+  const res = await loadFieldWriters(runner, { sobject: 'Account', field: { name: 'Flag__c', label: 'Flag', type: 'double', custom: true } });
+  assert.equal(res.apex.classes.length, 1);
+  assert.match(res.apex.refError, /beta/);
 });

@@ -1,6 +1,7 @@
 // "Bu alanı ne değiştiriyor?": what writes one field of an object — the record's own field
 // history, flows (and Process Builder) that assign it, workflow field updates and Apex
-// triggers whose body mentions it.
+// triggers whose body mentions it, plus the Apex classes those triggers call (handler → helper →
+// utility, a few levels deep) and, for custom fields, classes the dependency API says use it.
 //
 // Pure parsing + one read-only loader (SELECTs and Tooling GETs only). No chrome.* here:
 // the in-page panel imports this file. The loader takes a runner like lib/automation.js:
@@ -126,17 +127,159 @@ export function apexFieldMentions(body, field, maxLines = 3) {
   const name = String(field).replace(/[^\w]/g, '');
   if (!name) return { count: 0, lines: [], assigns: false };
   const word = new RegExp(`(?<![\\w$])${name}(?![\\w])`, 'i');
-  const assign = new RegExp(`\\.\\s*${name}\\s*(?:=(?!=)|\\+=|-=)|['"]${name}['"]\\s*,`, 'i');
-  const lines = [];
-  let count = 0;
-  let assigns = false;
-  String(body ?? '').split(/\r?\n/).forEach((text, i) => {
-    if (!word.test(text)) return;
-    count++;
-    if (assign.test(text)) assigns = true;
-    if (lines.length < maxLines) lines.push({ n: i + 1, text: text.trim().slice(0, 160) });
+  const assign = new RegExp(`(?:\\.\\s*|[(,]\\s*)${name}\\s*(?:=(?!=)|\\+=|-=)|['"]${name}['"]\\s*,`, 'i');
+  const original = String(body ?? '').split(/\r?\n/);
+  // Match on code without comments (line numbers are kept), show the original line.
+  const hits = [];
+  stripApexComments(body).split(/\r?\n/).forEach((text, i) => {
+    if (word.test(text)) hits.push({ n: i + 1, text: (original[i] ?? text).trim().slice(0, 160), assigns: assign.test(text) });
   });
-  return { count, lines, assigns };
+  const shown = [...hits.filter((x) => x.assigns), ...hits.filter((x) => !x.assigns)].slice(0, maxLines).sort((a, b) => a.n - b.n);
+  return { count: hits.length, lines: shown.map(({ n, text }) => ({ n, text })), assigns: hits.some((x) => x.assigns) };
+}
+
+// --- Apex classes called from the triggers ------------------------------------------------
+
+export const APEX_CLASS_LIMIT = 150;
+export const APEX_DEPTH = 4;
+const CHUNK = 100;
+
+// Apex system namespaces/types: never org classes, so not worth asking for.
+const APEX_BUILTINS = new Set(('system database trigger string list map set schema math date datetime time json jsonparser '
+  + 'jsongenerator limits userinfo test integer decimal double long boolean id object sobject blob crypto encodingutil type '
+  + 'exception dmlexception queryexception label apexpages messaging http httprequest httpresponse url pattern matcher '
+  + 'approval search eventbus logginglevel auth site network connectapi flow invocable process callable queueable '
+  + 'schedulable database.batchable iterable iterator comparable void this super null true false').split(' '));
+
+/** Apex code without comments (string literals kept, so '//' inside a URL survives). */
+export function stripApexComments(body) {
+  const src = String(body ?? '');
+  let out = '';
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === "'") {
+      const start = i;
+      for (i++; i < src.length && src[i] !== "'" && src[i] !== '\n'; i++) if (src[i] === '\\') i++;
+      out += src.slice(start, i + 1);
+    } else if (c === '/' && src[i + 1] === '/') {
+      while (i < src.length && src[i] !== '\n') i++;
+      out += '\n';
+    } else if (c === '/' && src[i + 1] === '*') {
+      const end = src.indexOf('*/', i + 2);
+      const stop = end < 0 ? src.length : end + 2;
+      out += src.slice(i, stop).replace(/[^\n]/g, '');
+      i = stop - 1;
+    } else out += c;
+  }
+  return out;
+}
+
+/**
+ * Class names an Apex body probably uses: `new X(`, `X.method(`, `X var` declarations, `List<X>`,
+ * `Type.forName('X')`. Heuristic (text, not a parser): uppercase names only for calls and
+ * declarations so variables (`acc.put(`) don't count; unknown names simply match no class.
+ */
+export function apexClassRefs(body, selfName = '') {
+  const code = stripApexComments(body);
+  const bare = code.replace(/'(?:[^'\\\n]|\\.)*'/g, "''");
+  const names = new Set();
+  const add = (n) => {
+    if (!n || APEX_BUILTINS.has(n.toLowerCase()) || same(n, selfName)) return;
+    names.add(n);
+  };
+  for (const m of bare.matchAll(/\bnew\s+([A-Za-z]\w*)\s*[(<[]/g)) add(m[1]);
+  for (const m of bare.matchAll(/\b([A-Z]\w*)\s*\.\s*[A-Za-z_]\w*\s*\(/g)) add(m[1]);
+  for (const m of bare.matchAll(/\b([A-Z]\w*)(?:\s*<[^<>;=]*>)?\s+[A-Za-z_]\w*\s*(?:=(?!=)|;|,|\)|:)/g)) add(m[1]);
+  for (const m of bare.matchAll(/<\s*([A-Z]\w*)\s*(?:,\s*([A-Z]\w*)\s*)?>/g)) { add(m[1]); add(m[2]); }
+  for (const m of code.matchAll(/\bType\s*\.\s*forName\s*\(\s*(?:'[^']*'\s*,\s*)?'(\w+)'/gi)) add(m[1]);
+  return [...names];
+}
+
+/** Test class: never runs in a real save. */
+export const isApexTest = (body) => /@\s*isTest\b/i.test(stripApexComments(body));
+
+const unmanagedFirst = (rows) => [...rows].sort((a, b) => Number(Boolean(a.NamespacePrefix)) - Number(Boolean(b.NamespacePrefix)));
+const inList = (values) => values.map((v) => `'${escapeSoql(v)}'`).join(', ');
+const apexClassSetup = (id) => `/lightning/setup/ApexClasses/page?address=${encodeURIComponent(`/${id}`)}`;
+
+/** Custom field DeveloperName: no namespace prefix, no __c. */
+export function customFieldDeveloperName(name) {
+  const base = String(name ?? '').replace(/__c$/i, '');
+  const parts = base.split('__');
+  return parts[parts.length - 1];
+}
+
+/**
+ * Apex classes that mention the field: those reached from the object's triggers (breadth-first,
+ * APEX_DEPTH levels, at most APEX_CLASS_LIMIT classes), and for custom fields the classes the
+ * dependency API lists as using it (batch, queueable, invocable… not called from a trigger).
+ */
+async function loadApexClasses(runner, triggerRows, field, objectNames) {
+  const seen = new Map(); // lower name → { row, path }
+  let frontier = triggerRows.filter((r) => r.Body && r.Body !== '(hidden)').map((r) => ({ name: r.Name, body: r.Body, path: [r.Name] }));
+  let truncated = false;
+  let depthLimited = false;
+  for (let depth = 1; frontier.length && !truncated; depth++) {
+    if (depth > APEX_DEPTH) { depthLimited = true; break; }
+    const wanted = new Map();
+    for (const f of frontier) {
+      for (const n of apexClassRefs(f.body, f.name)) {
+        const k = lower(n);
+        if (!seen.has(k) && !wanted.has(k)) wanted.set(k, { name: n, path: f.path });
+      }
+    }
+    if (!wanted.size) break;
+    const names = [...wanted.values()].map((w) => w.name);
+    const rows = [];
+    for (let i = 0; i < names.length; i += CHUNK) {
+      rows.push(...await runner.query(`SELECT Id, Name, NamespacePrefix, Body FROM ApexClass WHERE Name IN (${inList(names.slice(i, i + CHUNK))})`));
+    }
+    frontier = [];
+    for (const r of unmanagedFirst(rows)) {
+      const k = lower(r.Name);
+      if (seen.has(k)) continue;
+      if (seen.size >= APEX_CLASS_LIMIT) { truncated = true; break; }
+      const path = [...(wanted.get(k)?.path ?? []), r.Name];
+      seen.set(k, { row: r, path, viaTrigger: true });
+      if (r.Body && r.Body !== '(hidden)') frontier.push({ name: r.Name, body: r.Body, path });
+    }
+  }
+
+  let refError = null;
+  if (field.custom || /__c$/i.test(field.name)) {
+    try {
+      const [cf] = await runner.tooling(`SELECT Id FROM CustomField WHERE TableEnumOrId IN (${inList(objectNames)})
+        AND DeveloperName = '${escapeSoql(customFieldDeveloperName(field.name))}'`);
+      if (cf?.Id) {
+        const deps = await runner.tooling(`SELECT MetadataComponentId, MetadataComponentName FROM MetadataComponentDependency
+          WHERE RefMetadataComponentId = '${escapeSoql(cf.Id)}' AND MetadataComponentType = 'ApexClass'`);
+        const known = new Set([...seen.values()].map((v) => v.row.Id));
+        const ids = [...new Set(deps.map((d) => d.MetadataComponentId))].filter((id) => !known.has(id));
+        for (let i = 0; i < ids.length; i += CHUNK) {
+          const rows = await runner.query(`SELECT Id, Name, NamespacePrefix, Body FROM ApexClass WHERE Id IN (${inList(ids.slice(i, i + CHUNK))})`);
+          for (const r of rows) if (!seen.has(lower(r.Name))) seen.set(lower(r.Name), { row: r, path: [r.Name], viaTrigger: false });
+        }
+      }
+    } catch (err) {
+      refError = err?.message ?? String(err);
+    }
+  }
+
+  let hidden = 0;
+  let tests = 0;
+  let readers = 0;
+  const classes = [];
+  for (const { row, path, viaTrigger } of seen.values()) {
+    if (row.Body === '(hidden)' || !row.Body) { hidden++; continue; }
+    if (isApexTest(row.Body)) { tests++; continue; }
+    const m = apexFieldMentions(row.Body, field.name);
+    if (!m.count) continue;
+    // A class outside the trigger chain that only reads the field doesn't change it: count it only.
+    if (!viaTrigger && !m.assigns) { readers++; continue; }
+    classes.push({ id: row.Id, name: row.Name, path, viaTrigger, managed: Boolean(row.NamespacePrefix), ...m, setup: apexClassSetup(row.Id) });
+  }
+  classes.sort((a, b) => Number(b.assigns) - Number(a.assigns) || Number(b.viaTrigger) - Number(a.viaTrigger) || a.path.length - b.path.length || a.name.localeCompare(b.name));
+  return { classes, scanned: seen.size, truncated, depthLimited, hidden, tests, readers, refError };
 }
 
 // --- Workflow field updates ---------------------------------------------------------------
@@ -158,7 +301,8 @@ export function normalizeFieldUpdates(rows, metaById = {}) {
 
 /** Total of "writers" found (history excluded). */
 export function writerCount(result) {
-  return (result.flows?.items.length ?? 0) + (result.fieldUpdates?.length ?? 0) + (result.triggers?.filter((t) => t.assigns).length ?? 0);
+  return (result.flows?.items.length ?? 0) + (result.fieldUpdates?.length ?? 0) + (result.triggers?.filter((t) => t.assigns).length ?? 0)
+    + (result.apex?.classes.filter((c) => c.assigns).length ?? 0);
 }
 
 // --- Loader -------------------------------------------------------------------------------
@@ -172,7 +316,7 @@ const flowMetaCache = new Map(); // active version id → Promise<Metadata> (an 
  */
 export async function loadFieldWriters(runner, { sobject, field, recordId, describe = null }) {
   const warnings = [];
-  const result = { field: field.name, history: null, flows: null, fieldUpdates: null, triggers: null, warnings };
+  const result = { field: field.name, history: null, flows: null, fieldUpdates: null, triggers: null, apex: null, warnings };
   const guard = async (source, fn) => {
     try { await fn(); } catch (err) { warnings.push({ source, message: err?.message ?? String(err) }); }
   };
@@ -244,9 +388,10 @@ export async function loadFieldWriters(runner, { sobject, field, recordId, descr
           setup: `/lightning/setup/ApexTriggers/page?address=${encodeURIComponent(`/${t.Id}`)}`,
         } : null;
       }).filter(Boolean);
+      await guard('apex', async () => { result.apex = await loadApexClasses(runner, rows, field, objectNames); });
     }),
   ]);
   return result;
 }
 
-export const SOURCE_LABELS = { history: tk('Alan geçmişi'), flows: tk('Flow\'lar'), fieldUpdates: tk('Workflow alan güncellemeleri'), triggers: tk('Apex trigger\'lar') };
+export const SOURCE_LABELS = { history: tk('Alan geçmişi'), flows: tk('Flow\'lar'), fieldUpdates: tk('Workflow alan güncellemeleri'), triggers: tk('Apex trigger\'lar'), apex: tk('Apex sınıfları') };

@@ -177,7 +177,7 @@ export default {
   '{obj} · {event}: {n} otomasyon, çalışma sırasıyla': (p) => `${p.obj} · ${p.event}: ${p.n} automation${p.n === 1 ? '' : 's'}, in execution order`,
   // src/content/fieldWritersView.js
   'Taranıyor…': 'Scanning…',
-  'Geçmiş, flow\'lar, workflow ve trigger\'lar taranıyor…': 'Scanning history, flows, workflow and triggers…',
+  'Geçmiş, flow\'lar, workflow, trigger\'lar ve Apex sınıfları taranıyor…': 'Scanning history, flows, workflow, triggers and Apex classes…',
   '{field} alanını değiştirenler': 'What changes {field}',
   'Bu alanı ne değiştiriyor?': 'What changes this field?',
   '{n} otomasyon yazıyor': (p) => `${p.n} automation${p.n === 1 ? '' : 's'} write${p.n === 1 ? 's' : ''} it`,
@@ -203,7 +203,6 @@ export default {
   'Geçiyor': 'Mentioned',
   'Kod gizli (yönetilen paket).': 'Code hidden (managed package).',
   '+{n} satır daha': (p) => `+${p.n} more line${p.n === 1 ? '' : 's'}`,
-  'Apex sınıfları, entegrasyonlar ve kullanıcı düzenlemeleri taranmaz; onları alan geçmişinde görürsünüz. Trigger araması metin eşleşmesidir.': 'Apex classes, integrations and user edits aren\'t scanned; you\'ll see them in field history. The trigger search is a text match.',
 
   // content/pageWeightData.js, pageWeightView.js
   'Sekme': 'Tab',
@@ -511,4 +510,17 @@ export default {
   'Bu sayfada kayıt veya flow ID\'si yok': 'No record or flow ID on this page',
   'Panoya kopyalanamadı': 'Couldn\'t copy to the clipboard',
 
+  // Field writers: Apex classes reached from triggers
+  'Apex sınıfları': 'Apex classes',
+  'Trigger\'ların çağırdığı sınıflarda alan adı geçmiyor.': 'The field name doesn\'t appear in the classes the triggers call.',
+  'Çağrı yolu': 'Call path',
+  'Trigger\'dan çağrılmıyor; alana doğrudan referans veriyor (batch, queueable, invocable…).': 'Not called from a trigger; references the field directly (batch, queueable, invocable…).',
+  '{n} sınıf tarandı (trigger\'lardan en fazla {depth} seviye)': (p) => `${p.n} class${p.n === 1 ? '' : 'es'} scanned (up to ${p.depth} levels from the triggers)`,
+  ' · {n} sınıf sınırına ulaşıldı': ' · reached the {n}-class limit',
+  ' · daha derin çağrılar izlenmedi': ' · deeper calls not followed',
+  ' · {n} yönetilen paket sınıfı okunamaz': (p) => ` · ${p.n} managed package class${p.n === 1 ? '' : 'es'} can't be read`,
+  ' · alan referansları alınamadı: {message}': ' · field references couldn\'t be loaded: {message}',
+  'Entegrasyonlar ve kullanıcı düzenlemeleri taranmaz; onları alan geçmişinde görürsünüz. Apex araması metin eşleşmesidir: dinamik çağrılar (ör. özel metadata ile seçilen handler\'lar) ve sınıf adını değişkende tutan kod gözden kaçabilir.': 'Integrations and user edits aren\'t scanned; you\'ll see them in field history. The Apex search is text matching: dynamic calls (e.g. handlers chosen through custom metadata) and code that keeps a class name in a variable can be missed.',
+  ' · {n} test sınıfı atlandı': (p) => ` · ${p.n} test class${p.n === 1 ? '' : 'es'} skipped`,
+  ' · trigger dışında {n} sınıf alanı yalnızca okuyor': (p) => ` · ${p.n} class${p.n === 1 ? '' : 'es'} outside the triggers only read${p.n === 1 ? 's' : ''} the field`,
 };

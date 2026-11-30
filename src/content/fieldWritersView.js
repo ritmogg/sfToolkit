@@ -3,7 +3,7 @@
 // Styles are injected into the panel's shadow root once (<style data-fw>).
 import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { loadFieldWriters, panelRunner, writerCount, WRITE_KIND_LABELS, SOURCE_LABELS } from '../lib/fieldWriters.js';
+import { loadFieldWriters, panelRunner, writerCount, WRITE_KIND_LABELS, SOURCE_LABELS, APEX_DEPTH, APEX_CLASS_LIMIT } from '../lib/fieldWriters.js';
 import { formatHistoryValue } from '../lib/fieldHistory.js';
 import { t } from '../i18n/index.js';
 
@@ -65,7 +65,7 @@ export function fieldWritersView(container, { api, sobject, field, recordId, des
   ensureStyle(container);
   const link = (path, label) => h('a', { class: 'fw-link', href: origin + path, target: '_blank', rel: 'noopener', title: t('Salesforce\'ta aç') }, icon('external', 11), label);
   const sum = h('span', { class: 'fw-sum' }, t('Taranıyor…'));
-  const body = h('div', { class: 'fw-sec' }, h('div', { class: 'fw-none' }, t('Geçmiş, flow\'lar, workflow ve trigger\'lar taranıyor…')));
+  const body = h('div', { class: 'fw-sec' }, h('div', { class: 'fw-none' }, t('Geçmiş, flow\'lar, workflow, trigger\'lar ve Apex sınıfları taranıyor…')));
   const box = h('div', { class: 'fw', role: 'region', 'aria-label': t('{field} alanını değiştirenler', { field: field.label }) },
     h('div', { class: 'fw-head' }, icon('bolt', 14), t('Bu alanı ne değiştiriyor?'), sum), body);
   container.replaceChildren(box);
@@ -143,7 +143,33 @@ export function fieldWritersView(container, { api, sobject, field, recordId, des
         tg.count > tg.lines.length ? h('div', { class: 'fw-note' }, t('+{n} satır daha', { n: tg.count - tg.lines.length })) : '')),
     ));
 
-    out.push(h('div', { class: 'fw-note' }, t('Apex sınıfları, entegrasyonlar ve kullanıcı düzenlemeleri taranmaz; onları alan geçmişinde görürsünüz. Trigger araması metin eşleşmesidir.')));
+    // Apex classes: handler / helper / utility classes the triggers call, plus classes that reference the field
+    const ax = res.apex;
+    const code = (c) => (c.hidden ? none(t('Kod gizli (yönetilen paket).'))
+      : h('div', { class: 'fw-code' }, c.lines.map((l) => h('div', {}, h('i', {}, String(l.n)), l.text))));
+    out.push(sec(t('Apex sınıfları'), ax ? ax.classes.length : null,
+      failed.has('apex') ? failLine('apex') : '',
+      ax && !ax.classes.length ? none(t('Trigger\'ların çağırdığı sınıflarda alan adı geçmiyor.')) : '',
+      ...(ax?.classes ?? []).map((c) => h('div', { class: 'fw-item' },
+        h('div', { class: 'fw-line' },
+          h('span', { class: `fw-badge ${c.assigns ? 'trig' : 'ref'}`, title: c.assigns ? t('Kodda atama var (x.Alan = …)') : t('Yalnızca okunuyor / karşılaştırılıyor olabilir') }, c.assigns ? t('Atama') : t('Geçiyor')),
+          h('span', { class: 'fw-name' }, c.name),
+          link(c.setup, 'Setup')),
+        h('div', { class: 'fw-write', title: c.path.join(' → ') }, c.viaTrigger
+          ? [h('b', {}, t('Çağrı yolu')), ' · ', c.path.join(' → ')]
+          : t('Trigger\'dan çağrılmıyor; alana doğrudan referans veriyor (batch, queueable, invocable…).')),
+        code(c),
+        c.count > c.lines.length ? h('div', { class: 'fw-note' }, t('+{n} satır daha', { n: c.count - c.lines.length })) : '')),
+      ax ? h('div', { class: 'fw-note' }, t('{n} sınıf tarandı (trigger\'lardan en fazla {depth} seviye)', { n: ax.scanned, depth: APEX_DEPTH }),
+        ax.truncated ? t(' · {n} sınıf sınırına ulaşıldı', { n: APEX_CLASS_LIMIT }) : '',
+        ax.depthLimited ? t(' · daha derin çağrılar izlenmedi') : '',
+        ax.hidden ? t(' · {n} yönetilen paket sınıfı okunamaz', { n: ax.hidden }) : '',
+        ax.tests ? t(' · {n} test sınıfı atlandı', { n: ax.tests }) : '',
+        ax.readers ? t(' · trigger dışında {n} sınıf alanı yalnızca okuyor', { n: ax.readers }) : '',
+        ax.refError ? t(' · alan referansları alınamadı: {message}', { message: ax.refError }) : '', '.') : '',
+    ));
+
+    out.push(h('div', { class: 'fw-note' }, t('Entegrasyonlar ve kullanıcı düzenlemeleri taranmaz; onları alan geçmişinde görürsünüz. Apex araması metin eşleşmesidir: dinamik çağrılar (ör. özel metadata ile seçilen handler\'lar) ve sınıf adını değişkende tutan kod gözden kaçabilir.')));
     return out;
   }
 }
