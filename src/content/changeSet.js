@@ -705,7 +705,10 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     let q = null;
     try { q = JSON.parse(store.get(STORE_QUEUE) ?? 'null'); } catch { /* ignore */ }
     // A queue saved without a change set id ('*') is accepted anywhere; otherwise ids must match.
-    return q && q.items?.length && (q.cs === '*' || !csId || q.cs === csId) ? q : null;
+    if (!(q && q.items?.length && (q.cs === '*' || !csId || q.cs === csId))) return null;
+    // Custom metadata types (per-org prefixes): teach the type picker their names.
+    for (const i of q.items) if (i.entityNames) cs.registerEntityNames(i.prefix, i.entityNames);
+    return q;
   };
   const saveQueue = (q) => store.set(STORE_QUEUE, q?.items.length ? JSON.stringify(q) : 'null');
   const session = {
@@ -1102,6 +1105,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
       try {
         const value = await send({ type: 'changeSet', action: 'info', ids: want });
         const byId = new Map(value.items.map((i) => [i.id, i]));
+        for (const i of value.items) if (i.entityNames) cs.registerEntityNames(i.prefix, i.entityNames);
         // Ids from the page may be 15 or 18 characters.
         for (const r of list) r.info = r.id ? byId.get(r.id) ?? byId.get([...byId.keys()].find((k) => k.startsWith(r.id))) ?? null : null;
         state.errors.push(...value.errors);

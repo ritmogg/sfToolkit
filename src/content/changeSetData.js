@@ -313,9 +313,19 @@ export const ENTITY_TYPES = {
 
 const norm = (s) => fold(s).normalize('NFD').replace(/[^a-z0-9]/g, '');
 
+// Custom metadata types have per-org prefixes (m00…): their picker names arrive with the items
+// (lib/changeSet cmdtTypes → entityNames) and are registered here, also from the stored queue.
+const DYNAMIC_TYPES = {};
+export function registerEntityNames(prefix, names) {
+  if (!/^[a-zA-Z0-9]{3}$/.test(prefix ?? '') || ENTITY_TYPES[prefix] || !Array.isArray(names) || !names.length) return;
+  DYNAMIC_TYPES[prefix] = names.map(String);
+}
+const namesOf = (prefix) => ENTITY_TYPES[prefix] ?? DYNAMIC_TYPES[prefix] ?? [];
+const allTypes = () => [...Object.entries(ENTITY_TYPES), ...Object.entries(DYNAMIC_TYPES)];
+
 /** Value of the type picker option for a prefix ({value, text}[]), or null when the list doesn't offer it. */
 export function entityOptionFor(options, prefix) {
-  const want = (ENTITY_TYPES[prefix] ?? []).map(norm);
+  const want = namesOf(prefix).map(norm);
   // Earlier candidates win (ApexClass before a loose "Flow"), value before text.
   for (const w of want) {
     const hit = options.find((o) => norm(o.value) === w) ?? options.find((o) => norm(o.text) === w);
@@ -329,10 +339,10 @@ export function prefixOfOption(option) {
   if (!option) return null;
   const v = norm(option.value);
   const tx = norm(option.text);
-  for (const [prefix, names] of Object.entries(ENTITY_TYPES)) {
+  for (const [prefix, names] of allTypes()) {
     if (names.some((n) => norm(n) === v)) return prefix;
   }
-  for (const [prefix, names] of Object.entries(ENTITY_TYPES)) {
+  for (const [prefix, names] of allTypes()) {
     if (names.some((n) => norm(n) === tx)) return prefix;
   }
   return null;
@@ -370,7 +380,10 @@ export function makeQueue(csId, items) {
     const id = String(i.id ?? '').slice(0, 15);
     if (!ID_RE.test(id) || seen.has(id)) continue;
     seen.add(id);
-    list.push({ id, prefix: id.slice(0, 3), type: i.type ?? id.slice(0, 3), name: i.name ?? id });
+    list.push({
+      id, prefix: id.slice(0, 3), type: i.type ?? id.slice(0, 3), name: i.name ?? id,
+      ...(Array.isArray(i.entityNames) && i.entityNames.length ? { entityNames: i.entityNames.map(String) } : {}),
+    });
   }
   return { cs: csId, items: list };
 }

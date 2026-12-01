@@ -348,3 +348,76 @@ test('auto add: stalled submits, skipped items and the add button', async () => 
   assert.equal(addButtonIndex(['Cancel', 'Add']), 1);
   assert.equal(addButtonIndex(['Cancel', 'Remove']), -1);
 });
+
+// --- Custom metadata records (per-type key prefixes m00, m01…) ----------------------------------
+import { cmdtTypes, dynamicTypes } from '../src/lib/changeSet.js';
+
+const GLOBALS = [
+  { name: 'Account', keyPrefix: '001', label: 'Account', labelPlural: 'Accounts' },
+  { name: 'RecordWriteTarget__mdt', keyPrefix: 'm00', label: 'Record Write Target', labelPlural: 'Record Write Targets' },
+  { name: 'acme__Setting__mdt', keyPrefix: 'm01', label: 'Setting', labelPlural: 'Settings' },
+  { name: 'NoPrefix__mdt', keyPrefix: null, label: 'x' },
+];
+
+test('cmdtTypes: describeGlobal\'daki __mdt nesneleri, önekleri ve package.xml adları', () => {
+  const types = cmdtTypes(GLOBALS);
+  assert.deepEqual(Object.keys(types), ['m00', 'm01']);
+  const ty = types.m00;
+  assert.equal(ty.sobject, 'RecordWriteTarget__mdt');
+  assert.equal(ty.date, 'SystemModstamp');
+  assert.equal(ty.packageType, 'CustomMetadata');
+  assert.deepEqual(ty.entityNames, ['RecordWriteTarget__mdt', 'RecordWriteTarget', 'Record Write Target', 'Record Write Targets']);
+  assert.equal(describeRecord(ty, { DeveloperName: 'Contact', NamespacePrefix: null }).name, 'RecordWriteTarget.Contact');
+  assert.equal(describeRecord(types.m01, { DeveloperName: 'Main', NamespacePrefix: null }).name, 'acme__Setting.Main');
+  assert.equal(describeRecord(types.m01, { DeveloperName: 'Main', NamespacePrefix: 'acme' }).name, 'acme__Setting.acme__Main');
+  assert.deepEqual(lastModified(ty, { SystemModstamp: '2026-11-19T09:38:32.000+0000' }), { modified: '2026-11-19T09:38:32.000+0000', by: null });
+});
+
+test('dynamicTypes: describeGlobal yoksa boş', async () => {
+  assert.deepEqual(await dynamicTypes({}), {});
+  assert.deepEqual(Object.keys(await dynamicTypes({ describeGlobal: async () => GLOBALS })), ['m00', 'm01']);
+});
+
+test('changedBetween: custom metadata kayıtları SystemModstamp ile taranır', async () => {
+  const { changedBetween } = await import('../src/lib/changeSet.js');
+  const soql = [];
+  const answer = async (q) => {
+    soql.push(q);
+    if (/FROM RecordWriteTarget__mdt/.test(q)) return [{ Id: 'm00A00000000001AAA', DeveloperName: 'Contact', NamespacePrefix: null, SystemModstamp: '2026-11-10T09:00:00.000+0000' }];
+    return [];
+  };
+  const client = { query: answer, toolingQuery: answer, describeGlobal: async () => GLOBALS };
+  const r = await changedBetween(client, { from: '2026-11-01T00:00:00.000Z', to: '2026-11-15T00:00:00.000Z' });
+  const item = r.items.find((i) => i.prefix === 'm00');
+  assert.equal(item.name, 'RecordWriteTarget.Contact');
+  assert.equal(item.type, 'Custom Metadata Kaydı');
+  assert.equal(item.by, null);
+  assert.deepEqual(item.entityNames, ['RecordWriteTarget__mdt', 'RecordWriteTarget', 'Record Write Target', 'Record Write Targets']);
+  const q = soql.find((x) => /FROM RecordWriteTarget__mdt/.test(x));
+  assert.match(q, /SELECT Id, DeveloperName, SystemModstamp, NamespacePrefix FROM RecordWriteTarget__mdt WHERE SystemModstamp >= 2026-11-01T00:00:00.000Z AND SystemModstamp < 2026-11-15T00:00:00.000Z AND NamespacePrefix = null ORDER BY SystemModstamp DESC/);
+  assert.doesNotMatch(q, /LastModified/);
+  assert.ok(soql.some((x) => /FROM acme__Setting__mdt/.test(x)));
+  assert.deepEqual(r.errors, []);
+});
+
+test('componentInfo: custom metadata kayıt Id\'leri describeGlobal öneklerinden çözülür', async () => {
+  const answer = async (q) => (/FROM RecordWriteTarget__mdt WHERE Id IN/.test(q)
+    ? [{ Id: 'm00A00000000001AAA', DeveloperName: 'Contact', NamespacePrefix: null, SystemModstamp: '2026-11-10T09:00:00.000+0000' }] : []);
+  const client = { query: answer, toolingQuery: answer, describeGlobal: async () => GLOBALS };
+  const r = await componentInfo(client, ['m00A00000000001AAA', 'a01A00000000001']);
+  assert.deepEqual(r.items.map((i) => i.name), ['RecordWriteTarget.Contact']);
+  assert.deepEqual(r.unsupported, ['a01']);
+});
+
+test('custom metadata türü: Add sayfası tür seçicisi kayıtlı adlarla eşleşir, sıra adları taşır', async () => {
+  const { entityOptionFor, prefixOfOption, registerEntityNames, makeQueue, queueGroups } = await import('../src/content/changeSetData.js');
+  const options = [{ value: 'ApexClass', text: 'Apex Class' }, { value: 'RecordWriteTarget__mdt', text: 'Record Write Target' }];
+  assert.equal(entityOptionFor(options, 'm00'), null);
+  const q = makeQueue('0A2A00000000001', [{ id: 'm00A00000000001AAA', type: 'Custom Metadata Kaydı', name: 'RecordWriteTarget.Contact', entityNames: ['RecordWriteTarget__mdt', 'Record Write Target'] }]);
+  assert.deepEqual(q.items[0].entityNames, ['RecordWriteTarget__mdt', 'Record Write Target']);
+  for (const g of queueGroups(q)) registerEntityNames(g.prefix, g.items[0].entityNames);
+  assert.equal(entityOptionFor(options, 'm00'), 'RecordWriteTarget__mdt');
+  assert.equal(entityOptionFor([{ value: 'x9', text: 'Record Write Target' }], 'm00'), 'x9');
+  assert.equal(prefixOfOption({ value: 'RecordWriteTarget__mdt', text: '' }), 'm00');
+  assert.equal(entityOptionFor(options, '01p'), 'ApexClass');
+});

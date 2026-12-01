@@ -3,7 +3,7 @@
 // into one report; CSV / Markdown / package.xml builders. Pure except the two loaders,
 // which only run GET queries through the client.
 
-import { CS_TYPES, describeRecord, chunk } from './changeSet.js';
+import { CS_TYPES, describeRecord, chunk, dynamicTypes, dateField, CMDT_LABEL } from './changeSet.js';
 import { escapeSoql, API_VERSION, mapLimit } from './sfApi.js';
 import { parseDay, auditQuery, auditKind, userName, mergeRows, AUDIT_PAGE } from './auditTrail.js';
 import { fold } from '../content/panelData.js';
@@ -93,7 +93,7 @@ const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const soqlDt = (d) => new Date(d).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 export function scanSelect(prefix, ty) {
-  const fields = ['Id', ty.name, 'CreatedDate', 'LastModifiedDate'];
+  const fields = ['Id', ty.name, ...(ty.noCreated ? [] : ['CreatedDate']), dateField(ty)];
   if (!ty.noBy) fields.push('LastModifiedById', 'LastModifiedBy.Name');
   if (ty.ns !== false) fields.push('NamespacePrefix');
   if (ty.parent) fields.push(ty.parent);
@@ -107,19 +107,19 @@ export function scanWhere(prefix, ty, { from, to, hideManaged = true } = {}) {
   const f = soqlDt(from);
   const e = soqlDt(to);
   if (!DATETIME.test(f) || !DATETIME.test(e)) throw new Error(t('Geçersiz tarih aralığı'));
-  const parts = [`LastModifiedDate >= ${f}`, `LastModifiedDate < ${e}`];
+  const parts = [`${dateField(ty)} >= ${f}`, `${dateField(ty)} < ${e}`];
   if (hideManaged && ty.ns !== false) parts.push('NamespacePrefix = null');
   if (EXTRA_WHERE[prefix]) parts.push(EXTRA_WHERE[prefix]);
   return parts.join(' AND ');
 }
 
 export function scanQuery(prefix, ty, opts, limit = 500) {
-  return `SELECT ${scanSelect(prefix, ty)} FROM ${ty.sobject} WHERE ${scanWhere(prefix, ty, opts)} ORDER BY LastModifiedDate DESC LIMIT ${limit + 1}`;
+  return `SELECT ${scanSelect(prefix, ty)} FROM ${ty.sobject} WHERE ${scanWhere(prefix, ty, opts)} ORDER BY ${dateField(ty)} DESC LIMIT ${limit + 1}`;
 }
 
 /** Last change (date, user name, user id) — for flows the newer of the definition and its latest version. */
 export function lastChange(ty, rec) {
-  const own = { modified: rec.LastModifiedDate ?? null, by: rec.LastModifiedBy?.Name ?? null, byId: rec.LastModifiedById ?? null };
+  const own = { modified: rec[dateField(ty)] ?? null, by: rec.LastModifiedBy?.Name ?? null, byId: rec.LastModifiedById ?? null };
   const latest = ty.latest ? rec[ty.latest] : null;
   if (!latest?.LastModifiedDate) return own;
   if (own.modified && Date.parse(own.modified) >= Date.parse(latest.LastModifiedDate)) return own;
@@ -166,7 +166,7 @@ export function toChangeItem(prefix, ty, rec, { entities = new Map(), folders = 
     namespace: rec.NamespacePrefix ?? null,
     created, modified: last.modified, by: last.by, byId: last.byId,
     isNew: Boolean(created && from && Date.parse(created) >= new Date(from).getTime()),
-    packageType: packageTypeOf(prefix, rec),
+    packageType: ty.packageType ?? packageTypeOf(prefix, rec),
     member: packageMember(prefix, { name, parent, local, rec, folder }),
     devName: pick(rec, ty.name),
   };
@@ -206,7 +206,8 @@ export async function scanMetadata(client, { from, to, hideManaged = true, limit
   const items = [];
   const errors = [];
   const truncated = [];
-  await mapLimit(Object.entries(SCAN_TYPES), concurrency, async ([prefix, ty]) => {
+  const dynamic = await dynamicTypes(client).catch((err) => { errors.push({ type: CMDT_LABEL, message: err.message }); return {}; });
+  await mapLimit([...Object.entries(SCAN_TYPES), ...Object.entries(dynamic)], concurrency, async ([prefix, ty]) => {
     try {
       let recs = await runQuery(client, ty, scanQuery(prefix, ty, opts, limit));
       if (ty.latest) {
@@ -218,7 +219,7 @@ export async function scanMetadata(client, { from, to, hideManaged = true, limit
         const own = hideManaged ? ' AND NamespacePrefix = null' : '';
         for (const part of chunk(more)) recs.push(...await runQuery(client, ty, `SELECT ${scanSelect(prefix, ty)} FROM ${ty.sobject} WHERE Id IN (${quoted(part)})${own}`));
       }
-      if (recs.length > limit) { truncated.push(ty.label); recs = recs.slice(0, limit); }
+      if (recs.length > limit) { truncated.push(ty.cmdt ? ty.sobject : ty.label); recs = recs.slice(0, limit); }
       const parentIds = ty.parent ? recs.map((r) => pick(r, ty.parent)) : [];
       const [entities, folders] = await Promise.all([
         entityNames(client, ty.entity ? recs.map((r) => r.Id) : parentIds),
@@ -226,7 +227,7 @@ export async function scanMetadata(client, { from, to, hideManaged = true, limit
       ]);
       recs.forEach((r) => items.push(toChangeItem(prefix, ty, r, { entities, folders, from })));
     } catch (err) {
-      errors.push({ type: ty.label, message: err.message });
+      errors.push({ type: ty.cmdt ? ty.sobject : ty.label, message: err.message });
     }
   });
   items.sort((a, b) => (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0));

@@ -197,3 +197,25 @@ test('buildMarkdown and CSV in English', async () => {
     setLang('tr');
   }
 });
+
+test('scanMetadata: custom metadata kayıtları CustomMetadata türüyle package.xml\'e girer', async () => {
+  const { scanMetadata } = await import('../src/lib/changes.js');
+  const soql = [];
+  const answer = async (q) => {
+    soql.push(q);
+    return /FROM RecordWriteTarget__mdt/.test(q) ? [{ Id: 'm00A00000000001AAA', DeveloperName: 'Contact', NamespacePrefix: null, SystemModstamp: '2026-11-10T09:00:00.000+0000' }] : [];
+  };
+  const client = {
+    query: answer, toolingQuery: answer,
+    describeGlobal: async () => [{ name: 'RecordWriteTarget__mdt', keyPrefix: 'm00', label: 'Record Write Target', labelPlural: 'Record Write Targets' }],
+  };
+  const r = await scanMetadata(client, { from: '2026-11-01T00:00:00.000Z', to: '2026-11-15T00:00:00.000Z' });
+  const item = r.items.find((i) => i.prefix === 'm00');
+  assert.equal(item.packageType, 'CustomMetadata');
+  assert.equal(item.member, 'RecordWriteTarget.Contact');
+  assert.equal(item.modified, '2026-11-10T09:00:00.000+0000');
+  assert.equal(item.by, null);
+  assert.equal(item.isNew, false);
+  assert.match(soql.find((x) => /RecordWriteTarget__mdt/.test(x)), /WHERE SystemModstamp >= 2026-11-01T00:00:00Z AND SystemModstamp < 2026-11-15T00:00:00Z AND NamespacePrefix = null ORDER BY SystemModstamp DESC/);
+  assert.deepEqual(r.errors, []);
+});

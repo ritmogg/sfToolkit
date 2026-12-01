@@ -425,4 +425,5 @@ export default {
   'başka bileşen türü döndü': 'another component type was returned',
   Satırlar: 'Rows',
   "bileşen ID'si okunamadı; arama ve sıralama çalışır, API adı ve karşılaştırma çalışmaz": 'component IDs could not be read; search and sorting work, API names and comparison don\'t',
+  'Custom Metadata Kaydı': 'Custom Metadata Record',
 };

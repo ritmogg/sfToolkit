@@ -46,6 +46,37 @@ export const CS_TYPES = {
 
 const CHUNK = 100;
 
+// --- Custom metadata records ------------------------------------------------------------------
+// Each custom metadata type (X__mdt) has its own key prefix (m00, m01…), so its records can't be in
+// the fixed table above: the types come from describeGlobal. Records have no LastModifiedDate /
+// LastModifiedBy (only SystemModstamp), and package.xml names them CustomMetadata "Type.Record".
+
+export const CMDT_LABEL = tk('Custom Metadata Kaydı');
+
+/** prefix → type descriptor for every custom metadata type in a describeGlobal answer. */
+export function cmdtTypes(sobjects) {
+  const out = {};
+  for (const s of sobjects ?? []) {
+    if (!/__mdt$/i.test(s?.name ?? '') || !/^[a-zA-Z0-9]{3}$/.test(s.keyPrefix ?? '')) continue;
+    const base = s.name.replace(/__mdt$/i, '');
+    out[s.keyPrefix] = {
+      label: CMDT_LABEL, sobject: s.name, name: 'DeveloperName', date: 'SystemModstamp', noBy: true, noCreated: true,
+      cmdt: true, cmdtType: base, packageType: 'CustomMetadata',
+      entityNames: [...new Set([s.name, base, s.label, s.labelPlural].filter(Boolean))],
+    };
+  }
+  return out;
+}
+
+/** Custom metadata types of an org (none when the client can't describe). */
+export async function dynamicTypes(client) {
+  if (typeof client?.describeGlobal !== 'function') return {};
+  return cmdtTypes(await client.describeGlobal());
+}
+
+/** Field holding a type's last change date. */
+export const dateField = (ty) => ty.date ?? 'LastModifiedDate';
+
 export const typeOfId = (id) => CS_TYPES[String(id).slice(0, 3)] ?? null;
 
 export function chunk(list, size = CHUNK) {
@@ -58,7 +89,7 @@ const pick = (rec, path) => path.split('.').reduce((v, k) => v?.[k], rec);
 const quoted = (values) => values.map((v) => `'${escapeSoql(v)}'`).join(',');
 
 function selectFor(ty) {
-  const fields = ['Id', ty.name, 'LastModifiedDate', ...(ty.noBy ? [] : ['LastModifiedBy.Name'])];
+  const fields = ['Id', ty.name, dateField(ty), ...(ty.noBy ? [] : ['LastModifiedBy.Name'])];
   if (ty.ns !== false) fields.push('NamespacePrefix');
   if (ty.parent) fields.push(ty.parent);
   if (ty.latest) fields.push(`${ty.latest}.LastModifiedDate`, `${ty.latest}.LastModifiedBy.Name`);
@@ -67,7 +98,7 @@ function selectFor(ty) {
 
 /** Last change of a record; for types with a `latest` relation, whichever of the two is newer. */
 export function lastModified(ty, rec) {
-  const own = { modified: rec.LastModifiedDate ?? null, by: rec.LastModifiedBy?.Name ?? null };
+  const own = { modified: rec[dateField(ty)] ?? null, by: rec.LastModifiedBy?.Name ?? null };
   const latest = ty.latest ? rec[ty.latest] : null;
   if (!latest?.LastModifiedDate) return own;
   if (own.modified && Date.parse(own.modified) >= Date.parse(latest.LastModifiedDate)) return own;
@@ -95,6 +126,10 @@ async function entityNames(client, values) {
 export function describeRecord(ty, rec, entities = new Map()) {
   const ns = rec.NamespacePrefix ? `${rec.NamespacePrefix}__` : '';
   const local = `${ns}${pick(rec, ty.name)}${ty.suffix ?? ''}`;
+  if (ty.cmdt) {
+    const name = `${ty.cmdtType}.${local}`;
+    return { name, key: name };
+  }
   if (ty.entity) {
     const id = rec.Id;
     const name = entities.get(id) ?? entities.get(id.slice(0, 15)) ?? `${local}__c`;
@@ -128,7 +163,10 @@ export function groupIds(ids) {
 
 function toItem(prefix, ty, { rec, name, key }) {
   const { modified, by } = lastModified(ty, rec);
-  return { id: rec.Id, prefix, type: ty.label, name, key, localName: pick(rec, ty.name), orgCompare: ty.orgCompare ?? null, modified, by };
+  return {
+    id: rec.Id, prefix, type: ty.label, name, key, localName: pick(rec, ty.name), orgCompare: ty.orgCompare ?? null, modified, by,
+    ...(ty.entityNames ? { entityNames: ty.entityNames } : {}),
+  };
 }
 
 /** Runs async jobs with at most `size` in flight. */
@@ -148,15 +186,17 @@ const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
  */
 export async function changedBetween(client, { from, to, limit = 500 }) {
   if (!DATETIME.test(from ?? '') || !DATETIME.test(to ?? '')) throw new Error(t('Geçersiz tarih aralığı'));
-  const range = `LastModifiedDate >= ${from} AND LastModifiedDate < ${to}`;
+  const rangeOf = (ty) => `${dateField(ty)} >= ${from} AND ${dateField(ty)} < ${to}`;
+  const range = rangeOf({});
   const items = [];
   const errors = [];
   const truncated = [];
-  await pool(Object.entries(CS_TYPES).map(([prefix, ty]) => async () => {
+  const dynamic = await dynamicTypes(client).catch((err) => { errors.push({ type: CMDT_LABEL, message: err.message }); return {}; });
+  await pool([...Object.entries(CS_TYPES), ...Object.entries(dynamic)].map(([prefix, ty]) => async () => {
     const own = ty.ns === false ? '' : ' AND NamespacePrefix = null';
     const extra = ty.changedWhere ? ` AND ${ty.changedWhere}` : '';
     try {
-      let rows = await loadRecords(client, ty, `${range}${own}${extra} ORDER BY LastModifiedDate DESC LIMIT ${limit + 1}`);
+      let rows = await loadRecords(client, ty, `${rangeOf(ty)}${own}${extra} ORDER BY ${dateField(ty)} DESC LIMIT ${limit + 1}`);
       if (ty.latest) {
         // A new flow version doesn't always touch the FlowDefinition; add definitions of changed versions.
         const versions = await client.toolingQuery(`SELECT DefinitionId FROM Flow WHERE ${range} LIMIT 2000`);
@@ -164,10 +204,10 @@ export async function changedBetween(client, { from, to, limit = 500 }) {
         const more = [...new Set(versions.map((v) => v.DefinitionId).filter((id) => id && !have.has(id)))];
         for (const part of chunk(more)) rows.push(...await loadRecords(client, ty, `Id IN (${quoted(part)})${own}`));
       }
-      if (rows.length > limit) { truncated.push(ty.label); rows = rows.slice(0, limit); }
+      if (rows.length > limit) { truncated.push(ty.cmdt ? ty.sobject : ty.label); rows = rows.slice(0, limit); }
       rows.forEach((r) => items.push(toItem(prefix, ty, r)));
     } catch (err) {
-      errors.push({ type: ty.label, message: err.message });
+      errors.push({ type: ty.cmdt ? ty.sobject : ty.label, message: err.message });
     }
   }));
   items.sort((a, b) => (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0));
@@ -179,11 +219,25 @@ export async function changedBetween(client, { from, to, limit = 500 }) {
  * @returns {Promise<{items: object[], errors: {type: string, message: string}[], unsupported: string[]}>} unsupported: id prefixes we can't query
  */
 export async function componentInfo(client, ids) {
-  const { groups, unknown } = groupIds(ids);
+  const { groups, unknown: rest } = groupIds(ids);
   const items = [];
   const errors = [];
+  // Unknown prefixes may be custom metadata records: their prefixes come from describeGlobal.
+  let unknown = rest;
+  const types = { ...CS_TYPES };
+  if (rest.length) {
+    const dynamic = await dynamicTypes(client).catch(() => ({}));
+    unknown = [];
+    for (const id of rest) {
+      const prefix = String(id).slice(0, 3);
+      if (!dynamic[prefix]) { unknown.push(id); continue; }
+      types[prefix] = dynamic[prefix];
+      if (!groups.has(prefix)) groups.set(prefix, []);
+      groups.get(prefix).push(id);
+    }
+  }
   await Promise.all([...groups].map(async ([prefix, list]) => {
-    const ty = CS_TYPES[prefix];
+    const ty = types[prefix];
     try {
       for (const part of chunk(list)) {
         const rows = await loadRecords(client, ty, `Id IN (${quoted(part)})`);
