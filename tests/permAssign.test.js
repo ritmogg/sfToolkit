@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseUserList, matchUsers, userLookupQueries, userSearchQuery, assignmentQueries, buildTargets, buildPlan, removalPlan,
-  runPlan, resultRows, resultCsv, errorHint, targetKeyOf,
+  runPlan, resultRows, resultCsv, errorHint, targetKeyOf, allUsersQuery, profileCountQuery, profileCounts, licenseMismatch,
 } from '../src/lib/permAssign.js';
 import {
   resolveHistoryObject, historyParentField, isFieldHistoryDescribe, historyQuery, trackedFieldsQuery, fieldLabelMap,
@@ -66,7 +66,7 @@ test('buildPlan: assign skips existing; remove deletes only existing assignments
     { Id: '0Pa000000000002AAA', AssigneeId: U2.Id, PermissionSetId: '0PS000000000003AAA', PermissionSetGroupId: '0PG000000000001AAA' },
   ];
   const a = buildPlan({ users: [U1, U2], targets, assignments, action: 'assign' });
-  assert.deepEqual(a.counts, { has: 2, add: 2, remove: 0, none: 0 });
+  assert.deepEqual(a.counts, { has: 2, add: 2, remove: 0, none: 0, license: 0 });
   assert.equal(a.op, 'insert');
   assert.deepEqual(a.items.map((i) => i.record), [
     { AssigneeId: U1.Id, PermissionSetGroupId: '0PG000000000001AAA' },
@@ -75,13 +75,46 @@ test('buildPlan: assign skips existing; remove deletes only existing assignments
   assert.deepEqual(a.rows[0].cells.map((c) => c.state), ['add', 'has']);
 
   const r = buildPlan({ users: [U1, U2], targets, assignments, action: 'remove' });
-  assert.deepEqual(r.counts, { has: 0, add: 0, remove: 2, none: 2 });
+  assert.deepEqual(r.counts, { has: 0, add: 0, remove: 2, none: 2, license: 0 });
   assert.equal(r.op, 'delete');
   assert.deepEqual(r.items.map((i) => i.record), [{ Id: '0Pa000000000001AAA' }, { Id: '0Pa000000000002AAA' }]);
   assert.deepEqual(r.items.map((i) => i.row), [0, 1]);
 
   const q = removalPlan(U1, [{ assignment: assignments[0], target: targets[1] }]);
   assert.deepEqual(q.items.map((i) => i.record), [{ Id: '0Pa000000000001AAA' }]);
+});
+
+test('all users: internal-only by default, optional profile filter, profile counts', () => {
+  assert.match(allUsersQuery(), /WHERE IsActive = true AND UserType = 'Standard' ORDER BY Name$/);
+  assert.doesNotMatch(allUsersQuery({ standardOnly: false }), /UserType =/);
+  assert.match(allUsersQuery({ profileIds: ['00e1', "00e'2"] }), /ProfileId IN \('00e1','00e\\'2'\)/);
+  assert.match(allUsersQuery({ excludeProfileIds: ['00e3'] }), /AND ProfileId NOT IN \('00e3'\) ORDER/);
+  assert.match(profileCountQuery(), /COUNT\(Id\) n FROM User WHERE IsActive = true AND UserType = 'Standard' GROUP BY ProfileId, Profile\.Name$/);
+  assert.deepEqual(profileCounts([{ ProfileId: '00e2', Name: 'Zeta', n: 3 }, { ProfileId: '00e1', Profile: { Name: 'Admin' }, expr0: 2 }]),
+    [{ id: '00e1', name: 'Admin', count: 2 }, { id: '00e2', name: 'Zeta', count: 3 }]);
+});
+
+test('buildPlan skips users whose user license does not match the permission set license', () => {
+  const sf = { Profile: { UserLicenseId: '100000000000001AAA' } };
+  const chatter = { Profile: { UserLicenseId: '100000000000002AAA' } };
+  const ps = { kind: 'permset', licenseId: '100000000000001' };
+  assert.equal(licenseMismatch(sf, ps), false);
+  assert.equal(licenseMismatch(chatter, ps), true);
+  assert.equal(licenseMismatch(chatter, { kind: 'permset', licenseId: '0PL000000000001AAA' }), false); // permission set license
+  assert.equal(licenseMismatch(chatter, { kind: 'permset', licenseId: '' }), false);
+  assert.equal(licenseMismatch({}, ps), false); // unknown user license
+  assert.equal(licenseMismatch(chatter, { kind: 'group', licenseId: '100000000000001' }), false);
+
+  const target = { key: 'ps:x', kind: 'permset', id: '0PS000000000001AAA', licenseId: '100000000000001AAA' };
+  const plan = buildPlan({ users: [{ ...U1, ...sf }, { ...U2, ...chatter }], targets: [target], assignments: [], action: 'assign' });
+  assert.deepEqual(plan.counts, { has: 0, add: 1, remove: 0, none: 0, license: 1 });
+  assert.deepEqual(plan.items.map((i) => i.user.Id), [U1.Id]);
+  assert.equal(plan.rows[1].cells[0].state, 'license');
+});
+
+test('errorHint separates missing references from deleted records', () => {
+  assert.match(errorHint("INVALID_CROSS_REFERENCE_KEY: there's no permission set ID"), /bulunamadı/);
+  assert.match(errorHint('ENTITY_IS_DELETED: entity is deleted'), /artık yok/);
 });
 
 function mockFetch(handler) {

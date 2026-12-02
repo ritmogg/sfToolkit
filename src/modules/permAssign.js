@@ -6,7 +6,7 @@ import {
 import { dataTable } from '../ui/table.js';
 import { fold } from '../content/panelData.js';
 import {
-  userSearchQuery, userLookupQueries, parseUserList, matchUsers, PERMSET_QUERY, PERMSET_QUERY_FALLBACK, GROUP_QUERY,
+  userSearchQuery, userLookupQueries, allUsersQuery, profileCountQuery, profileCounts, parseUserList, matchUsers, PERMSET_QUERY, PERMSET_QUERY_FALLBACK, GROUP_QUERY,
   assignmentQueries, buildTargets, buildPlan, removalPlan, runPlan, resultRows, resultCsv, targetKeyOf, id15, CELL,
 } from '../lib/permAssign.js';
 import { t, tk, locale, fmtNumber } from '../i18n/index.js';
@@ -37,6 +37,9 @@ export default {
       action: ctx.params.get('action') === 'remove' ? 'remove' : 'assign',
       userMode: 'search',
       userTerm: '',
+      allStandardOnly: true, // "all users" mode: internal (Standard) users only
+      allProfiles: null, // [{ id, name, count }] for the current allStandardOnly
+      allExcluded: new Set(), // profile Ids left out
       targetTerm: '',
       targetKind: 'all',
       onlySelected: false,
@@ -82,7 +85,7 @@ export default {
       userHost.replaceChildren(
         h('div', { class: 'card-head' },
           h('h3', {}, t('1. Kullanıcılar')),
-          segmented([{ value: 'search', label: t('Ara') }, { value: 'paste', label: t('Liste yapıştır') }], state.userMode, (v) => { state.userMode = v; renderUserMode(); })),
+          segmented([{ value: 'search', label: t('Ara') }, { value: 'paste', label: t('Liste yapıştır') }, { value: 'all', label: t('Tüm kullanıcılar') }], state.userMode, (v) => { state.userMode = v; renderUserMode(); })),
         h('div', { class: 'card-pad stack' }, chipsHost, modeBody));
       renderUserMode();
       renderChips();
@@ -94,6 +97,8 @@ export default {
           searchInput(t('Ad, kullanıcı adı, e-posta veya profil…'), (v) => { state.userTerm = v; searchUsers(); }, { delay: 300, value: state.userTerm }),
           userList);
         if (!lastResults.length) searchUsers(); else renderUserList();
+      } else if (state.userMode === 'all') {
+        renderAllMode();
       } else {
         modeBody.replaceChildren(pasteArea,
           h('div', { class: 'row' }, button(t('Eşleştir ve ekle'), { kind: 'primary', iconName: 'user', onClick: matchPasted }),
@@ -156,6 +161,73 @@ export default {
         usersChanged();
       } catch (err) {
         pasteReport.replaceChildren(errorBox(err, matchPasted));
+      }
+    }
+
+    // "All users": every active user, internal ones only by default, profiles can be left out.
+    const allBody = h('div', { class: 'stack' });
+    let allSeq = 0;
+
+    function renderAllMode() {
+      modeBody.replaceChildren(
+        toggle(t('Yalnızca dahili kullanıcılar (Standard; portal, topluluk ve Chatter hariç)'), state.allStandardOnly, (v) => {
+          state.allStandardOnly = v; state.allProfiles = null; state.allExcluded.clear(); renderAllMode();
+        }),
+        allBody);
+      if (state.allProfiles) renderAllProfiles(); else loadAllProfiles();
+    }
+
+    async function loadAllProfiles() {
+      const mine = ++allSeq;
+      allBody.replaceChildren(loading(t('Profiller sayılıyor…')));
+      try {
+        const rows = profileCounts(await ctx.client.query(profileCountQuery({ standardOnly: state.allStandardOnly })));
+        if (mine !== allSeq || disposed) return;
+        state.allProfiles = rows;
+        renderAllProfiles();
+      } catch (err) {
+        if (mine === allSeq) allBody.replaceChildren(errorBox(err, loadAllProfiles));
+      }
+    }
+
+    function renderAllProfiles() {
+      const profiles = state.allProfiles;
+      if (!profiles.length) return allBody.replaceChildren(h('div', { class: 'muted small pa-empty' }, t('Eşleşen aktif kullanıcı yok.')));
+      const included = profiles.filter((p) => !state.allExcluded.has(p.id));
+      const total = included.reduce((n, p) => n + p.count, 0);
+      const all = included.length === profiles.length;
+      const toggleProfile = (id, on) => { if (on) state.allExcluded.delete(id); else state.allExcluded.add(id); renderAllProfiles(); };
+      allBody.replaceChildren(
+        h('div', { class: 'pa-list' },
+          h('label', { class: 'pa-item pa-all' },
+            h('input', { type: 'checkbox', checked: all, onchange: (e) => { if (e.target.checked) state.allExcluded.clear(); else profiles.forEach((p) => state.allExcluded.add(p.id)); renderAllProfiles(); } }),
+            h('span', { class: 'muted small' }, t('Tüm profiller ({n})', { n: fmt(profiles.length) }))),
+          ...profiles.map((p) => h('label', { class: 'pa-item' },
+            h('input', { type: 'checkbox', checked: !state.allExcluded.has(p.id), onchange: (e) => toggleProfile(p.id, e.target.checked) }),
+            h('span', {}, p.name),
+            h('span', { class: 'spacer' }),
+            h('small', { class: 'muted' }, t('{n} kullanıcı', { n: fmt(p.count) }))))),
+        h('div', { class: 'row' },
+          button(t('{n} kullanıcıyı seç', { n: fmt(total) }), { kind: 'primary', iconName: 'user', disabled: !total, onClick: () => pickAll(included.map((p) => p.id), [...state.allExcluded]) }),
+          h('span', { class: 'muted small' }, t('Yalnızca aktif kullanıcılar. Lisansı uymayanlar önizlemede ayrılır.'))));
+    }
+
+    async function pickAll(included, excluded) {
+      // The shorter list goes into the query (keeps the GET URL short).
+      const filter = !excluded.length ? {} : excluded.length <= included.length ? { excludeProfileIds: excluded } : { profileIds: included };
+      const status = h('span', {}, t('Kullanıcılar alınıyor…'));
+      allBody.append(h('div', { class: 'row muted small' }, status));
+      try {
+        const users = await ctx.client.query(allUsersQuery({ standardOnly: state.allStandardOnly, ...filter }), {
+          onPage: (n, total) => (status.textContent = t('{done}/{total} kullanıcı alındı', { done: fmt(n), total: fmt(total) })),
+        });
+        if (disposed) return;
+        users.forEach((u) => state.users.set(u.Id, u));
+        toast(t('{n} kullanıcı eklendi', { n: fmt(users.length) }), 'ok');
+        renderAllProfiles();
+        usersChanged();
+      } catch (err) {
+        allBody.replaceChildren(errorBox(err, renderAllProfiles));
       }
     }
 
@@ -257,7 +329,7 @@ export default {
           ctx.client.query(GROUP_QUERY).catch(() => []),
         ]);
         state.targets = buildTargets(permsets, groups);
-        state.byKey = new Map(state.targets.map((tg) => [tg.key, t]));
+        state.byKey = new Map(state.targets.map((tg) => [tg.key, tg]));
         const wanted = (ctx.params.get('ps') ?? '').split(',').filter(Boolean).map(id15);
         for (const tg of state.targets) if (wanted.includes(id15(tg.id))) state.selected.add(tg.key);
         renderTargetCard();
@@ -273,7 +345,8 @@ export default {
       const missing = [...state.users.keys()].filter((id) => !state.assignments.has(id));
       const mine = ++loadSeq;
       if (missing.length) {
-        if (!state.outcome) planHost.replaceChildren(h('div', { class: 'card' }, loading(t('Mevcut atamalar alınıyor…'))));
+        if (!state.outcome) planHost.replaceChildren(h('div', { class: 'card' }, loading(missing.length > 150
+          ? t('{n} kullanıcının mevcut atamaları alınıyor…', { n: fmt(missing.length) }) : t('Mevcut atamalar alınıyor…'))));
         try {
           const rows = [];
           for (const q of assignmentQueries(missing)) rows.push(...await ctx.client.query(q));
@@ -345,9 +418,11 @@ export default {
           h('div', { class: 'stats' },
             assign ? stat(fmt(plan.counts.add), t('atanacak'), { tone: plan.counts.add ? 'info' : '' }) : stat(fmt(plan.counts.remove), t('kaldırılacak'), { tone: plan.counts.remove ? 'danger' : '' }),
             assign ? stat(fmt(plan.counts.has), t('zaten var (atlanır)')) : stat(fmt(plan.counts.none), t('zaten yok (atlanır)')),
+            assign && plan.counts.license ? stat(fmt(plan.counts.license), t('lisans uyumsuz (atlanır)'), { tone: 'warn' }) : '',
             stat(fmt(users.length), t('kullanıcı')),
             stat(fmt(targets.length), t('permission set / grup'))),
-          assign && users.some((u) => !u.IsActive) ? h('div', { class: 'callout warn' }, icon('alert', 16), h('span', {}, t('Seçimde pasif kullanıcılar var; atama yine de yapılır.'))) : ''),
+          assign && users.some((u) => !u.IsActive) ? h('div', { class: 'callout warn' }, icon('alert', 16), h('span', {}, t('Seçimde pasif kullanıcılar var; atama yine de yapılır.'))) : '',
+          assign && plan.counts.license ? h('div', { class: 'callout warn' }, icon('alert', 16), h('span', {}, t('Permission set\'in kullanıcı lisansı, bazı kullanıcıların profil lisansıyla uyuşmuyor; Salesforce bu atamaları reddedeceği için gönderilmez.'))) : ''),
         h('div', { class: 'pa-matrix' }, dataTable({
           rows: plan.rows,
           pageSize: 100,
