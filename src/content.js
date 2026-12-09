@@ -2,13 +2,13 @@
 // listed in web_accessible_resources: the in-page panel (src/content/panel.js) and the
 // colored tab icon (src/content/favicon.js) in the top frame, and the change set helper
 // (src/content/changeSet.js) wherever a change set page is shown — in Lightning Setup
-// that is an iframe. Also the Classic Email Templates list (/00X).
+// that is an iframe. Also the Classic Email Templates (/00X) and Email Alerts (/01W) lists.
 (() => {
   const load = (path, label) => import(chrome.runtime.getURL(path))
     .then((m) => m.start())
     .catch((err) => console.warn(`[SF Toolkit] ${label} could not be loaded:`, err));
-  // Same helper on Setup → Classic Email Templates (/00X list): sort by last modified, search, compare.
-  if (/\/p\/mfpkg\/AddToPackageFromChangeMgmtUi|\/changemgmt\/(outbound|inbound)ChangeSetDetailPage|^\/00X\/?$/i.test(location.pathname)) {
+  // Same helper on Setup → Classic Email Templates (/00X) and Email Alerts (/01W): sort by last modified, search, compare.
+  if (/\/p\/mfpkg\/AddToPackageFromChangeMgmtUi|\/changemgmt\/(outbound|inbound)ChangeSetDetailPage|^\/(00X|01W)\/?$/i.test(location.pathname)) {
     load('src/content/changeSet.js', 'change set helper');
   }
   // Setup pages embed Classic pages in iframes, where keys never reach the top frame: relay the
