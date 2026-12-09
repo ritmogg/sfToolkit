@@ -163,7 +163,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   if (!trace.length) watchPage(doc);
   log('başladı', kind); // i18n-ignore: diagnostics log
   // An empty email template folder has only a header row; keep the helper (search all folders) there too.
-  const table = await waitFor(() => findTable(doc) ?? (kind === 'emailTemplates' ? doc.querySelector('table.list') : null), 10000);
+  const table = await waitFor(() => findTable(doc) ?? (kind === 'emailTemplates' || kind === 'emailAlerts' ? doc.querySelector('table.list') : null), 10000);
   if (!table) {
     log('tablo bulunamadı'); // i18n-ignore: diagnostics log
     diagnosticBar(doc, url, t('Bileşen tablosu bulunamadı. Bu sayfanın yapısı beklenenden farklı.'));
@@ -234,7 +234,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   // --- Table columns ---------------------------------------------------------
   // The detail page already has Salesforce's own Type column; the add page lists one type but doesn't say which.
   const hasTypeColumn = [...(headerRow?.cells ?? [])].some((th) => /^(type|tür|tip|bileşen türü|component type)$/i.test(th.textContent.trim())); // i18n-ignore: Salesforce header text
-  const COLS = [...(hasTypeColumn || kind === 'emailTemplates' ? [] : [['type', t('Tür')]]), ['name', t('API Adı')], ['by', t('Son Değiştiren')], ['modified', t('Son Değişiklik')], ['status', t('Hedef Org')]];
+  const COLS = [...(hasTypeColumn || kind === 'emailTemplates' || kind === 'emailAlerts' ? [] : [['type', t('Tür')]]), ['name', t('API Adı')], ['by', t('Son Değiştiren')], ['modified', t('Son Değişiklik')], ['status', t('Hedef Org')]];
   const ths = Object.fromEntries(COLS.map(([key, label]) => [key, h('th', { class: 'sftk-th sftk-sortable', scope: 'col', title: t('Sırala'), onclick: () => sortBy(key) }, label)]));
   ths.status.classList.add('sftk-hidden');
   if (headerRow) {
@@ -287,7 +287,8 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   keeper.observe(doc.body, { childList: true, subtree: true });
 
   const search = h('input', {
-    type: 'search', placeholder: kind === 'emailTemplates' ? t('Şablon ara — bu klasörde ve tüm klasörlerde (ad, API adı, konu)…') : t('Ad, API adı, tür veya değiştiren ile ara…'), spellcheck: 'false', autocomplete: 'off', 'aria-label': t('Bileşen ara'),
+    type: 'search', placeholder: kind === 'emailTemplates' ? t('Şablon ara — bu klasörde ve tüm klasörlerde (ad, API adı, konu)…')
+      : kind === 'emailAlerts' ? t('Alert ara (açıklama, API adı, şablon, nesne, değiştiren)…') : t('Ad, API adı, tür veya değiştiren ile ara…'), spellcheck: 'false', autocomplete: 'off', 'aria-label': t('Bileşen ara'),
     oninput: () => { state.q = search.value; apply(); searchAllFolders(); },
     onkeydown: (e) => { if (e.key === 'Enter') e.preventDefault(); },
   });
@@ -579,8 +580,8 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
 
   const isTemplates = kind === 'emailTemplates';
   /** "12 bileşen" / "12 şablon" in the current language. */
-  const nounCount = (n) => (isTemplates ? t('{n} şablon', { n }) : t('{n} bileşen', { n }));
-  const title = { add: t('Change set\'e bileşen ekle'), outbound: t('Giden change set'), inbound: t('Gelen change set'), emailTemplates: t('E-posta şablonları') }[kind];
+  const nounCount = (n) => (isTemplates ? t('{n} şablon', { n }) : kind === 'emailAlerts' ? t('{n} alert', { n }) : t('{n} bileşen', { n }));
+  const title = { add: t('Change set\'e bileşen ekle'), outbound: t('Giden change set'), inbound: t('Gelen change set'), emailTemplates: t('E-posta şablonları'), emailAlerts: t('Email alert\'ler') }[kind];
   bar.append(
     h('div', { class: 'top' },
       h('img', { class: 'logo', src: chrome.runtime.getURL('icons/icon48.png'), alt: '', width: 22, height: 22 }),

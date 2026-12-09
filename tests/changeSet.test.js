@@ -108,6 +108,15 @@ test('changeSetPage recognises the add and detail pages', () => {
   assert.equal(changeSetPage('https://x.lightning.force.com/lightning/setup/OutboundChangeSet/home'), null);
   assert.equal(changeSetPage('https://x.my.salesforce-setup.com/00X?setupid=CommunicationTemplatesEmail&isdtp=p1'), 'emailTemplates');
   assert.equal(changeSetPage('https://x.my.salesforce.com/00XgK00000Uo9bb?setupid=CommunicationTemplatesEmail'), null);
+  assert.equal(changeSetPage('https://x.my.salesforce-setup.com/01W?setupid=WorkflowEmails&isdtp=p1'), 'emailAlerts');
+  assert.equal(changeSetPage('https://x.my.salesforce.com/01WgK000000yKK1?setupid=WorkflowEmails'), null);
+});
+
+test('email alert list (/01W): row ids from the edit link and its pager', () => {
+  assert.equal(componentIdFrom({ hrefs: ['/01WgK000000yKK1/e?retURL=%2F01W%3Fsetupid%3DWorkflowEmails', '/setup/own/deleteredirect.jsp?delID=01WgK000000yKK1'] }), '01WgK000000yKK1');
+  const p = pagerFrom(['/01W?setupid=WorkflowEmails&lsc=0', '/01W?setupid=WorkflowEmails&lsr=25&rowsperpage=25'], 'https://x.my.salesforce-setup.com/01W?setupid=WorkflowEmails&isdtp=p1');
+  assert.equal(p.rowsPerPage, 25);
+  assert.match(p.base, /\/01W\?.*lsr=25/);
 });
 
 test('componentIdFrom prefers the checkbox and skips change set ids', () => {

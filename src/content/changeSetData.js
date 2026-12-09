@@ -4,13 +4,14 @@ import { t, tk, locale } from '../i18n/index.js';
 
 /**
  * 'add' (Add To Change Set list), 'outbound' / 'inbound' (change set detail),
- * 'emailTemplates' (Setup → Classic Email Templates list, /00X), or null.
+ * 'emailTemplates' (Setup → Classic Email Templates list, /00X), 'emailAlerts' (Setup → Email Alerts, /01W), or null.
  */
 export function changeSetPage(url) {
   let path;
   try { path = new URL(url).pathname; } catch { return null; }
   if (/\/p\/mfpkg\/AddToPackageFromChangeMgmtUi/i.test(path)) return 'add';
   if (/^\/00X\/?$/.test(path)) return 'emailTemplates';
+  if (/^\/01W\/?$/.test(path)) return 'emailAlerts';
   const m = path.match(/\/changemgmt\/(outbound|inbound)ChangeSetDetailPage/i);
   return m ? m[1].toLowerCase() : null;
 }
@@ -49,7 +50,7 @@ export function listTotal(text) {
   return total;
 }
 
-const LIST_PATH = /\/p\/mfpkg\/AddToPackageFromChangeMgmtUi|\/changemgmt\/\w+ChangeSetDetailPage|^\/00X\/?$/i;
+const LIST_PATH = /\/p\/mfpkg\/AddToPackageFromChangeMgmtUi|\/changemgmt\/\w+ChangeSetDetailPage|^\/(00X|01W)\/?$/i;
 
 /** URLs inside an href, including ones wrapped in javascript: navigation calls (srcUp('…'), navigateToUrl('…')). */
 function hrefUrls(href) {
