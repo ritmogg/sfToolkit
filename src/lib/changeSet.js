@@ -21,6 +21,7 @@ export const CS_TYPES = {
   '081': { label: tk('Static Resource'), sobject: 'StaticResource', name: 'Name' },
   // FlowDefinition's own date can lag behind a newly saved version; latest: also read the latest version's date.
   '300': { label: tk('Flow'), sobject: 'FlowDefinition', tooling: true, name: 'DeveloperName', latest: 'LatestVersion', compare: 'flow', orgCompare: 'flow' },
+  '01W': { label: tk('Email Alert'), sobject: 'WorkflowAlert', tooling: true, name: 'DeveloperName', parent: 'EntityDefinition.QualifiedApiName' },
   '03d': { label: tk('Validation Rule'), sobject: 'ValidationRule', tooling: true, name: 'ValidationName', parent: 'EntityDefinition.QualifiedApiName', compare: 'metadata', orgCompare: 'validationRule' },
   // Profiles own a hidden PermissionSet each; only real permission sets belong in the changed list.
   '0PS': { label: tk('Permission Set'), sobject: 'PermissionSet', name: 'Name', orgCompare: 'permissionSet', changedWhere: 'IsOwnedByProfile = false' },

@@ -293,6 +293,7 @@ export const ENTITY_TYPES = {
   '081': ['StaticResource', 'Static Resource'],
   '300': ['FlowDefinition', 'Flow Definition', 'Flow'],
   '03d': ['ValidationRule', 'Validation Rule'],
+  '01W': ['WorkflowAlert', 'Email Alert', 'EmailAlert', 'Workflow Alert'],
   '0PS': ['PermissionSet', 'Permission Set'],
   '00X': ['EmailTemplate', 'Email Template'],
   '00O': ['Report'],

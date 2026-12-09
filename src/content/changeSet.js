@@ -406,6 +406,8 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
         ].filter(Boolean).join(' · '))
         : '',
       inSetCount ? h('div', { class: 'hint' }, t('{n} bileşen zaten change set\'te olduğu için listelenmiyor.', { n: inSetCount })) : '',
+      kind === 'outbound' && state.pages?.loading ? h('div', { class: 'hint' }, t('Change set listesinin diğer sayfaları yükleniyor; yüklenince oradaki bileşenler de gizlenecek.')) : '',
+      kind === 'outbound' && state.pages?.stopped ? h('div', { class: 'msg warn' }, t('Change set listesinin tamamı okunamadı ({message}); change set\'teki bazı bileşenler yine de listelenebilir.', { message: state.pages.stopped })) : '',
       kind === 'add' && !members ? h('div', { class: 'hint' }, t('Change set\'teki bileşenler henüz bilinmiyor; change set sayfasını bir kez açınca buradan da gizlenir.')) : '',
       shown.length
         ? h('ul', { class: 'all-list' }, shown.map((i) => h('li', {},
@@ -1199,6 +1201,8 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     }
     renderMessage();
     apply();
+    // The scan may have come back before these pages: hide their change set components too.
+    if (state.scan) renderScan();
   }
 
   // Add queue: open the next queued type right away (no need to wait for the info and other pages).

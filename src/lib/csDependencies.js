@@ -14,6 +14,7 @@ export const DEP_TYPE_PREFIX = {
   StaticResource: '081',
   Flow: '300',
   ValidationRule: '03d',
+  WorkflowAlert: '01W',
   PermissionSet: '0PS',
   EmailTemplate: '00X',
   Report: '00O',
@@ -40,7 +41,7 @@ export const DEP_TYPE_PREFIX = {
  * listed so the user adds them by hand.
  */
 export const MANUAL_TYPES = new Set([
-  'WebLink', 'QuickAction', 'WorkflowAlert', 'WorkflowFieldUpdate', 'WorkflowRule', 'WorkflowOutboundMessage',
+  'WebLink', 'QuickAction', 'WorkflowFieldUpdate', 'WorkflowRule', 'WorkflowOutboundMessage',
   'WorkflowTask', 'CompactLayout', 'FieldSet', 'ListView', 'CustomNotificationType', 'CustomMetadata',
   'SharingReason', 'PlatformEventChannel', 'ExternalDataSource', 'NamedCredential', 'RemoteSiteSetting',
   'ContentAsset', 'Document', 'LightningMessageChannel', 'CustomSite', 'Letterhead', 'BrandingSet',

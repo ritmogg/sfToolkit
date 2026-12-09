@@ -115,7 +115,7 @@ export function memberSpec(type, member) {
     case '01I':
       if (!/__c$/i.test(member)) return { ...base, prefix, error: t('Standart nesne; yalnızca özel nesneler aranır') };
       return { ...base, prefix, local: stripNs(member.replace(/__c$/i, '')), key: member };
-    case '03d': case '012':
+    case '03d': case '012': case '01W':
       if (dot < 1) return { ...base, prefix, error: t('Nesne.Ad biçiminde olmalı') };
       return { ...base, prefix, local: stripNs(member.slice(dot + 1)), key: member };
     case '00h': {

@@ -66,7 +66,7 @@ const EXTRA_FIELDS = { '00G': ['Type'], '00X': ['FolderId'], '00O': ['OwnerId'],
 /** Metadata API type per id prefix (Group depends on Group.Type, see packageTypeOf). */
 export const PACKAGE_TYPES = {
   '01p': 'ApexClass', '01q': 'ApexTrigger', '066': 'ApexPage', '099': 'ApexComponent', '081': 'StaticResource',
-  300: 'Flow', '03d': 'ValidationRule', '0PS': 'PermissionSet', '00X': 'EmailTemplate', '00O': 'Report', '01Z': 'Dashboard',
+  300: 'Flow', '03d': 'ValidationRule', '01W': 'WorkflowAlert', '0PS': 'PermissionSet', '00X': 'EmailTemplate', '00O': 'Report', '01Z': 'Dashboard',
   101: 'CustomLabel', '0Rb': 'LightningComponentBundle', '0Ad': 'AuraDefinitionBundle', '0M0': 'FlexiPage',
   '01I': 'CustomObject', '00N': 'CustomField', '00h': 'Layout', '012': 'RecordType', '00G': 'Group',
   '0PG': 'PermissionSetGroup', '0CP': 'CustomPermission', '02u': 'CustomApplication', '0Nt': 'GlobalValueSet',

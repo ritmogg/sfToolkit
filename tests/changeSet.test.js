@@ -459,3 +459,41 @@ test('auto add loop guards: type switch attempts and returning to the add page a
   // No submit pending.
   assert.equal(resolveSubmitOnAddPage(q, '01p', []).queue, q);
 });
+
+test('email alerts (WorkflowAlert, 01W): scanned, named Object.Alert, opened on the add page, in package.xml and deps', async () => {
+  const { entityOptionFor, prefixOfOption } = await import('../src/content/changeSetData.js');
+  const { PACKAGE_TYPES } = await import('../src/lib/changes.js');
+  const { depPrefix, MANUAL_TYPES } = await import('../src/lib/csDependencies.js');
+  const ty = CS_TYPES['01W'];
+  assert.equal(ty.sobject, 'WorkflowAlert');
+  assert.equal(ty.tooling, true);
+  assert.equal(describeRecord(ty, { DeveloperName: 'Welcome', EntityDefinition: { QualifiedApiName: 'Account' } }).name, 'Account.Welcome');
+  assert.equal(entityOptionFor([{ value: 'ApexClass', text: 'Apex Class' }, { value: 'WorkflowAlert', text: 'Email Alert' }], '01W'), 'WorkflowAlert');
+  assert.equal(entityOptionFor([{ value: 'x9', text: 'Email Alert' }], '01W'), 'x9');
+  assert.equal(prefixOfOption({ value: 'x9', text: 'Email Alert' }), '01W');
+  assert.equal(PACKAGE_TYPES['01W'], 'WorkflowAlert');
+  assert.equal(depPrefix('WorkflowAlert', '01WA00000000001AAA'), '01W');
+  assert.equal(MANUAL_TYPES.has('WorkflowAlert'), false);
+});
+
+test('changedBetween scans email alerts with their object', async () => {
+  const { changedBetween } = await import('../src/lib/changeSet.js');
+  const seen = [];
+  const client = {
+    query: async () => [],
+    toolingQuery: async (soql) => {
+      seen.push(soql);
+      return /FROM WorkflowAlert/.test(soql)
+        ? [{ Id: '01WA00000000001AAA', DeveloperName: 'Welcome', LastModifiedDate: '2026-12-01T10:00:00.000Z', LastModifiedBy: { Name: 'Ayşe' }, EntityDefinition: { QualifiedApiName: 'Account' } }]
+        : [];
+    },
+    describeGlobal: async () => ({ sobjects: [] }),
+  };
+  const res = await changedBetween(client, { from: '2026-11-01T00:00:00.000Z', to: '2026-12-31T00:00:00.000Z' });
+  const soql = seen.find((q) => /FROM WorkflowAlert/.test(q));
+  assert.match(soql, /EntityDefinition\.QualifiedApiName/);
+  assert.match(soql, /LastModifiedDate >= /);
+  const alert = res.items.find((i) => i.id.startsWith('01W'));
+  assert.equal(alert.name, 'Account.Welcome');
+  assert.equal(alert.by, 'Ayşe');
+});
