@@ -240,16 +240,18 @@ export function templateLinks(tpl) {
 
 /**
  * Org scan results for the date range: modifier filter, and whether each component is
- * already in this page's list (15/18-char ids). onlyMissing keeps the ones not in it.
+ * already in this page's list (15/18-char ids). Components already in the change set (inSet:
+ * the detail page's list, also remembered for the add page) are never shown; inSetCount says
+ * how many were left out. missing: shown rows not in this page's list.
  */
-export function scanRows(items, { by = '', listed = [], onlyMissing = false } = {}) {
-  const here = new Set(listed.filter(Boolean).map((id) => String(id).slice(0, 15)));
+export function scanRows(items, { by = '', listed = [], inSet = [] } = {}) {
+  const id15 = (id) => String(id ?? '').slice(0, 15);
+  const here = new Set(listed.filter(Boolean).map(id15));
+  const member = new Set(inSet.filter(Boolean).map(id15));
   const who = fold(by.trim());
-  const all = items
-    .filter((i) => !who || fold(i.by ?? '').includes(who))
-    .map((i) => ({ ...i, listed: here.has(String(i.id).slice(0, 15)) }));
-  const missing = all.filter((i) => !i.listed).length;
-  return { rows: onlyMissing ? all.filter((i) => !i.listed) : all, total: all.length, missing };
+  const all = items.filter((i) => !who || fold(i.by ?? '').includes(who));
+  const rows = all.filter((i) => !member.has(id15(i.id))).map((i) => ({ ...i, listed: here.has(id15(i.id)) }));
+  return { rows, total: all.length, missing: rows.filter((i) => !i.listed).length, inSetCount: all.length - rows.length };
 }
 
 /** Tab-separated copy of scan rows (pastes into a spreadsheet). */
@@ -416,6 +418,43 @@ export function skipQueued(queue, ids, reason) {
   const out = new Set(ids);
   const skipped = (queue.items ?? []).filter((i) => out.has(i.id)).map((i) => ({ type: i.type, name: i.name, reason }));
   return { ...queue, items: queue.items.filter((i) => !out.has(i.id)), skipped: [...(queue.skipped ?? []), ...skipped] };
+}
+
+/** How many times the helper may open one type before its components are skipped (the type doesn't open). */
+export const MAX_TYPE_SWITCHES = 2;
+
+/**
+ * Records an automatic type switch: per-type attempts (kept in the queue, so the guard survives
+ * page reloads however long the list takes to load) and the run's step count.
+ */
+export function noteSwitch(queue, prefix) {
+  const switches = { ...(queue.switches ?? {}), [prefix]: (queue.switches?.[prefix] ?? 0) + 1 };
+  return { ...queue, switches, steps: (queue.steps ?? 0) + 1 };
+}
+
+/** Whether the helper already tried to open this type MAX_TYPE_SWITCHES times. */
+export function switchExhausted(queue, prefix) {
+  return (queue?.switches?.[prefix] ?? 0) >= MAX_TYPE_SWITCHES;
+}
+
+/**
+ * Add page reached again right after an automatic "Add To Change Set" (Salesforce didn't go to the
+ * change set page, e.g. it showed an error). current: the type the page lists; listedIds: its rows.
+ * - stop: a submitted row is still offered here, so pressing again would repeat the same submit;
+ * - otherwise the submitted rows left the list: counted as added and dropped from the queue
+ *   (when the page lists another type nothing can be checked and they stay queued).
+ */
+export function resolveSubmitOnAddPage(queue, current, listedIds) {
+  const sent = queue?.lastSubmit;
+  if (!sent?.ids?.length) return { queue, stop: false, added: 0 };
+  if (sent.prefix !== current) return { queue: { ...queue, lastSubmit: null }, stop: false, added: 0 };
+  const listed = new Set(listedIds.filter(Boolean).map((id) => String(id).slice(0, 15)));
+  const still = sent.ids.filter((id) => listed.has(id));
+  if (still.length) return { queue: { ...queue, lastSubmit: null }, stop: true, added: 0, still };
+  const gone = new Set(sent.ids);
+  const items = queue.items.filter((i) => !gone.has(i.id));
+  const added = queue.items.length - items.length;
+  return { queue: { ...queue, items, added: (queue.added ?? 0) + added, lastSubmit: null }, stop: false, added };
 }
 
 /** The add page's own "Add To Change Set" submit button among the given {label} buttons (index), or -1. */

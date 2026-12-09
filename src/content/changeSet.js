@@ -15,6 +15,9 @@ const STORE_RANGE = 'sf-toolkit:csRange';
 const COMPARE_BATCH = 150;
 // Components picked in the org scan, added type by type on the add page.
 const STORE_QUEUE = 'sf-toolkit:csQueue';
+// Components in a change set (15-char ids), saved by its detail page: the add page's org scan
+// leaves them out. Key + change set id.
+const STORE_MEMBERS = 'sf-toolkit:csMembers:';
 // Last automatic type switch on the add page (loop guard).
 const SWITCH_KEY = 'sf-toolkit:csQueueSwitch';
 
@@ -205,7 +208,6 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     pages: null, // { loading } | { loaded } | { stopped } for the list's other pages
     range: null, // { from, to, by } table filter
     scan: null, // org scan result for the range
-    onlyMissing: kind === 'outbound',
     pick: new Set(), // scan rows picked for the add queue (ids)
     deps: null, // missing dependencies of the outbound change set's components
     depPick: new Set(), // missing dependencies picked for the add queue (ids)
@@ -219,6 +221,15 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     ...[...doc.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')),
   ]);
   log('change set', csId ?? 'Id bulunamadı'); // i18n-ignore: diagnostics log
+  /** Ids already in the change set: this page's list on the detail page, the remembered list on the add page. */
+  const setMembers = () => {
+    if (kind === 'outbound') return rows.map((r) => r.id).filter(Boolean);
+    if (!csId) return null;
+    try { return JSON.parse(store.get(STORE_MEMBERS + csId) ?? 'null'); } catch { return null; }
+  };
+  const saveMembers = () => {
+    if (kind === 'outbound' && csId) store.set(STORE_MEMBERS + csId, JSON.stringify(rows.map((r) => r.id?.slice(0, 15)).filter(Boolean)));
+  };
 
   // --- Table columns ---------------------------------------------------------
   // The detail page already has Salesforce's own Type column; the add page lists one type but doesn't say which.
@@ -351,7 +362,9 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   function renderScan() {
     const res = state.scan;
     const listedLabel = kind === 'outbound' ? t('Change set\'te') : t('Bu listede');
-    const { rows: list, total, missing } = cs.scanRows(res.items, { by: byIn.value, listed: rows.map((r) => r.id), onlyMissing: state.onlyMissing });
+    const members = setMembers();
+    // Components already in the change set are never offered again.
+    const { rows: list, total, missing, inSetCount } = cs.scanRows(res.items, { by: byIn.value, listed: kind === 'outbound' ? [] : rows.map((r) => r.id), inSet: members ?? [] });
     const shown = list.slice(0, 300);
     const canQueue = kind === 'outbound' || kind === 'add';
     const pickable = (i) => !(kind === 'outbound' && i.listed);
@@ -382,10 +395,6 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     scanEl.replaceChildren(
       h('div', { class: 'all-head' }, icon('history', 13), head,
         h('span', { class: 'spacer' }),
-        kind === 'outbound' ? h('button', {
-          class: `chip warn${state.onlyMissing ? ' active' : ''}`, type: 'button',
-          onclick: () => { state.onlyMissing = !state.onlyMissing; renderScan(); },
-        }, t('Yalnızca eksikler'), h('b', {}, String(missing))) : '',
         toggleBtn,
         addBtn,
         h('button', { class: 'btn ghost', type: 'button', onclick: () => navigator.clipboard.writeText(cs.scanText(list, listedLabel)).then(() => note(t('{n} satır kopyalandı (tablo olarak yapıştırılabilir).', { n: list.length }))) }, icon('copy', 13), t('Kopyala')),
@@ -396,6 +405,8 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
           res.truncated.length ? t('İlk 500 kayıtla sınırlandı: {types}', { types: res.truncated.map((x) => t(x)).join(', ') }) : '',
         ].filter(Boolean).join(' · '))
         : '',
+      inSetCount ? h('div', { class: 'hint' }, t('{n} bileşen zaten change set\'te olduğu için listelenmiyor.', { n: inSetCount })) : '',
+      kind === 'add' && !members ? h('div', { class: 'hint' }, t('Change set\'teki bileşenler henüz bilinmiyor; change set sayfasını bir kez açınca buradan da gizlenir.')) : '',
       shown.length
         ? h('ul', { class: 'all-list' }, shown.map((i) => h('li', {},
           h('div', { class: 'all-main' },
@@ -409,7 +420,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
             h('span', { class: 'spacer' }),
             i.listed ? h('span', { class: 'tag ok' }, listedLabel) : kind === 'outbound' ? h('span', { class: 'tag' }, t('Eksik')) : ''),
           h('div', { class: 'all-sub' }, `${fmtDate(i.modified)} · ${relative(i.modified)}${i.by ? ` · ${i.by}` : ''}`))))
-        : h('div', { class: 'hint' }, state.onlyMissing && total ? t('Bu aralıkta değişen her şey change set\'te.') : t('Bu aralıkta değişen bileşen yok.')),
+        : h('div', { class: 'hint' }, inSetCount ? t('Bu aralıkta değişen her şey change set\'te.') : t('Bu aralıkta değişen bileşen yok.')),
       list.length > shown.length ? h('div', { class: 'hint' }, t('İlk {n} satır gösteriliyor; tamamı için "Kopyala".', { n: shown.length })) : '',
       canQueue ? h('div', { class: 'hint' }, t('Seçip "Seçilenleri change set\'e ekle" deyin: tek onayla tüm türler otomatik eklenir ya da adım adım (tür açılır, satırlar işaretlenir, butona siz basarsınız) ilerlersiniz.')) : '',
     );
@@ -800,13 +811,16 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   // Set once a type switch was sent: the page is about to reload, so nothing else may run.
   let switching = false;
 
-  function switchType(picker, prefix) {
+  function switchType(picker, prefix, { manual = false } = {}) {
     const value = cs.entityOptionFor([...picker.options], prefix);
     if (value == null) return false;
     // Loop guard: don't switch again to a type that was just tried and didn't open.
     const last = session.get(SWITCH_KEY);
-    if (last?.prefix === prefix && Date.now() - last.at < 20000) return false;
+    if (!manual && last?.prefix === prefix && Date.now() - last.at < 20000) return false;
     session.set(SWITCH_KEY, { prefix, at: Date.now() });
+    // Automatic switches are counted in the queue (per type and toward MAX_STEPS): the time-based
+    // guard above lapses when the list takes longer than 20 s to load, and the run would loop.
+    if (!manual) { const q = readQueue(); if (q) saveQueue(cs.noteSwitch(q, prefix)); }
     switching = true;
     log('tür değiştiriliyor', prefix); // i18n-ignore: diagnostics log
     picker.value = value;
@@ -835,6 +849,17 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
     const openable = (g) => picker && cs.entityOptionFor([...picker.options], g.prefix) != null;
     const auto = q.auto && !early;
     if (q.auto && !picker) { stopAuto(t('Bileşen türü listesi bulunamadı; türü elle seçin.'), 'danger'); return; }
+    if (q.lastSubmit) {
+      // Back on the add page right after an automatic submit (Salesforce didn't go to the change set
+      // page): check the whole list first, pressing again would repeat the same submit.
+      if (early) { queueEl.replaceChildren(h('div', { class: 'hint' }, t('Liste yükleniyor…'))); return; }
+      const r = cs.resolveSubmitOnAddPage(q, currentPrefix(picker), rows.map((x) => x.id));
+      saveQueue(r.queue);
+      log('gönderim sonrası Add sayfası', r.stop ? `hâlâ listede: ${r.still.length}` : `eklendi: ${r.added}`); // i18n-ignore: diagnostics log
+      if (r.stop) { stopAuto(t('Salesforce son "Add To Change Set" adımında {n} bileşeni eklemedi ve Add sayfasında kaldı; otomatik ekleme durduruldu. Sayfadaki hata mesajını kontrol edin.', { n: r.still.length }), 'danger'); return; }
+      q = r.queue;
+      if (!q.items.length) { renderSummary(q); return; }
+    }
     if (auto) {
       // Types this page can't open are reported at the end instead of blocking the run.
       const closed = cs.queueGroups(q).filter((g) => !openable(g)).flatMap((g) => g.items.map((i) => i.id));
@@ -876,9 +901,21 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
       }
       if (!q.items.length) { renderSummary(q); return; }
     }
-    if ((auto || early) && !ticked.length) {
-      const target = cs.queueGroups(q).find((g) => g.prefix !== current && openable(g));
-      if (target && switchType(picker, target.prefix)) return;
+    // Early (only the list's first page is loaded): when the shown type has queued components they
+    // may be on the other pages, so wait for them instead of switching away. Switching here made
+    // paged types (email templates ↔ custom fields) flip back and forth without end.
+    if ((auto || (early && !here)) && !ticked.length) {
+      const nextTarget = () => cs.queueGroups(q).find((g) => g.prefix !== current && openable(g));
+      let target = nextTarget();
+      // A type opened MAX_TYPE_SWITCHES times without its list showing up is skipped, not reopened.
+      while (auto && target && cs.switchExhausted(q, target.prefix)) {
+        q = cs.skipQueued(q, target.items.map((i) => i.id), tk('tür açıldı ama listesi gelmedi'));
+        saveQueue(q);
+        target = nextTarget();
+      }
+      if (auto && !q.items.length) { renderSummary(q); return; }
+      if (auto && target && (q.steps ?? 0) >= MAX_STEPS) { stopAuto(t('Güvenlik sınırı ({n} adım) aşıldı.', { n: MAX_STEPS }), 'danger'); return; }
+      if (target && !cs.switchExhausted(q, target.prefix) && switchType(picker, target.prefix)) return;
       if (auto && target) { stopAuto(t('{type} türü açılamadı; türü elle seçin.', { type: t(target.type) }), 'danger'); return; }
     }
 
@@ -889,7 +926,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
         h('span', { class: 'names' }, g.items.slice(0, 4).map((i) => i.name).join(', ') + (g.items.length > 4 ? ` +${g.items.length - 4}` : '')),
         h('span', { class: 'spacer' }),
         isHere ? h('span', { class: 'tag ok' }, t('bu sayfada'))
-          : openable(g) ? h('button', { class: 'btn ghost', type: 'button', onclick: () => { session.set(SWITCH_KEY, null); switchType(picker, g.prefix); } }, t('Bu türü aç'))
+          : openable(g) ? h('button', { class: 'btn ghost', type: 'button', onclick: () => switchType(picker, g.prefix, { manual: true }) }, t('Bu türü aç'))
             : h('span', { class: 'tag', title: t('Tür listesinde bu tür bulunamadı; türü listeden elle seçin') }, t('elle seçin')));
     };
     const autoOn = q.auto;
@@ -1088,6 +1125,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   state.target = store.get(STORE_TARGET);
 
   const ids = rows.map((r) => r.id).filter(Boolean);
+  saveMembers(); // first page now, the whole list once the other pages are in
   log('satırlar', /* i18n-ignore */ `${rows.length} satır, ${ids.length} ID${ids.length ? ` (örnek: ${ids.slice(0, 3).join(', ')})` : ''}`);
   if (!ids.length) log('ilk satır', /* i18n-ignore */ rows[0]?.el.outerHTML.replace(/\s+/g, ' ').slice(0, 600));
 
@@ -1136,7 +1174,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
         const pageRows = pageTable ? [...pageTable.rows].filter(isDataRow) : [];
         const fresh = pageRows.filter((tr) => { const id = rowId(tr); return id && !seen.has(id); });
         // Rows of another component type mean the pager URL doesn't carry the type: stop.
-        if (fresh.some((tr) => !prefixes.has(rowId(tr).slice(0, 3)))) throw new Error(t('başka bileşen türü döndü'));
+        if (kind === 'add' && fresh.some((tr) => !prefixes.has(rowId(tr).slice(0, 3)))) throw new Error(t('başka bileşen türü döndü'));
         for (const tr of fresh) {
           const el = doc.importNode(tr, true);
           const r = makeRow(el, rows.length);
@@ -1174,7 +1212,7 @@ export async function start({ send = chromeSend, url = location.href, doc = docu
   apply();
   if (paging.next) await loadOtherPages();
   if (kind === 'add') runQueue(); // tick rows from the other pages too
-  if (kind === 'outbound') renderQueueStatus();
+  if (kind === 'outbound') { saveMembers(); renderQueueStatus(); }
   return { rows, state };
 }
 

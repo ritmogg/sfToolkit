@@ -276,7 +276,13 @@ test('scanRows marks components already in the list and filters by modifier', ()
   assert.equal(r.total, 3);
   assert.equal(r.missing, 2);
   assert.deepEqual(r.rows.map((x) => x.listed), [true, false, false]);
-  assert.deepEqual(scanRows(items, { listed: ['01pA00000000001'], onlyMissing: true }).rows.map((x) => x.name), ['B', 'Account.C__c']);
+  // Components already in the change set are left out (detail page: its list; add page: remembered ids).
+  const inSet = scanRows(items, { inSet: ['01pA00000000001AAA'], listed: ['01pA00000000002'] });
+  assert.deepEqual(inSet.rows.map((x) => x.name), ['B', 'Account.C__c']);
+  assert.equal(inSet.total, 3);
+  assert.equal(inSet.inSetCount, 1);
+  assert.equal(inSet.missing, 1);
+  assert.equal(scanRows(items, { inSet: ['01pA00000000001'], by: 'ışık' }).inSetCount, 1);
   assert.deepEqual(scanRows(items, { by: 'ışık' }).rows.map((x) => x.name), ['A', 'Account.C__c']);
   const text = scanText(r.rows.slice(0, 2), 'Change set\'te');
   assert.equal(text.split('\n')[1], "Apex Sınıfı\tA\tAyşe Işık\t2026-11-10\tChange set'te");
@@ -420,4 +426,36 @@ test('custom metadata türü: Add sayfası tür seçicisi kayıtlı adlarla eşl
   assert.equal(entityOptionFor([{ value: 'x9', text: 'Record Write Target' }], 'm00'), 'x9');
   assert.equal(prefixOfOption({ value: 'RecordWriteTarget__mdt', text: '' }), 'm00');
   assert.equal(entityOptionFor(options, '01p'), 'ApexClass');
+});
+
+test('auto add loop guards: type switch attempts and returning to the add page after a submit', async () => {
+  const { makeQueue, noteSwitch, switchExhausted, resolveSubmitOnAddPage, MAX_TYPE_SWITCHES } = await import('../src/content/changeSetData.js');
+  let q = makeQueue('*', [{ id: '01pA00000000001', type: 'Apex', name: 'A' }, { id: '01pA00000000002', type: 'Apex', name: 'B' }, { id: '0CPA00000000001', type: 'CP', name: 'C' }]);
+  assert.equal(switchExhausted(q, '0CP'), false);
+  for (let i = 0; i < MAX_TYPE_SWITCHES; i++) q = noteSwitch(q, '0CP');
+  assert.equal(switchExhausted(q, '0CP'), true);
+  assert.equal(switchExhausted(q, '01p'), false);
+  assert.equal(q.steps, MAX_TYPE_SWITCHES); // switches count toward the run's step limit
+  // Survives a save/load round trip (localStorage JSON).
+  assert.equal(switchExhausted(JSON.parse(JSON.stringify(q)), '0CP'), true);
+
+  const sent = { ...q, lastSubmit: { prefix: '01p', ids: ['01pA00000000001'] } };
+  // Submitted row still offered: stop instead of pressing again.
+  let r = resolveSubmitOnAddPage(sent, '01p', ['01pA00000000001AAA', '01pA00000000002AAA']);
+  assert.equal(r.stop, true);
+  assert.deepEqual(r.still, ['01pA00000000001']);
+  assert.equal(r.queue.lastSubmit, null);
+  // Submitted row left the list: counted as added.
+  r = resolveSubmitOnAddPage(sent, '01p', ['01pA00000000002AAA', null]);
+  assert.equal(r.stop, false);
+  assert.equal(r.added, 1);
+  assert.equal(r.queue.added, 1);
+  assert.deepEqual(r.queue.items.map((i) => i.name), ['B', 'C']);
+  // Another type listed: nothing to check, items stay.
+  r = resolveSubmitOnAddPage(sent, '0CP', []);
+  assert.equal(r.stop, false);
+  assert.equal(r.queue.items.length, 3);
+  assert.equal(r.queue.lastSubmit, null);
+  // No submit pending.
+  assert.equal(resolveSubmitOnAddPage(q, '01p', []).queue, q);
 });
