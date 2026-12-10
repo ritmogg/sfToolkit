@@ -1,0 +1,28 @@
+/* Alan Doluluk Oranı */
+.ffl, .ffl .stack { grid-template-columns: minmax(0, 1fr); }
+.ffl .callout.warn strong { font-weight: 700; }
+.ffl-controls { flex-wrap: wrap; gap: 10px; }
+.ffl-obj { min-width: 260px; max-width: 420px; flex: 1; }
+.ffl-size { padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
+.ffl-where { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); }
+.ffl-where-label { font: 600 12px var(--mono); color: var(--muted); }
+.ffl-where-input { flex: 1; min-width: 240px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 13px; }
+.ffl-where-msg { flex-basis: 100%; color: var(--muted); }
+.ffl-where-msg:empty { display: none; }
+.ffl-where-msg.error { color: var(--del); }
+.ffl-scope { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--border); }
+.ffl-summary, .ffl-tools { border-bottom: 1px solid var(--border); }
+.ffl-tools { flex-wrap: wrap; gap: 8px; }
+.ffl-note { margin: 0; padding-top: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.ffl-hint { gap: 8px; }
+.ffl-name { gap: 6px; flex-wrap: wrap; }
+.ffl-name .pill { font-size: 11px; padding: 0 6px; }
+.ffl-fill { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 150px; }
+.ffl-bar { flex: 1; max-width: 120px; height: 8px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.ffl-bar > span { display: block; height: 100%; }
+.ffl-bar-ok { background: var(--add); }
+.ffl-bar-mid { background: var(--brand); }
+.ffl-bar-low { background: var(--mod); }
+.ffl-bar-empty { background: transparent; }
+.ffl-pct { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+tr.ffl-system td { opacity: 0.6; }

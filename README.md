@@ -27,6 +27,7 @@ Kişisel kullanım için, Salesforce Inspector benzeri bir Chrome eklentisi (Man
 | **Neler Çalışır?** | Bir nesnede insert/update/delete'te çalışan her şey **Order of Execution** sırasıyla: trigger'lar, before/after flow'lar, validation, duplicate/assignment/auto-response kuralları, workflow, Process Builder |
 | **Nerede Kullanılıyor** | Alan, flow, Apex, label… için bağımlılıklar (`MetadataComponentDependency`) |
 | **Kullanılmayan Metadata** | Referansı olmayan özel alanlar (isteğe bağlı dolu kayıt sayısı), aktif versiyonu olmayan flow'lar, atanmamış permission set/gruplar. "Referans yok ≠ silinebilir" uyarısıyla |
+| **Alan Doluluk Oranı** | Bir nesnenin her alanının kaç kayıtta dolu olduğu (tam sayım ya da son kayıtlardan örnek, isteğe bağlı WHERE); boş, %5/%25 altı ve referanssız özel alanlar, yeni alan işareti; CSV. Panelde Nesneler → "Doluluk" |
 
 ### Karşılaştırma
 | Modül | Ne yapar |
@@ -35,6 +36,7 @@ Kişisel kullanım için, Salesforce Inspector benzeri bir Chrome eklentisi (Man
 | **Org Karşılaştırma** | İki org arasında Flow, Apex, trigger, validation rule, permission set ve profil farkları; Apex için satır bazlı diff |
 | **Değişiklik Özeti** | Seçilen tarih aralığında org'da ne değişti: metadata + Setup Audit Trail tek raporda; CSV, Markdown, `package.xml` |
 | **Deploy Öncesi Kontrol** | Bileşen listesi, package.xml ya da Değişiklik Özeti'nden: eksik bağımlılıklar, hedefte üzerine yazılacak (hedefte daha yeni) bileşenler, test kapsamı, flow sürümleri, FLS uyarısı, hedef org türü; Markdown kontrol listesi. Change set sayfasından da açılır |
+| **Sabit Id Taraması** | Apex, Visualforce, LWC/Aura, flow, validation rule, formül, label ve custom metadata/setting içine gömülü kayıt Id'lerini bulur, neyi gösterdiğini çözer; hedef org seçilirse aynı Id'nin ya da ad/DeveloperName karşılığının orada olup olmadığına bakar ("hedefte farklı Id"); CSV |
 | **Org Fotoğrafı** | Org metadata'sının o anki halini tarayıcıya kaydeder; iki fotoğrafı, fotoğrafla canlı org'u ya da iki farklı org'u (sandbox sapması) karşılaştırır; CSV, Markdown |
 
 ### Geliştirici
@@ -42,6 +44,7 @@ Kişisel kullanım için, Salesforce Inspector benzeri bir Chrome eklentisi (Man
 |---|---|
 | **Debug Loglar** | Log kaydını kendin/başkası için başlat (30 dk–4 sa), canlı izle; governor limitleri, hatalar, USER_DEBUG, SOQL (N+1 tespiti), DML, filtrelenebilir ham log; **zaman çizelgesi** (trigger/flow/SOQL/DML süreleri, yakınlaştırma) ve **Sorunlar** (döngüde SOQL/DML, en yavaş adımlar, limit yüzdeleri) |
 | **Test Kapsamı** | Sınıf ve trigger'ların test kapsamı, %75 altı ve deploy engeli olan trigger'lar, kapsanmayan satırlar kodun üzerinde; CSV |
+| **API Sürümü Denetimi** | Emekli (≤ 30.0) ve eski API sürümündeki Apex, trigger, Visualforce, Aura/LWC, flow ve Visualforce e-posta şablonları; türe göre özet, sürüm dağılımı, yönetilen paketleri gizleme; CSV |
 | **Hata Çözücü** | Kullanıcının gördüğü hata mesajını yapıştırın: validation rule, custom label (çeviriler dahil), flow hata mesajları ve Apex metinlerinde arayıp kaynağını bulur |
 | **REST Explorer** | REST uç noktalarını gezinme (yalnızca GET) |
 
@@ -49,6 +52,7 @@ Kişisel kullanım için, Salesforce Inspector benzeri bir Chrome eklentisi (Man
 | Modül | Ne yapar |
 |---|---|
 | **Kullanıcılar** | Kullanıcı arama; profil ve role tıklayınca Setup'ta açılır; **Login As** (gizli pencerede); "Yetkiler" ile yetki atamaya geçiş |
+| **Kullanıcı Pasifleştirme Etkisi** | Bir kullanıcıyı pasif yapmadan önce: sahip olduğu kayıtlar, adına çalışan zamanlanmış işler, running user olduğu dashboard'lar, alıcısı olduğu email alert'ler ve owner atayan field update'ler, kuyruk/grup üyelikleri, bekleyen onaylar ve bağlı kullanıcılar, Id'si ya da kullanıcı adı geçen flow ve Apex; API'de olmayan ayarlar için Setup linkli kontrol listesi. Kullanıcılar listesinden de açılır |
 | **Yetki Atama** | Kullanıcılara permission set / permission set group atama ve kaldırma; kullanıcı × yetki önizleme matrisi |
 | **Erişim Analizi** | "Bu kullanıcı bu kaydı neden görüyor/göremiyor?" adım adım: nesne yetkisi, OWD, sahiplik, rol hiyerarşisi, grup ve kural paylaşımları, ekipler. Alan bazında FLS matrisi |
 | **Yetki Riski** | Modify All Data, View All Data, Author Apex gibi güçlü yetkiler kimde ve hangi profil / permission set / gruptan geliyor; risk puanı, hiç giriş yapmamış yetkili kullanıcılar gibi bulgular; CSV |
@@ -67,7 +71,7 @@ Kişisel kullanım için, Salesforce Inspector benzeri bir Chrome eklentisi (Man
     - **Sayfa ağırlığı:** bileşen, related list ve alan sayısı, yaklaşık yüklenme süresi.
     - **Kullanıcı gözüyle:** seçilen kullanıcının bu kaydı ve alanlarını görüp düzenleyebildiği, hangi layout'u aldığı.
     - Panel açılınca ve "Yenile" ile veriler org'dan yeniden okunur.
-  - **Nesneler:** nesne arama, "Veri yükle" ve **"Neler çalışır?"**.
+  - **Nesneler:** nesne arama, "Veri yükle", "Doluluk" (alan doluluk oranı) ve **"Neler çalışır?"**.
   - **Kullanıcılar:** profil/rol linkleri ve Login As.
   - **Org:** **Custom label bul**, **Hata mesajı çöz**, sekme ikonu ayarı, limitler, Setup kısayolları.
   - Panelin arama kutusuna bir ID yapıştırıp Enter'a basınca o kayda gidilir.

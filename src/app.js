@@ -45,15 +45,19 @@ import refreshCheck from './modules/refreshCheck.js';
 import emailPreview from './modules/emailPreview.js';
 import similar from './modules/similar.js';
 import permRisk from './modules/permRisk.js';
+import userImpact from './modules/userImpact.js';
+import hardcodedIds from './modules/hardcodedIds.js';
+import apiVersions from './modules/apiVersions.js';
+import fieldFill from './modules/fieldFill.js';
 
-const MODULES = Object.fromEntries([home, query, record, recordCompare, similar, emailPreview, dataImport, seed, flows, flowDiff, flowCleanup, flowErrors, formulas, picklists, labels, automation, whereUsed, unused, access, permRisk, sharing, perms, orgCompare, changes, deployCheck, snapshots, limits, users, permAssign, auditTrail, health, refreshCheck, jobs, logs, coverage, errorFinder, api].map((m) => [m.id, m]));
+const MODULES = Object.fromEntries([home, query, record, recordCompare, similar, emailPreview, dataImport, seed, flows, flowDiff, flowCleanup, flowErrors, formulas, picklists, labels, automation, whereUsed, unused, access, permRisk, sharing, perms, orgCompare, changes, deployCheck, snapshots, limits, users, permAssign, auditTrail, health, refreshCheck, jobs, logs, coverage, errorFinder, api, userImpact, hardcodedIds, apiVersions, fieldFill].map((m) => [m.id, m]));
 const NAV = [
   { title: null, items: ['home'] },
   { title: tk('Veri'), items: ['query', 'record', 'recordCompare', 'similar', 'dataImport', 'seed'] },
-  { title: tk('Metadata'), items: ['flows', 'flowCleanup', 'flowErrors', 'formulas', 'picklists', 'labels', 'emailPreview', 'automation', 'whereUsed', 'unused'] },
-  { title: tk('Karşılaştırma'), items: ['perms', 'orgCompare', 'changes', 'deployCheck', 'snapshots'] },
-  { title: tk('Geliştirici'), items: ['logs', 'coverage', 'errorFinder', 'api'] },
-  { title: tk('Org'), items: ['users', 'permAssign', 'access', 'permRisk', 'sharing', 'auditTrail', 'health', 'refreshCheck', 'jobs', 'limits'] },
+  { title: tk('Metadata'), items: ['flows', 'flowCleanup', 'flowErrors', 'formulas', 'picklists', 'labels', 'emailPreview', 'automation', 'whereUsed', 'unused', 'fieldFill'] },
+  { title: tk('Karşılaştırma'), items: ['perms', 'orgCompare', 'changes', 'deployCheck', 'hardcodedIds', 'snapshots'] },
+  { title: tk('Geliştirici'), items: ['logs', 'coverage', 'apiVersions', 'errorFinder', 'api'] },
+  { title: tk('Org'), items: ['users', 'userImpact', 'permAssign', 'access', 'permRisk', 'sharing', 'auditTrail', 'health', 'refreshCheck', 'jobs', 'limits'] },
 ];
 
 const search = new URLSearchParams(location.search);
