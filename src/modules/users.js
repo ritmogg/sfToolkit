@@ -1,5 +1,5 @@
 import { h } from '../ui/dom.js';
-import { searchInput, errorBox, loading, button, segmented, pill, drawer, toast, envOf, envBadge } from '../ui/components.js';
+import { searchInput, errorBox, loading, button, iconButton, segmented, pill, drawer, toast, envOf, envBadge } from '../ui/components.js';
 import { dataTable } from '../ui/table.js';
 import { userQuery, canLoginAs, profileSetupUrl, roleSetupUrl } from '../lib/users.js';
 import { openLoginAs } from '../lib/loginAs.js';
@@ -72,6 +72,7 @@ export default {
             { key: 'LastLoginDate', label: t('Son giriş'), render: (u) => (u.LastLoginDate ? new Date(u.LastLoginDate).toLocaleString(locale()) : '-') },
             { key: 'action', label: '', render: (u) => h('div', { class: 'row nowrap' },
               button(t('Yetkiler'), { iconName: 'key', title: t('Permission set atamalarını yönet'), onClick: (e) => { e.stopPropagation(); ctx.navigate('permAssign', { user: u.Id }); } }),
+              iconButton('alert', t('Pasifleştirme etkisi: bu kullanıcı pasif yapılırsa nelerin bozulabileceğini göster'), (e) => { e.stopPropagation(); ctx.navigate('userImpact', { user: u.Id }); }),
               me?.user_id === u.Id ? pill(t('Sen'))
                 : canLoginAs(u, me?.user_id) ? button(t('Giriş yap'), { iconName: 'login', onClick: (e) => { e.stopPropagation(); confirmLoginAs(ctx, u); } }) : '') },
           ],

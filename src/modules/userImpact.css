@@ -1,0 +1,38 @@
+/* Kullanıcı Pasifleştirme Etkisi */
+.uim-page > * { min-width: 0; }
+.uim-page > :empty, .uim-notes:empty { display: none; }
+.uim-pick .row { flex-wrap: nowrap; }
+.uim-user { flex: 1 1 auto; max-width: 560px; }
+.uim-user .combo-item small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uim-inline { margin-left: 6px; }
+.uim-tiles { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.uim-hint { margin: 10px 0 0; }
+.uim-list { display: grid; gap: 12px; }
+.uim-card { border-left: 4px solid var(--border); overflow: hidden; }
+.uim-card.danger { border-left-color: var(--del); }
+.uim-card.warn { border-left-color: var(--mod); }
+.uim-card.info { border-left-color: var(--info); }
+.uim-card.ok { border-left-color: var(--add); }
+.uim-head { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; flex-wrap: wrap; }
+.uim-main { flex: 1 1 320px; min-width: 0; display: grid; gap: 4px; }
+.uim-main h3 { margin: 0; font-size: 14px; }
+.uim-main .icon { color: var(--muted); }
+.uim-summary { margin: 0; font-size: 13px; }
+.uim-links { justify-content: flex-end; }
+.uim-detail:empty { display: none; }
+.uim-detail { border-top: 1px solid var(--border); }
+.uim-counts { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); padding: 12px 16px; }
+.uim-note { margin: 0; padding: 8px 16px 0; }
+.uim-note:last-child { padding-bottom: 12px; }
+.uim-sub { margin: 0; padding: 10px 16px 4px; font-size: 13px; }
+.uim-path { word-break: break-all; font-size: 12px; }
+.uim-facts { display: grid; grid-template-columns: max-content 1fr max-content 1fr; gap: 6px 16px; margin: 0; padding: 12px 16px; font-size: 13px; }
+.uim-facts dt { color: var(--muted); }
+.uim-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.uim-manual { margin: 0; padding: 8px 16px 12px 36px; display: grid; gap: 6px; font-size: 13px; }
+.uim-manual li > span:first-child { margin-right: 8px; }
+.uim-mlinks { display: inline-flex; gap: 8px; }
+.uim-mlink { font-size: 12px; }
+tr.uim-row-fail > td:first-child { box-shadow: inset 3px 0 0 var(--del); }
+tr.uim-row-warn > td:first-child { box-shadow: inset 3px 0 0 var(--mod); }
+@media (max-width: 800px) { .uim-facts { grid-template-columns: max-content 1fr; } }

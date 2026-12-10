@@ -738,6 +738,7 @@ export async function start() {
             chip(t('Alanlar'), (e) => go(urls.fields, e.metaKey || e.ctrlKey), 'record'),
             chip(t('Sorgula'), () => openApp('query', { q: `SELECT Id FROM ${o.name} ORDER BY LastModifiedDate DESC LIMIT 50` }), 'query'),
             chip(t('Formüller'), () => openApp('formulas', { obj: o.name }), 'fx'),
+            chip(t('Doluluk'), () => openApp('fieldFill', { obj: o.name }), 'gauge'),
             chip(t('Veri yükle'), () => openApp('dataImport', { obj: o.name }), 'upload'),
             chip(state.automation === o.name ? `${t('Neler çalışır?')} ▴` : t('Neler çalışır?'), () => { state.automation = state.automation === o.name ? null : o.name; render(); }, 'bolt'),
             chip(t('API adını kopyala'), () => copy(o.name), 'copy')) : '',

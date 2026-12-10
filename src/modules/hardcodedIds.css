@@ -1,0 +1,32 @@
+/* Sabit Id Taraması */
+.hid-page > * { min-width: 0; }
+.hid-page > :empty { display: none; }
+.hid-setup { gap: 12px; }
+.hid-target { flex-wrap: wrap; }
+.hid-chips { gap: 6px 14px; }
+.hid-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.hid-hint { margin: 0; }
+.hid-src-list { list-style: none; margin: 0; padding: 8px 16px 12px; display: grid; gap: 6px; }
+.hid-src-head { gap: 8px; }
+.hid-src-head .icon { color: var(--add); flex: none; }
+.hid-src.error .hid-src-head .icon { color: var(--del); }
+.hid-src-error { margin: 6px 0 4px 24px; }
+.hid-note { margin: 2px 0 0 24px; }
+.hid-tiles { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.hid-filters { gap: 10px; }
+.hid-filters .search { flex: 1 1 260px; }
+.hid-results .table-wrap table { table-layout: auto; }
+.hid-results td { vertical-align: top; }
+.hid-id { white-space: nowrap; }
+.hid-snippet { white-space: pre-wrap; word-break: break-all; min-width: 200px; max-width: 300px; font-size: 12px; }
+.hid-name { min-width: 140px; max-width: 220px; word-break: break-word; }
+.hid-status { display: grid; gap: 4px; justify-items: start; min-width: 140px; max-width: 200px; }
+.hid-mark { background: var(--mod-bg); color: inherit; border-radius: 3px; padding: 0 2px; font-weight: 600; }
+.hid-where { min-width: 180px; max-width: 280px; display: grid; gap: 2px; }
+.hid-where .row { flex-wrap: wrap; gap: 6px; }
+.hid-comp { word-break: break-all; }
+.hid-target-cell { display: grid; gap: 2px; justify-items: start; min-width: 160px; max-width: 220px; word-break: break-word; }
+.hid-target-cell .mono { white-space: nowrap; }
+.hid-foot { margin: 0; }
+tr.hid-row-fail > td:first-child { box-shadow: inset 3px 0 0 var(--del); }
+tr.hid-row-warn > td:first-child { box-shadow: inset 3px 0 0 var(--mod); }

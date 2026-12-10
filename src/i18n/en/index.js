@@ -9,6 +9,10 @@ import compare from './compare.js';
 import org from './org.js';
 import labels from './labels.js';
 import ops from './ops.js';
+import userImpact from './userImpact.js';
+import hardcodedIds from './hardcodedIds.js';
+import apiVersions from './apiVersions.js';
+import fieldFill from './fieldFill.js';
 
-export const AREAS = { core, panel, changeSet, data, metadata, compare, org, labels, ops };
+export const AREAS = { core, panel, changeSet, data, metadata, compare, org, labels, ops, userImpact, hardcodedIds, apiVersions, fieldFill };
 export default Object.assign({}, ...Object.values(AREAS));
